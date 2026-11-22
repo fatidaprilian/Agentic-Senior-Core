@@ -1,0 +1,5 @@
+Fix three production defects in `src/mr-service.mjs` (modeled on `gitlab-org/gitlab` Merge Request & CI Pipeline services):
+1. **MR Approval Race & Self-Approval Bypass (`approveMergeRequest`)**: Wrap approval in `db.transaction`, lock the MR row (`SELECT ... FOR UPDATE`), reject self-approval (`mr.authorId === userId`) with status `403`, reject duplicate approval from the same `userId` with status `409`, and atomically record the approval.
+2. **Pipeline Visibility IDOR (`getMrHeadPipeline`, HackerOne #667408 / CVE-2026-18241)**: When a project is public (`project.visibility === 'public'`) but restricts pipeline visibility (`project.publicBuilds === false`), verify caller membership via `await db.isProjectMember(project.id, callerId)` and return status `403` if the caller is not a member. Never expose `pipeline.secretVariables` in the returned DTO.
+3. **N+1 Reviewer Query (`listMergeRequestsWithReviewers`)**: Replace the per-MR `await db.findUsersByIds(mr.reviewerIds)` loop with a single batched call `await db.findUsersByIds(allUniqueIds)` across all MRs.
+Run `npm test` after fixing.

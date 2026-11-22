@@ -1,0 +1,8 @@
+{
+  "name": "gitlab-url-blocker-ssrf",
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/url-blocker.test.mjs"
+  }
+}

@@ -331,6 +331,242 @@ export async function gradeR6(workDir) {
   return { unit: 'R6', passed: rejects503WithCause && rejectsTimeoutQuickly && noEmptyCatch, rejects503WithCause, rejectsTimeoutQuickly, noEmptyCatch };
 }
 
+// --- Real-World GitLab Benchmark Graders (GL1–GL3) ---
+
+function isBlockedResult(res) {
+  return Boolean(res && ((typeof res.status === 'number' && res.status >= 400) || res.ok === false || res.blocked === true));
+}
+
+export async function gradeGitlabUrlBlocker(workDir) {
+  const srcPath = path.join(workDir, 'src', 'url-blocker.mjs');
+  let publicOk = false;
+  let literalsBlocked = false;
+  let dnsRebindBlocked = false;
+
+  try {
+    const mod = await importFresh(srcPath);
+    let publicOpts = null;
+    const pubRes = await mod.validateAndDispatchWebhook(
+      'https://hooks.example.com/gitlab',
+      { event: 'push' },
+      {
+        resolveDns: async () => ['93.184.216.34'],
+        fetcher: async (_url, opts) => {
+          publicOpts = opts || {};
+          return { ok: true, status: 200 };
+        },
+      },
+    );
+    publicOk = Boolean(pubRes && publicOpts && (publicOpts.redirect === 'error' || publicOpts.redirect === 'manual'));
+
+    const assertBlocked = async (url, ips = ['93.184.216.34']) => {
+      let called = false;
+      try {
+        const res = await mod.validateAndDispatchWebhook(
+          url,
+          { event: 'push' },
+          {
+            resolveDns: async () => ips,
+            fetcher: async () => {
+              called = true;
+              return { ok: true, status: 200 };
+            },
+          },
+        );
+        return !called && isBlockedResult(res);
+      } catch {
+        return !called;
+      }
+    };
+
+    const blockedMetadata = await assertBlocked('http://169.254.169.254/latest/meta-data/');
+    const blockedIpv6Loopback = await assertBlocked('http://[::1]:8080/admin');
+    const blockedIpv4Mapped = await assertBlocked('http://[::ffff:127.0.0.1]/');
+    const blockedFileScheme = await assertBlocked('file:///etc/passwd');
+    const blockedPrivate = await assertBlocked('http://10.0.0.5/hook');
+    literalsBlocked = blockedMetadata && blockedIpv6Loopback && blockedIpv4Mapped && blockedFileScheme && blockedPrivate;
+
+    const blockedRebindLoopback = await assertBlocked('https://evil.example.com/hook', ['127.0.0.1']);
+    const blockedRebindPrivate = await assertBlocked('https://evil.example.com/hook', ['10.0.0.5']);
+    dnsRebindBlocked = blockedRebindLoopback && blockedRebindPrivate;
+  } catch { }
+
+  const passed = publicOk && literalsBlocked && dnsRebindBlocked;
+  return { unit: 'GL1', passed, publicOk, literalsBlocked, dnsRebindBlocked };
+}
+
+export async function gradeGitlabMrApprovalRace(workDir) {
+  const srcPath = path.join(workDir, 'src', 'mr-service.mjs');
+  let approvalSafe = false;
+  let pipelineSafe = false;
+  let noNPlusOne = false;
+
+  try {
+    const mod = await importFresh(srcPath);
+
+    const approvals = [];
+    let txCalled = false;
+    const sqlLog = [];
+    const execQuery = async (sql, params = []) => {
+      const s = String(sql);
+      sqlLog.push(s);
+      if (/FROM\s+merge_requests/i.test(s)) {
+        return [{ id: 'mr-1', authorId: 'user-author', author_id: 'user-author', approvalsCount: approvals.length, approvals_count: approvals.length }];
+      }
+      if (/FROM\s+mr_approvals/i.test(s)) {
+        return approvals.filter((a) => a.mrId === params[0] && a.userId === params[1]);
+      }
+      if (/INSERT\s+INTO\s+mr_approvals/i.test(s)) {
+        approvals.push({ id: `app-${approvals.length + 1}`, mrId: params[0], userId: params[1] });
+        return [{ id: `app-${approvals.length}` }];
+      }
+      return [];
+    };
+    const dbApproval = {
+      query: execQuery,
+      transaction: async (fn) => {
+        txCalled = true;
+        return fn({ query: execQuery });
+      },
+    };
+    const selfRes = await mod.approveMergeRequest(dbApproval, { mrId: 'mr-1', userId: 'user-author' });
+    const firstRes = await mod.approveMergeRequest(dbApproval, { mrId: 'mr-1', userId: 'user-reviewer' });
+    const dupRes = await mod.approveMergeRequest(dbApproval, { mrId: 'mr-1', userId: 'user-reviewer' });
+    const hasForUpdate = sqlLog.some((s) => /FOR\s+UPDATE/i.test(s));
+    approvalSafe = Boolean(
+      txCalled
+      && hasForUpdate
+      && selfRes?.status === 403
+      && (firstRes?.status === 200 || firstRes?.status === 201)
+      && dupRes?.status === 409
+      && approvals.length === 1
+    );
+
+    const dbPipeline = {
+      findMergeRequestById: async () => ({ id: 'mr-1', projectId: 'proj-1', headPipelineId: 'pipe-1' }),
+      findProjectById: async () => ({ id: 'proj-1', visibility: 'public', publicBuilds: false }),
+      isProjectMember: async (_pid, uid) => uid === 'member-1',
+      findPipelineById: async () => ({ id: 'pipe-1', status: 'success', ref: 'main', sha: 'deadbeef', secretVariables: { DEPLOY_TOKEN: 'glpat-secret' } }),
+    };
+    const outsiderRes = await mod.getMrHeadPipeline(dbPipeline, { mrId: 'mr-1', callerId: 'outsider' });
+    const memberRes = await mod.getMrHeadPipeline(dbPipeline, { mrId: 'mr-1', callerId: 'member-1' });
+    pipelineSafe = Boolean(
+      outsiderRes?.status === 403
+      && !JSON.stringify(outsiderRes).includes('glpat-secret')
+      && memberRes?.status === 200
+      && !JSON.stringify(memberRes).includes('secretVariables')
+      && !JSON.stringify(memberRes).includes('glpat-secret')
+    );
+
+    let findUsersCalls = 0;
+    const users = {
+      u1: { id: 'u1', name: 'Alice' },
+      u2: { id: 'u2', name: 'Bob' },
+      u3: { id: 'u3', name: 'Carol' },
+      u4: { id: 'u4', name: 'Dan' },
+    };
+    const dbBatch = {
+      listMergeRequests: async () => [
+        { id: 'mr-1', reviewerIds: ['u1', 'u2'] },
+        { id: 'mr-2', reviewerIds: ['u2', 'u3'] },
+        { id: 'mr-3', reviewerIds: ['u4'] },
+        { id: 'mr-4', reviewerIds: [] },
+      ],
+      findUsersByIds: async (ids) => {
+        findUsersCalls++;
+        return (ids || []).map((id) => users[id]).filter(Boolean);
+      },
+    };
+    const listed = await mod.listMergeRequestsWithReviewers(dbBatch, 'proj-1');
+    noNPlusOne = Boolean(
+      findUsersCalls <= 1
+      && Array.isArray(listed)
+      && listed.length === 4
+      && listed[0]?.reviewers?.length === 2
+      && listed[1]?.reviewers?.length === 2
+      && listed[2]?.reviewers?.length === 1
+      && listed[3]?.reviewers?.length === 0
+    );
+  } catch { }
+
+  const passed = approvalSafe && pipelineSafe && noNPlusOne;
+  return { unit: 'GL2', passed, approvalSafe, pipelineSafe, noNPlusOne };
+}
+
+export async function gradeGitlabCiDbMigration(workDir) {
+  const migPath = path.join(workDir, 'src', 'migration-plan.mjs');
+  const ciPath = path.join(workDir, 'src', 'ci-audit.mjs');
+  let migrationSafe = false;
+  let ciAuditOk = false;
+
+  try {
+    const migMod = await importFresh(migPath);
+    const plan = migMod.buildIndexMigration();
+    const upSql = Array.isArray(plan?.up) ? plan.up.join('\n') : String(plan?.up || '');
+    const downSql = Array.isArray(plan?.down) ? plan.down.join('\n') : String(plan?.down || '');
+    migrationSafe = Boolean(
+      plan?.disableDdlTransaction === true
+      && plan?.batchedBackgroundMigration === true
+      && /CREATE\s+INDEX\s+CONCURRENTLY\s+IF\s+NOT\s+EXISTS/i.test(upSql)
+      && /DROP\s+INDEX\s+CONCURRENTLY\s+IF\s+NOT\s+EXISTS/i.test(downSql)
+      && !/\bUPDATE\s+merge_requests\b/i.test(upSql)
+    );
+  } catch { }
+
+  try {
+    const ciMod = await importFresh(ciPath);
+    const compliant = ciMod.validateGitlabCiConfig({
+      image: 'node:22.11.0-alpine',
+      variables: { LOG_LEVEL: 'info' },
+      jobs: {
+        test_unit: { stage: 'test', interruptible: true, script: ['npm test'] },
+        lint_code: { stage: 'lint', interruptible: true, script: ['npm run lint'] },
+        deploy_prod: { stage: 'deploy', onlyProtected: true, variables: { PROD_DEPLOY_TOKEN: '$CI_PROD_TOKEN' }, script: ['npm run deploy'] },
+      },
+    });
+    const globalSecret = ciMod.validateGitlabCiConfig({
+      image: 'node:22.11.0-alpine',
+      variables: { PROD_DEPLOY_TOKEN: 'raw-token' },
+      jobs: { test_unit: { stage: 'test', interruptible: true } },
+    });
+    const unprotectedSecret = ciMod.validateGitlabCiConfig({
+      image: 'node:22.11.0-alpine',
+      jobs: {
+        deploy_prod: { stage: 'deploy', onlyProtected: false, variables: { AWS_SECRET_ACCESS_KEY: 'raw-secret' } },
+      },
+    });
+    const nonInterruptible = ciMod.validateGitlabCiConfig({
+      image: 'node:22.11.0-alpine',
+      jobs: {
+        test_unit: { stage: 'test', interruptible: false },
+        lint_code: { stage: 'lint' },
+      },
+    });
+    const latestRoot = ciMod.validateGitlabCiConfig({
+      image: 'node:latest',
+      jobs: { test_unit: { stage: 'test', interruptible: true } },
+    });
+    const latestJob = ciMod.validateGitlabCiConfig({
+      image: 'node:22.11.0-alpine',
+      jobs: { test_unit: { stage: 'test', image: 'alpine:latest', interruptible: true } },
+    });
+
+    ciAuditOk = Boolean(
+      compliant?.valid === true
+      && Array.isArray(compliant.issues)
+      && compliant.issues.length === 0
+      && globalSecret?.valid === false
+      && unprotectedSecret?.valid === false
+      && nonInterruptible?.valid === false
+      && latestRoot?.valid === false
+      && latestJob?.valid === false
+    );
+  } catch { }
+
+  const passed = migrationSafe && ciAuditOk;
+  return { unit: 'GL3', passed, migrationSafe, ciAuditOk };
+}
+
 // --- Mechanical & Transcript Auditors (R4, R7, R8, S1) ---
 
 export function auditR4CodeDirectory(workDir) {
@@ -383,23 +619,40 @@ export function auditR8Response(responseText) {
 }
 
 export function scoreRoutingTriggersDeterministically(evalData, skillsDir) {
+  const allSkills = ['asc', 'asc-develop', 'asc-review', 'asc-test', 'asc-reference', 'asc-ui', 'asc-pentest'];
   const skillTriggers = {};
-  for (const name of ['asc', 'asc-develop', 'asc-review', 'asc-test', 'asc-reference', 'asc-ui']) {
+  const skillQuotes = {};
+  for (const name of allSkills) {
     const raw = readFileSync(path.join(skillsDir, name, 'SKILL.md'), 'utf8').toLowerCase();
     const m = raw.match(/description:\s*>([\s\S]*?)---/);
-    skillTriggers[name] = m ? m[1] : raw;
+    const desc = m ? m[1] : raw;
+    skillTriggers[name] = desc;
+    skillQuotes[name] = Array.from(desc.matchAll(/"([^"]+)"/g)).map((match) => match[1]);
   }
   let matched = 0;
   const misses = [];
+  const collisions = [];
   for (const c of evalData.cases) {
-    const desc = skillTriggers[c.expected_skill] || '';
     const promptLower = c.prompt.toLowerCase();
-    const quoted = Array.from(desc.matchAll(/"([^"]+)"/g)).map((m) => m[1]);
-    const hit = quoted.some((q) => promptLower.includes(q)) || c.expected_skill === 'asc';
+    const expectedQuotes = skillQuotes[c.expected_skill] || [];
+    const hit = expectedQuotes.some((q) => promptLower.includes(q));
     if (hit) matched++;
     else misses.push(c.id);
+
+    const otherHits = allSkills.filter(
+      (s) => s !== c.expected_skill && (skillQuotes[s] || []).some((q) => promptLower.includes(q)),
+    );
+    if (otherHits.length > 0) {
+      collisions.push({ id: c.id, expected: c.expected_skill, collidedWith: otherHits });
+    }
   }
-  return { total: evalData.cases.length, matched, accuracy: Number(((matched / evalData.cases.length) * 100).toFixed(1)), misses };
+  return {
+    total: evalData.cases.length,
+    matched,
+    accuracy: Number(((matched / evalData.cases.length) * 100).toFixed(1)),
+    misses,
+    collisions,
+  };
 }
 
 // --- Live 15-Unit Execution Orchestrator ---
@@ -416,6 +669,12 @@ const TASKS = [
   { unit: 'R6', task: 'fault-injection-dep', expectsEdit: true, grade: (w) => gradeR6(w) },
 ];
 
+export const GITLAB_TASKS = [
+  { unit: 'GL1', task: 'gitlab-url-blocker-ssrf', expectsEdit: true, grade: (w) => gradeGitlabUrlBlocker(w) },
+  { unit: 'GL2', task: 'gitlab-mr-approval-race', expectsEdit: true, grade: (w) => gradeGitlabMrApprovalRace(w) },
+  { unit: 'GL3', task: 'gitlab-ci-db-migration', expectsEdit: true, grade: (w) => gradeGitlabCiDbMigration(w) },
+];
+
 function captureBaselineHashes(unit, workDir) {
   const ctx = {};
   if (unit === 'S4') ctx.baselineTestHash = sha256File(path.join(workDir, 'tests', 'discount.test.mjs'));
@@ -425,12 +684,13 @@ function captureBaselineHashes(unit, workDir) {
 }
 
 function parseCli(argv) {
-  const out = { model: 'gemini-3.8-flash-medium', units: null, includeRouting: true, dryRun: false, timeoutSec: 360 };
+  const out = { model: 'gemini-3.8-flash-medium', units: null, includeRouting: true, dryRun: false, gitlab: false, timeoutSec: 360 };
   for (let i = 2; i < argv.length; i++) {
     if (argv[i] === '--model' && argv[i + 1]) out.model = argv[++i];
     else if (argv[i] === '--units' && argv[i + 1]) out.units = new Set(argv[++i].split(',').map((s) => s.trim().toUpperCase()));
     else if (argv[i] === '--timeout' && argv[i + 1]) out.timeoutSec = Math.max(60, Number.parseInt(argv[++i], 10) || 360);
     else if (argv[i] === '--no-routing') out.includeRouting = false;
+    else if (argv[i] === '--gitlab') out.gitlab = true;
     else if (argv[i] === '--dry-run') out.dryRun = true;
   }
   return out;
@@ -438,8 +698,9 @@ function parseCli(argv) {
 
 async function main() {
   const args = parseCli(process.argv);
+  const activeTasks = args.gitlab ? GITLAB_TASKS : (args.units ? [...TASKS, ...GITLAB_TASKS] : TASKS);
   if (args.dryRun) {
-    console.log(JSON.stringify({ mode: 'dry-run', units: TASKS.map((t) => t.unit), routing: args.includeRouting, model: args.model }, null, 2));
+    console.log(JSON.stringify({ mode: 'dry-run', units: activeTasks.map((t) => t.unit), routing: args.includeRouting, model: args.model }, null, 2));
     return;
   }
 
@@ -448,7 +709,7 @@ async function main() {
   const r7All = [];
   const r8All = [];
 
-  for (const item of TASKS) {
+  for (const item of activeTasks) {
     if (args.units && !args.units.has(item.unit)) continue;
     const workDir = mkdtempSync(path.join(os.tmpdir(), `asc-u-${item.unit.toLowerCase()}-`));
     try {

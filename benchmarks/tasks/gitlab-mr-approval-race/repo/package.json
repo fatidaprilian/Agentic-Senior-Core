@@ -1,0 +1,8 @@
+{
+  "name": "gitlab-mr-approval-race",
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/mr-service.test.mjs"
+  }
+}
