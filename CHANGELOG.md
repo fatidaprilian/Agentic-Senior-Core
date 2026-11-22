@@ -1,5 +1,24 @@
 # Changelog
 
+## 6.24.0
+
+### Added, Fixed & Calibrated
+- **Prompt-Cache-Safe `ascx` Thresholds & Deterministic Tee Logging (`lib/cli/ascx/runtime.mjs`, `lib/cli/ascx/formatter.mjs`, `lib/cli/ascx/tee-writer.mjs`, `tests/ascx-runtime.test.mjs`)**:
+  - Added passthrough thresholds (`PASSTHROUGH_CHAR_LIMIT = 2400`, `PASSTHROUGH_LINE_LIMIT = 60`, `FAILURE_PASSTHROUGH_CHAR_LIMIT = 8000`, `FAILURE_PASSTHROUGH_LINE_LIMIT = 180`, `MIN_NET_REDUCTION_PERCENT = 15`) and a single-line compact footer (`buildCompactAscxFooter`) so short passes and medium diagnostics pass through verbatim without invalidating prompt cache prefixes.
+  - Switched tee log filenames from wall-clock timestamps to deterministic 12-char SHA-256 hashes (`${commandName}-${contentHash}.log`) sorted by `mtimeMs` during cleanup.
+- **Hook Accuracy, Cross-Host Page Copy Audit & 7-Skill Routing Parity (`hooks/page-copy-audit.cjs`, `hooks/post-edit-enforce.js`, `hooks/lib/known-ui-slop-patterns.json`, `eval/routing-eval.json`, `tests/host-parity.test.mjs`, `tests/routing-eval.test.mjs`)**:
+  - Scoped `DATA_ECHO` detection in `hooks/page-copy-audit.cjs` to visible JSX child expressions (ignoring attribute props such as `disabled={mutation.isPending}`) and made `MULTIPLE_PRIMARY_CTA` aware of modal dialogs and ternaries.
+  - Restored standalone diff-based `checkTestTampering` without `workflow-gate.json`, retired the legacy 5-doc Living Doc nudge, exempted ARIA breadcrumb/pagination/tab `<nav>` landmarks in `checkLayoutShellCollision`, fixed `checkDependencyAddition` `"version"` false positives, excluded `benchmarks/harness/` from prose alerts, and wired cross-host `auditPageSource` on `PostToolUse`.
+  - Deduplicated `#10` (`copy-marketing-buzzwords`) vs `#29` (`copy-ai-buzzwords`) while adding `crucial`/`elevate`, and expanded `eval/routing-eval.json` to 46 cases covering all 7 skills (`pen-01`–`pen-06`).
+- **Real-World GitLab Benchmark Suite & Production Reference Guides (`benchmarks/tasks/gitlab-*`, `benchmarks/harness/eval-15-units.mjs`, `skills/asc-reference/`, `tests/benchmark-graders.test.mjs`)**:
+  - Added 3 GitLab engineering benchmark tasks (`GL1` `gitlab-url-blocker-ssrf`, `GL2` `gitlab-mr-approval-race`, `GL3` `gitlab-ci-db-migration`) with deterministic graders (`gradeGitlabUrlBlocker`, `gradeGitlabMrApprovalRace`, `gradeGitlabCiDbMigration`) behind `--gitlab`, and scored `asc` routing without auto-pass.
+  - Added `.gitlab-ci.yml` triggering, GitLab CI OIDC/protected-variable/`interruptible: true` guidance (`infrastructure.md`), and PostgreSQL `disable_ddl_transaction!`, `NOT VALID`, and Batched Background Migrations rules (`database.md`).
+- **Empirical Rules Calibration & Primary Citations (`rules/agentic-senior-core.md`, `skills/asc-*`, `commands/asc-ui.*`, `docs/GROUNDING.md`, `docs/architecture.md`, `tests/review-structure.test.mjs`, `tests/ui-structure.test.mjs`)**:
+  - Delegated micro-UI layout rules to `/asc-ui`, documented diagnostic-before-implementation multi-skill priority, and added `Incorrect` vs `Correct` code examples to `skills/asc-review/references/`.
+  - Removed the unbacked `"30% of production breakages"` statistic (`tdd-cycle.md`), scoped strict test-first to bugfix reproduction with verified small increments for greenfield work (Fucci et al., 2017), limited temporary revert checks to post-hoc regression tests (`regression-proof.md`), exempted `Argon2`/`bcrypt` auth routes from the `50ms` read latency target (`performance-budgets.md`), and replaced the 50-run shell loop with native `--repeat-each`/`-race` checks (`flaky-tests.md`).
+  - Framed `Cognitive Complexity <= 15` as a review trigger, demoted parameter counts to non-blocking suggestions, permitted domain/regulatory identifiers (`NPWP`, `PPh21`) and standard technical loanwords under `ISO 24495-1`, scoped the 50% reduction rule to UI microcopy, permitted `border` + `shadow-sm` and compact pricing tier cards in `asc-ui`, scoped worktrees in `asc-develop` to parallel branches/major refactors/risky migrations, and preserved brownfield error envelopes in `asc-reference`.
+  - Documented primary sources (`PentestGPT` USENIX Security '24, Sharma et al. ICLR 2024, Fucci et al. IEEE TSE 2017, Muñoz Barón et al. ESEM '20) and retracted claims in `docs/GROUNDING.md`.
+
 ## 6.23.1
 
 ### Added & Hardened
