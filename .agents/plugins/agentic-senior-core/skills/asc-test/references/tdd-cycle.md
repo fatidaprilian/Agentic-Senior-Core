@@ -1,8 +1,8 @@
 # Test-Driven Development (TDD) Cycle
 
-TDD is an architectural discipline for writing deterministic, verifiable software. The core principle governs all development:
+TDD is an architectural discipline for writing deterministic, verifiable software. Empirical research (Fucci et al., 2017, *IEEE TSE*) shows that fine-grained step size and cycle uniformity drive quality and productivity gains more than strict chronological ordering alone, while reproducing failures before editing prevents symptom patching:
 
-> **Core Principle:** No production code shall be written without a failing test first.
+> **Core Principle:** Bugfixes require a failing reproduction test before editing production code. For new features, develop in small, steady increments verified by automated happy-path and failure-mode tests (writing tests first when contracts are clear, or immediately alongside each small unit).
 
 ---
 
@@ -54,8 +54,8 @@ Developers and AI models frequently invent excuses to skip tests. Every excuse h
 
 | Rationalization | Fallacy | Operational Reality |
 |---|---|---|
-| *"The change is too simple to test."* | Small changes cause silent regressions. | One-line fixes produce 30% of production breakages. Write the 3-line test. |
-| *"I'll write tests after the code works."* | Confirmation bias tests. | Tests written after implementation mirror the existing code bugs and test implementation details rather than contracts. |
+| *"The change is too simple to test."* | Small changes cause silent regressions. | One-line fixes in guards, parsers, or boundary conditions break edge cases silently. Write the 3-line test. |
+| *"I'll write tests after the whole feature is done."* | Confirmation bias tests. | Verify each small increment before moving on rather than deferring tests until the end; for bugfixes, confirm a failing reproduction test before editing production code. |
 | *"It's just UI / frontend wiring."* | Visual wiring has state logic. | Form validation, button states, and error handling are pure logic and fully testable. |
 | *"Mocking this dependency is too hard."* | Architecture smells. | Difficulty in testing indicates tight coupling. Extract the business logic into a pure function and test that. |
 | *"I verified it manually in the console."* | Ephemeral validation. | Manual checks disappear the moment you close the session. Automated tests protect future refactors permanently. |

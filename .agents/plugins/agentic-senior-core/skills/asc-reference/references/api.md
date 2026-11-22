@@ -45,7 +45,7 @@ Critical mutations (payments, resource creation, batch operations) must accept a
 
 ## 2. Structured Error Details (RFC 9457)
 
-Never return generic error strings like `{"error": "Something went wrong"}`. Use RFC 9457 Problem Details:
+Never return generic error strings like `{"error": "Something went wrong"}`. Default new APIs to RFC 9457 Problem Details (preserve existing structured error envelopes on brownfield APIs):
 
 ```json
 {

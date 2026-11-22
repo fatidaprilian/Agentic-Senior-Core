@@ -18,7 +18,7 @@ Workflow for greenfield scaffolding, feature planning, isolated subagent orchest
 Before drafting multi-step plans, asking clarifying questions, or dispatching subagents:
 1. **Multi-step feature, architecture plan, or continuous task execution** $\rightarrow$ **MUST** `read_file` `references/execution-plans.md` first (*Look Before You Ask*, exact signatures, and *Rulings, Not Stalls*).
 2. **Executing $\ge$ 2 independent module tasks or parallel branches** $\rightarrow$ **MUST** `read_file` `references/subagent-orchestration.md` first (fresh context isolation, 2-pass review gate).
-3. **Tasks touching $\ge 3$ files, major refactors, or risky migrations** $\rightarrow$ **MUST** `read_file` `references/git-worktrees.md` (Step 0 detection, isolated workspace, subproject guards).
+3. **Parallel subagent branches, major refactors, or risky migrations** $\rightarrow$ **MUST** `read_file` `references/git-worktrees.md` (Step 0 detection, isolated workspace, subproject guards; routine sequential edits by a single agent across a few files do not require a worktree).
 
 ---
 
@@ -45,10 +45,10 @@ Before drafting multi-step plans, asking clarifying questions, or dispatching su
 
 ### Step 2: Right-Sized Plan & Fallback Matrix
 1. Break work into testable atomic tasks with exact file paths and function signatures (`references/execution-plans.md`).
-2. Define failure handling: network/DB failure recovery, pending UI states, single action boundaries (one primary CTA per viewport region), and structured error responses (RFC 9457).
+2. Define failure handling: network/DB failure recovery, pending UI states, single action boundaries (one primary CTA per viewport region), and structured error responses (RFC 9457 by default on new APIs; match existing error contract on brownfield APIs).
 
 ### Step 3: TDD Implementation & Autonomous Rulings
-1. Execute each task via `/asc-test` (`RED` failing test $\rightarrow$ `GREEN` minimal code $\rightarrow$ `REFACTOR`).
+1. Execute each task via `/asc-test` (failing reproduction test first for bugfixes; small test-verified `RED` $\rightarrow$ `GREEN` $\rightarrow$ `REFACTOR` increments for new features).
 2. Resolve minor spec ambiguities autonomously using inline `Ruling:` notes (`references/execution-plans.md`); stop only for destructive, security, or external side effects.
 3. Run the test suite fresh (`ascx npm test`, `ascx pytest`, `ascx cargo test`) and confirm `exit 0`.
 

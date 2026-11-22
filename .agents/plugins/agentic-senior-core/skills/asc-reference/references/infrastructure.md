@@ -94,9 +94,11 @@ Production logs must be formatted as single-line JSON objects to enable ingestio
 
 ---
 
-## 4. Deterministic CI/CD Pipelines
+## 4. Deterministic CI/CD Pipelines (GitHub Actions & GitLab CI)
 
-1. **Deterministic Lockfiles:** Always use lockfile-enforced installation (`npm ci`, `poetry install --no-root`, `cargo check --locked`).
+1. **Deterministic Lockfiles & Pinned Images:** Always use lockfile-enforced installation (`npm ci`, `poetry install --no-root`, `cargo check --locked`) and pin container images by version or digest (never `:latest`).
 2. **Pipeline Caching:** Cache package manager directories (`~/.npm`, `~/.cache/pip`, `~/.cargo`) across pipeline runs.
 3. **Fail-Closed Pipelines:** CI must halt immediately upon test failures, linter errors, or type errors. Never permit broken builds to deploy to staging or production.
+4. **Scoped Pipeline Credentials & OIDC:** Prefer short-lived OIDC workload federation over long-lived static cloud secrets. Never place deployment tokens (`PROD_DEPLOY_TOKEN`, `AWS_SECRET_ACCESS_KEY`) in global `variables`; restrict them strictly to protected branches and protected environments.
+5. **Cancel Redundant Runs:** Mark test and lint jobs `interruptible: true` (or configure concurrency cancellation) so superseded commits do not waste runner capacity.
 

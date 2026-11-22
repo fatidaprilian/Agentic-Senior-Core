@@ -6,16 +6,16 @@ description: >
 
 # Testing, TDD & Verification (`asc-test`)
 
-Enforces test-first development, root-cause debugging, and fresh runner verification before claiming fixes or features work.
+Enforces reproduction-first bugfixing, small verified test increments, root-cause debugging, and fresh runner verification before claiming fixes or features work.
 
 ---
 
 ## 1. Test-Driven Development Protocol
 
-> **CORE PROTOCOL:** No production code shall be written without a failing test first.
+> **CORE PROTOCOL:** Bugfixes require a failing reproduction test before editing production code. For new features, build in small, steady, test-verified increments (write tests first when contracts are clear, or immediately alongside each small unit; never defer testing until the end).
 
-Every feature, bugfix, or refactor must follow the Red-Green-Refactor sequence:
-1. **RED:** Write a minimal failing test. Execute it and confirm it fails for the expected reason.
+Follow the Red-Green-Refactor cycle across focused increments:
+1. **RED:** Write a minimal failing test (mandatory before touching production code on bugfixes; preferred for new contracts). Run it and confirm it fails for the expected reason.
 2. **GREEN:** Write the minimum production code necessary to make the test pass.
 3. **REFACTOR:** Clean up code structure while keeping the test suite green.
 
@@ -41,11 +41,11 @@ Before writing tests, running suites, or claiming verification:
 | Concurrency idempotency, fault injection & pool exhaustion resilience | `references/resilience-chaos.md` |
 | Generative property invariants & boundary fuzzing | `references/property-testing.md` |
 | Mutation integrity score ($\ge 80\%$ on critical billing, auth, or state-machine code) | `references/mutation-testing.md` |
-| Latency budgets ($p_{95} \le 150\text{ms}$ for SLA interactive APIs), k6 soak & concurrency | `references/performance-budgets.md` |
+| Latency budgets ($p_{95} \le 150\text{ms}$ for non-cryptographic interactive APIs), k6 soak & concurrency | `references/performance-budgets.md` |
 | Playwright E2E, `@axe-core/playwright` a11y & multi-user contexts | `references/e2e-playwright.md` |
 | Acceptance criteria, UAT checklists & edge case quads | `references/uat.md` |
 | Bug reproduction, root-cause verification & regression proof | `references/regression-proof.md` |
-| Flaky tests, timing race conditions & 50-run stress loop | `references/flaky-tests.md` |
+| Flaky tests, timing race conditions & bounded repeat stress checks | `references/flaky-tests.md` |
 
 *Do NOT write test assertions or declare claims until the matching reference is loaded.*
 
@@ -70,7 +70,7 @@ command in project        exit code directly        raw exit code & logs
 | Rationalization | Fallacy | Operational Rule |
 |---|---|---|
 | *"The change is too trivial to test."* | Trivial changes cause silent regressions. | Write the test. If it takes 2 minutes to write the fix, it takes 2 minutes to write the test. |
-| *"I'll write tests after the code works."* | Tests written after mirror bugs. | Write the failing assertion before implementing the behavior. |
+| *"I'll write tests after the whole feature is done."* | Deferred testing mirrors implementation bugs. | Verify each small increment with automated tests before moving on, and always write a failing reproduction test before editing production code on bugfixes. |
 | *"It's just UI / frontend wiring."* | Visual wiring has state logic. | Form validation, button states, and error handling are pure logic and testable. |
 | *"Mocking this dependency is too hard."* | Architecture smells. | Difficulty in testing indicates tight coupling. Extract pure functions or use in-memory fakes. |
 | *"Tests take too long to run."* | Slowness masks bugs. | Run the focused sub-suite during development; run the full suite before handoff. |

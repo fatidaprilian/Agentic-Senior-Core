@@ -43,7 +43,7 @@ When dispatching a subagent via `invoke_subagent`:
 - Subagents execute changes and tests within their sandbox.
 
 ### Path B: Git Worktree Fallback
-When executing directly in the terminal or IDE for tasks touching $\ge 3$ files:
+When executing directly in the terminal or IDE for parallel feature streams, major cross-module refactors, or risky migrations (skip for routine sequential single-agent edits across a few files):
 
 1. **Ask Developer Consent:**
    > "Would you like me to set up an isolated worktree (`.worktrees/<feature-name>`) to keep your active branch clean?"

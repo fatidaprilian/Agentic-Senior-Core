@@ -23,6 +23,31 @@ Failures must never be disguised as healthy states:
 3. **Preserve Error Cause Chains:** When catching and throwing a domain-level error, attach the original underlying error (`cause` / `InnerException` / `from err`) so operational root causes are never truncated in logs.
 4. **Structured Context & Correlation:** Emit key-value logs containing `correlationId`/`requestId`, operation name, and safe domain identifiers—never raw credentials, auth headers, or PII.
 
+### Boundary DTO & Error Chain Example
+
+```typescript
+// Incorrect: raw req.body persistence (CWE-915) + silent empty catch (CWE-390)
+async function updateProfileAndListOrders(req, res) {
+  await User.update(req.body, { where: { id: req.userId } });
+  try {
+    return res.json(await orderClient.list(req.userId));
+  } catch {
+    return res.json([]);
+  }
+}
+
+// Correct: explicit field allowlist + preserved root cause
+async function updateProfileAndListOrders(req, res) {
+  const dto = { displayName: String(req.body.displayName || '').trim() };
+  await User.update(dto, { where: { id: req.userId } });
+  try {
+    return res.json(await orderClient.list(req.userId));
+  } catch (err) {
+    throw new Error('Failed to load user orders', { cause: err });
+  }
+}
+```
+
 ---
 
 ## 3. Human-by-Design Error Messages (Microsoft & Google Style Guides)
@@ -32,6 +57,6 @@ Operational error messages returned to users must follow active plain language r
 | Requirement | Anti-Pattern | Human-by-Design Standard |
 |---|---|---|
 | **Three-Part Structure** | `"Error 500: Invalid operation."` | State (1) what failed, (2) the operational effect, and (3) the next concrete action (`"Could not save the work order because the unit ID was not found. Verify the serial number and try again."`). |
-| **Zero Stack Trace Leaks** | `"NullReferenceException at Service.cs:142"` | Keep internal stack traces, SQL errors, and file paths strictly inside server logs; return safe structured problem details (RFC 9457) externally. |
+| **Zero Stack Trace Leaks** | `"NullReferenceException at Service.cs:142"` | Keep internal stack traces, SQL errors, and file paths strictly inside server logs; return safe structured problem details (`RFC 9457` by default on new APIs, or the established structured error schema on brownfield APIs). |
 | **Objective, Non-Blaming Tone** | `"You entered bad input! Sorry!!"` | State system requirements objectively without blaming the user, and omit hollow apologies for third-party or network connectivity outages. |
 | **No Alarmist Titles** | `"FATAL SYSTEM ERROR"` | Lead directly with the specific resource or constraint that blocked completion. |

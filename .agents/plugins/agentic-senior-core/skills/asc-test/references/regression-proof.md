@@ -20,8 +20,8 @@ Never fix a bug by immediately editing production code. Follow this deterministi
             │
             ▼
 ┌─────────────────────────┐
-│ 3. REGRESSION PROOF     │ ──► Revert fix: MUST FAIL
-└─────────────────────────┘     Re-apply fix: MUST PASS
+│ 3. WHOLE-SUITE PROOF    │ ──► Run full suite: MUST PASS
+└─────────────────────────┘     (Revert check only if test added post-hoc)
 ```
 
 ### Step 1: Write the Reproduction Test
@@ -36,12 +36,13 @@ Never fix a bug by immediately editing production code. Follow this deterministi
 - Edit production code to eliminate the bug.
 - Run the reproduction test fresh: it must pass with exit code 0.
 
-### Step 3: Regression Verification (Revert & Confirm)
-To prove that the test actually guards against the bug:
-1. Temporarily comment out or revert the fix in production code.
-2. Run the test fresh: **The test must fail.**
-3. Re-apply the fix.
-4. Run the full test suite fresh: **All tests must pass.**
+### Step 3: Whole-Suite Verification (and Post-Hoc Revert Check When Needed)
+When Step 1 already observed the reproduction test fail before any production edit, proceed straight to running the full test suite fresh (`exit 0`) without redundantly reverting and re-applying the fix:
+- Perform the temporary revert check **only** when a regression test was authored *after* the fix was already in place (or when Step 1 failure was not directly observed):
+  1. Temporarily comment out or revert the fix in production code.
+  2. Run the test fresh: **The test must fail.**
+  3. Re-apply the fix.
+- Run the full test suite fresh: **All tests must pass (`exit 0`).**
 
 ---
 
@@ -51,7 +52,7 @@ Every claim regarding test results or bug fixes requires concrete execution evid
 
 | Claim | Requires (Sufficient Evidence) | NOT Sufficient (Invalid Evidence) |
 |---|---|---|
-| *"Bug is fixed."* | A reproduction test failed before the fix, passes with the fix, fails when fix is temporarily reverted, and full suite passes. | *"The code logic looks sound."*<br>*"The compiler reports 0 syntax errors."*<br>*"I refreshed the browser page once."* |
+| *"Bug is fixed."* | A reproduction test failed before the fix (or when temporarily reverted if added post-hoc), passes with the fix, and the full suite passes. | *"The code logic looks sound."*<br>*"The compiler reports 0 syntax errors."*<br>*"I refreshed the browser page once."* |
 | *"All tests pass."* | Fresh execution of the entire test suite showing 0 failures and exit code 0 in the current session. | *"Tests passed in an earlier turn."*<br>*"I only modified a small utility function."*<br>*"The linter reported no warnings."* |
 | *"Refactoring didn't break anything."* | Full test suite passed before refactoring and passes after refactoring with zero modified assertions. | *"No imports were changed."*<br>*"The types align in the IDE."* |
 | *"Test is hermetic."* | Test passes when run in isolation and when run alongside other tests in randomized order. | *"Test passes when run as the first test in the suite."* |

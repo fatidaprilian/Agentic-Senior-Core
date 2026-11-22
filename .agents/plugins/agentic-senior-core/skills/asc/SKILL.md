@@ -22,6 +22,8 @@ Agentic Senior Core organizes operational guidance into 7 focused, non-overlappi
 6. **`/asc-ui`**: Semantic frontend engineering, layout shell/action boundaries, token/primitive reuse, 4-state data contracts, mobile touch targets, and WCAG 2.2 accessibility.
 7. **`/asc-pentest`**: Authorized dynamic security verification: scope gates, Pentest Task Trees, multi-principal BOLA/IDOR matrices, and OWASP API Top 10 stateful fuzzing.
 
+**Multi-Skill Resolution Order:** When one request matches multiple skills, execute diagnostic or audit skills (`/asc-test`, `/asc-review`, `/asc-pentest`) before implementation skills (`/asc-develop`, `/asc-ui`, `/asc-reference`).
+
 ---
 
 ## 2. Repository Fingerprinting

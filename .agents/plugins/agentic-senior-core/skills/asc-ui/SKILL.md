@@ -14,7 +14,7 @@ Enforces structural semantics, token reuse, state completeness, accessibility, a
 
 1. **Token & primitive reuse:** Resolve all colors, radii, and spacing through project CSS variables/tokens and existing `components/ui/` primitives. Zero raw hex codes (`#6366f1`) and zero mixed neutral families (never mix `slate` with `stone`).
 2. **Anti-card-soup rule:** Never stack two or more multi-column card grids consecutively on a page, and never render sequential steps (`01`, `02`, `03`), rubrics, or people directories as bordered cards.
-3. **No card-in-card or ghost elevation:** Never nest a bordered rounded card inside another card. Choose either `border` OR `shadow-sm`, never both.
+3. **No card-in-card or heavy ghost elevation:** Never nest a bordered rounded card inside another card, and avoid combining borders with heavy drop shadows (`shadow-lg`/`shadow-xl`/`shadow-2xl`). Subtle `border` + `shadow-sm` is valid when matching workspace tokens (e.g., `shadcn/ui`).
 4. **GPU-only motion & reduced motion:** Never use `transition-all` or animate layout geometry (`width`, `height`, `top`, `left`). Respect `@media (prefers-reduced-motion: reduce)`.
 5. **Focus & WCAG 2.2 AA contrast:** Maintain $\ge$ 4.5:1 text contrast (3:1 large text/controls). Never apply `outline-none` without an immediate `:focus-visible` ring replacement.
 6. **Mobile containment & touch targets:** Use `min-h-dvh` (never `100vh`/`h-screen`), `overflow-x: clip` on root shells, at least **24x24px** targets for WCAG 2.2 AA (`SC 2.5.8`), and **44x44px** hit targets on primary touch controls (WCAG 2.2 AAA `SC 2.5.5` / Apple HIG).
@@ -45,10 +45,10 @@ Never default to `Card` grids as a generic layout wrapper. Select containers str
 | Data Shape | Required Semantic Structure |
 | :--- | :--- |
 | Sequential workflow (`Step 1 -> 4`) | Connected `<ol>` stepper or timeline |
-| Criteria, weights, pricing, logs, records | `<table/>` with `sticky top-0` header & `tabular-nums` |
+| Criteria, weights, feature matrices, logs, records | `<table/>` with `sticky top-0` header & `tabular-nums` |
 | Team members, rosters, activity streams | Compact `divide-y divide-border` rows |
 | 3–5 summary counts / KPIs | Flat `<dl>` stat strip with hairline dividers |
-| Independent catalog items / isolated auth form | Single-level `Card` container |
+| Compact pricing tiers / catalog items / isolated auth form | Single-level `Card` container |
 
 ---
 

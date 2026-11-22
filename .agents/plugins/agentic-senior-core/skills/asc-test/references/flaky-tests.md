@@ -77,20 +77,20 @@ A flaky test is a test that exhibits both passing and failing results under iden
 
 ---
 
-## 3. The 50-Run Stress Loop Protocol
+## 3. Deterministic Isolation & Bounded Repeat Verification
 
-When investigating a suspected flaky test, stress-test it in isolation:
+When investigating a suspected flaky test, eliminate root causes (fake timers, explicit `await`, hermetic teardown) first, then verify using native runner repeat and race-detection flags rather than long sequential shell loops that risk CLI timeouts:
 
 ```bash
-# Bash / PowerShell stress loop
-for ($i=1; $i -le 50; $i++) {
-  ascx npm test -- -t "SuspectedFlakySuite"
-  if ($LASTEXITCODE -ne 0) {
-    Write-Host "Flake detected on iteration $i"
-    break
-  }
-}
+# Playwright native repeat-each
+ascx npx playwright test --repeat-each=10 tests/checkout.spec.ts
+
+# Go native race detector + bounded repeat count
+ascx go test -race -count=10 ./...
+
+# Node / Python bounded repeat checks
+ascx pytest --count=10 tests/test_worker.py
 ```
 
-A test is verified fixed only when it passes 50 consecutive runs under randomized order without failure.
+Verify a suspected flaky test passes a bounded randomized run (5–10 iterations locally with race detection enabled where available). Reserve 50+ iteration soak runs for dedicated CI jobs rather than blocking interactive agent terminals.
 

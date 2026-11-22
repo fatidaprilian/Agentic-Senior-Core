@@ -14,12 +14,12 @@ Grounded in: Google Engineering Practices, SonarSource Cognitive Complexity & Cl
 
 ## 1. The Universal Quality Floor (Non-Negotiable Invariants)
 
-1. **Bounded Complexity & Signatures:** Cognitive Complexity <= 15 per function, nesting <= 3 via guard clauses, <= 3 positional parameters (use Parameter Objects for 4+), zero boolean mode flags, and zero O(n^2) scans on unbounded collections.
+1. **Bounded Complexity & Signatures:** Target Cognitive Complexity <= 15 (review threshold; avoid fragmenting cohesive parsers or state machines) and nesting <= 3 via guard clauses; suggest Parameter Objects for 4+ related arguments (non-blocking), avoid boolean mode flags, and ban O(n^2) scans on unbounded collections.
 2. **Deterministic Resource Disposal (CWE-404):** Release acquired handles, DB connections, streams, and listeners via scoped constructs (`using`, `with`, `try-finally`).
 3. **Async & Concurrency Safety:** Zero blocking sync I/O inside async contexts, zero unhandled fire-and-forget tasks, mandatory timeout/cancellation propagation, and immutable shared request state.
 4. **Contract & DTO Isolation (CWE-915):** Separate request/response DTOs from persistence entities; ban unsafe type escape hatches (`any`, `dynamic`, unchecked casts) at trust boundaries.
 5. **Error Integrity & Human Copy (CWE-390):** Never catch exceptions only to return `null`, `[]`, or fake success. Preserve root-cause chains; write user-facing errors in active, single-language plain prose without leaking stack traces.
-6. **Comment & Language Purity:** English identifiers only; comment *why* not *what* (`//`, `#`, `/* */`); zero mixed-language hybrids or parenthetical translation glosses.
+6. **Comment & Language Purity:** Use English identifiers for general code (preserving established domain/regulatory terms when no exact English equivalent exists); comment *why* not *what* (`//`, `#`, `/* */`); ban mixed-language hybrid neologisms and parenthetical translation glosses while permitting standard technical terms.
 
 ---
 

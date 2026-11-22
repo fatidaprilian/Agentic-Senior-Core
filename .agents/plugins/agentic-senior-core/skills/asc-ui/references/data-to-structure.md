@@ -9,11 +9,11 @@ Code-generation models default to wrapping every dataset in an identical bordere
 | Data Shape | Forbidden Pattern (Card Soup) | Required Semantic Container |
 | :--- | :--- | :--- |
 | **Sequential Steps / Workflow (`1 -> 2 -> 3`)** | 3–4 bordered cards with `01`, `02`, `03` badges | Connected `<ol>` stepper with horizontal/vertical connector lines |
-| **Criteria, Rubrics, Pricing Tiers, Logs, Metrics** | Multi-row card grid with repeated labels/badges | Semantic `<table>` with `sticky top-0` header and `tabular-nums` |
+| **Criteria, Rubrics, Feature Matrices, Logs, Metrics** | Multi-row card grid with repeated labels/badges | Semantic `<table>` with `sticky top-0` header and `tabular-nums` |
 | **People, Committees, Directories, Activity Feeds** | Profile cards with placeholder avatar circles | Compact `divide-y divide-border` roster list (single-line or two-column rows) |
 | **Summary KPIs / Key Counts (3–5 numbers)** | Individual shadowed boxes per number | Flat typographic strip separated by hairline borders (`sm:divide-x divide-border`) |
 | **FAQs / Reference Details** | Nested bordered boxes inside bordered panels | Native `<details>` / `<summary>` or unboxed `divide-y` accordion |
-| **Independent Catalog Items / Single Isolated Form** | Card-inside-card nesting | Single-level `Card` (`border border-border` OR `shadow-sm`, never both) |
+| **Compact Pricing Tiers / Catalog Items / Isolated Form** | Card-inside-card nesting | Single-level `Card` (`border border-border`, optional `shadow-sm` matching workspace tokens; avoid `shadow-lg`+`border`) |
 
 ---
 
@@ -183,5 +183,5 @@ Code-generation models default to wrapping every dataset in an identical bordere
    - Never insert a generic floating circular spinner that causes a cumulative layout shift upon data arrival.
 6. **Maximum One Card Grid Per View:** A single page must never stack two or more multi-column card grids consecutively. Alternate dense sections (`<table>`, `divide-y` list, `<dl>` stat strip, split 2-column prose/form).
 7. **No Placeholder Avatars or Fake Chrome:** Omit empty gray silhouette circles when real user photos do not exist. Omit fake macOS traffic-light window dots (`red/yellow/green`) outside developer CLI documentation.
-8. **Single Elevation Per Surface:** Use either `border border-border` OR `shadow-sm` on an isolated container—never combine heavy borders with drop shadows, and never nest a bordered card inside another bordered card.
+8. **Restrained Elevation Per Surface:** Avoid combining borders with heavy drop shadows (`shadow-lg`, `shadow-xl`, `shadow-2xl`) and never nest a bordered card inside another bordered card; subtle `border border-border shadow-sm` is valid when matching workspace component kits (e.g., `shadcn/ui`).
 

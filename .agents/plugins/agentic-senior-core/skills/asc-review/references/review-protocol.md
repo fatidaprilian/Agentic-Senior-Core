@@ -34,10 +34,10 @@ Label every review finding explicitly so authors know immediately what blocks me
 
 Audit all comments, identifiers, error strings, UI labels, and documentation across the diff:
 
-- **English Identifiers Everywhere:** All class, function, variable, and file names must be English without emojis.
+- **English Identifiers Everywhere (With Domain Exceptions):** Keep class, function, variable, and file names in English without emojis for general technical code; preserve established repository domain/regulatory terms (`NPWP`, `PPh21`) when no exact English equivalent exists.
 - **Comment *Why*, Never *What* (`//`, `#`, `/* */`):** Reject decorative ASCII banners (`// =====`, `# =====`), procedural step narration (`// Step 1:`, `# Step 1:`), and signature echoes. Preserve comments explaining non-obvious constraints, invariants, concurrency hazards, or protocol contracts.
-- **Single-Language Purity (ISO 24495-1):** Every user-facing string, error payload, and file comment block must adhere to **one** language per surface or document:
-  - Ban hybrid neologisms combining Indonesian affixes with English roots (`meng-generate`, `di-submit`, `mengupload`, `terupdate`).
+- **Plain Language & Surface Consistency (ISO 24495-1):** Keep every user-facing string, error payload, and prose block in one primary language using vocabulary familiar to the target audience:
+  - Permit standard technical domain terms engineers use natively (`endpoint`, `webhook`, `token`, `cache`, `payload`); reject clumsy literal translations and hybrid neologisms combining Indonesian affixes with English roots (`meng-generate`, `di-submit`, `mengupload`, `terupdate`).
   - Ban parenthetical translation glosses appended to terms (`"Kelola Aset (Asset Management)"`, `"Simpan (Save)"`).
   - Prefer direct active verbs over light-verb nominalizations (`validates` over `performs validation on`; `to` over `in order to`) and reject unasked anticipatory disclaimers or utopian closers.
   - Ban LLM prose tells catalogued by WikiProject AI Cleanup: buzzwords (`seamless`, `robust`, `supercharge`, `cutting-edge`, `delve`, `pivotal`, `crucial`, `next-generation`), synthetic tricolon cadences (`Fast. Simple. Secure.`), and rebuttal tropes (`Not just a X, it's a Y`).

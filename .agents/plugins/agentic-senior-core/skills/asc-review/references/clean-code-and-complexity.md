@@ -1,18 +1,50 @@
 # Clean Code, Complexity Thresholds & Architectural Smells
 
-Universal maintainability and structural hygiene standards grounded in SonarSource Cognitive Complexity (Rule S3776), Martin Fowler's refactoring catalog, and Clean Architecture dependency boundaries.
+Maintainability and structural hygiene standards grounded in SonarSource Cognitive Complexity (Rule S3776), Martin Fowler's refactoring catalog, and Clean Architecture dependency boundaries. Note that SonarSource's default threshold of 15 serves as a review trigger rather than an empirically validated universal cutoff (Muñoz Barón et al., 2020, ESEM).
 
 ---
 
-## 1. Quantitative Complexity Ceilings
+## 1. Complexity & Signature Review Thresholds
 
-| Metric | Universal Threshold | Required Remediation When Exceeded |
+| Metric | Target / Severity | Required Remediation When Exceeded |
 |---|---|---|
-| **Cognitive Complexity** | <= 15 per function/method | Extract focused helpers, invert conditionals to guard clauses, or replace complex branches with lookup tables. |
-| **Nesting Depth** | <= 3 levels | Flatten nested `if`/`try`/`for` blocks using early returns (`return` / `continue` / `throw`) at failure paths first. |
-| **Function Parameters** | <= 3 positional arguments | Group 4+ related inputs into an explicit Parameter Object or validated options structure. |
-| **Boolean Mode Flags** | 0 switching flags | Never pass a boolean flag to alter internal control flow (`save(data, true)`); split into distinct named functions (`createRecord`, `updateRecord`). |
-| **Algorithmic Scaling** | < O(n^2) on unbounded lists | Never nest linear scans inside loops over unbounded collections; pre-index into a hash map or set (`O(1)` lookup) or push joins to the database. |
+| **Cognitive Complexity** | <= 15 (Review Trigger) | Inspect for extracted helpers, guard clauses, or lookup tables; do not force-split cohesive parsers or state machines just to drop the score. |
+| **Nesting Depth** | <= 3 levels (Blocking) | Flatten nested `if`/`try`/`for` blocks using early returns (`return` / `continue` / `throw`) at failure paths first. |
+| **Function Parameters** | <= 3 positional (Suggestion) | Prefer an explicit Parameter Object or options struct when 4+ related arguments reduce call-site clarity. |
+| **Boolean Mode Flags** | Avoid switching flags (Suggestion) | Replace boolean flags that split internal execution paths (`save(data, true)`) with distinct named functions (`createRecord`, `updateRecord`). |
+| **Algorithmic Scaling** | < O(n^2) on unbounded lists (Blocking) | Never nest linear scans inside loops over unbounded collections; pre-index into a hash map or set (`O(1)` lookup) or push joins to the database. |
+
+### Complexity & Lookup Example
+
+```typescript
+// Incorrect: deep nesting (> 3 levels) + O(n^2) inner scan
+function enrichOrders(orders: Order[], users: User[]) {
+  const out = [];
+  for (const order of orders) {
+    if (order) {
+      if (order.active) {
+        const owner = users.find((u) => u.id === order.userId);
+        if (owner) {
+          out.push({ id: order.id, ownerName: owner.name });
+        }
+      }
+    }
+  }
+  return out;
+}
+
+// Correct: guard clauses (nesting <= 2) + O(1) Map lookup
+function enrichOrders(orders: Order[], users: User[]) {
+  const userById = new Map(users.map((u) => [u.id, u]));
+  const out = [];
+  for (const order of orders) {
+    if (!order?.active) continue;
+    const owner = userById.get(order.userId);
+    if (owner) out.push({ id: order.id, ownerName: owner.name });
+  }
+  return out;
+}
+```
 
 ---
 

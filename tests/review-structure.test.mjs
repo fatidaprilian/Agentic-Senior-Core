@@ -141,7 +141,7 @@ describe('Clean Code, Review Standards & Cross-Stack Language Hygiene', () => {
 
   it('self-scans all skill markdown prose outside quoted examples for banned buzzwords', async () => {
     const skillsDir = path.join(pluginDir, 'skills');
-    const bannedWordsRe = /\b(seamlessly?|robust(?:ness)?|empowers?|supercharg(?:ed?|ing)|cutting-edge|next-generation|blazing-fast|effortlessly?|delv(?:e|es|ing)|testament|pivotal|game-changing)\b/i;
+    const bannedWordsRe = /\b(seamlessly?|robust(?:ness)?|empowers?|supercharg(?:ed?|ing)|elevat(?:e|es|ed|ing)|cutting-edge|next-generation|blazing-fast|effortlessly?|delv(?:e|es|ing)|testament|pivotal|crucial|game-changing)\b/i;
 
     async function walk(dir, out = []) {
       const entries = await fs.readdir(dir, { withFileTypes: true });
@@ -173,6 +173,103 @@ describe('Clean Code, Review Standards & Cross-Stack Language Hygiene', () => {
           `Banned buzzword found in ${rel}:${i + 1}: "${line.trim()}"`
         );
       }
+    }
+  });
+
+  it('catches test tampering without workflow-gate.json and avoids false alerts on package version, migrations, or harness regexes', () => {
+    const skipRes = runPostEditHook({
+      tool_name: 'Edit',
+      tool_input: {
+        file_path: 'tests/sample.test.mjs',
+        old_string: "it('validates invoice total', () => { assert.strictEqual(total, 100); });",
+        new_string: "it.skip('validates invoice total', () => { assert.strictEqual(total, 100); });",
+      },
+    });
+    assert.strictEqual(skipRes.status, 0);
+    assert.match(skipRes.stdout, /\[ASC Test Integrity Alert\]/, 'Added test skip must trigger Test Integrity Alert without workflow-gate.json');
+
+    const dropAssertRes = runPostEditHook({
+      tool_name: 'Edit',
+      tool_input: {
+        file_path: 'tests/sample.test.mjs',
+        old_string: "it('checks math', () => { assert.strictEqual(a, 1); assert.strictEqual(b, 2); });",
+        new_string: "it('checks math', () => { assert.ok(a); });",
+      },
+    });
+    assert.strictEqual(dropAssertRes.status, 0);
+    assert.match(dropAssertRes.stdout, /\[ASC Test Integrity Alert\]/, 'Dropped/weakened assertion must trigger Test Integrity Alert');
+
+    const pkgRes = runPostEditHook({
+      tool_name: 'Write',
+      tool_input: {
+        file_path: 'package.json',
+        content: JSON.stringify({ name: 'demo', version: '1.0.0', scripts: { test: 'node --test' } }, null, 2),
+      },
+    });
+    assert.strictEqual(pkgRes.status, 0);
+    assert.doesNotMatch(pkgRes.stdout, /New dependency added: version/, 'Metadata version field must not be treated as dependency');
+
+    const migRes = runPostEditHook({
+      tool_name: 'Write',
+      tool_input: {
+        file_path: 'benchmarks/tasks/gitlab-ci-db-migration/prompt.md',
+        content: 'Fix the zero-downtime PostgreSQL migration plan.',
+      },
+    });
+    assert.strictEqual(migRes.status, 0);
+    assert.doesNotMatch(migRes.stdout, /\[ASC Living Doc\]/, 'Legacy 5-doc Living Doc nudge must be retired');
+
+    const harnessRes = runPostEditHook({
+      tool_name: 'Edit',
+      tool_input: {
+        file_path: 'benchmarks/harness/eval-15-units.mjs',
+        old_string: 'const x = 1;',
+        new_string: 'const BANNED = /seamless/i;',
+      },
+    });
+    assert.strictEqual(harnessRes.status, 0);
+    assert.doesNotMatch(harnessRes.stdout, /\[ASC Language\/Comment Note\]/, 'Benchmark harness regex definitions must be excluded from prose alerts');
+  });
+
+  it('keeps calibrated empirical rules free of unbacked claims and internal contradictions', async () => {
+    const readSkillRef = (skill, ...segments) =>
+      fs.readFile(path.join(pluginDir, 'skills', skill, ...segments), 'utf8');
+
+    const [tddCycle, perfBudgets, flakyTests, regressionProof, uiSkill, dataToStructure, refSkill, devSkill, grounding] =
+      await Promise.all([
+        readSkillRef('asc-test', 'references', 'tdd-cycle.md'),
+        readSkillRef('asc-test', 'references', 'performance-budgets.md'),
+        readSkillRef('asc-test', 'references', 'flaky-tests.md'),
+        readSkillRef('asc-test', 'references', 'regression-proof.md'),
+        readSkillRef('asc-ui', 'SKILL.md'),
+        readSkillRef('asc-ui', 'references', 'data-to-structure.md'),
+        readSkillRef('asc-reference', 'SKILL.md'),
+        readSkillRef('asc-develop', 'SKILL.md'),
+        fs.readFile(path.join(repositoryRoot, 'docs', 'GROUNDING.md'), 'utf8'),
+      ]);
+
+    assert.equal(tddCycle.includes('30% of production breakages'), false, 'tdd-cycle.md must not cite unbacked 30% statistic');
+    assert.ok(tddCycle.includes('Fucci'), 'tdd-cycle.md must ground incremental guidance in Fucci et al.');
+
+    assert.ok(perfBudgets.includes('Argon2') && perfBudgets.includes('bcrypt'), 'performance-budgets.md must exempt password hashing routes');
+    assert.equal(flakyTests.includes('50-Run Stress Loop Protocol'), false, 'flaky-tests.md must replace 50-run shell loop');
+    assert.equal(flakyTests.includes('50 consecutive runs'), false, 'flaky-tests.md must not require 50 consecutive shell runs');
+    assert.ok(flakyTests.includes('--repeat-each') && flakyTests.includes('-race'), 'flaky-tests.md must document native repeat/race flags');
+
+    assert.ok(regressionProof.includes('post-hoc'), 'regression-proof.md must scope temporary revert check to post-hoc tests');
+
+    assert.equal(uiSkill.includes('Choose either `border` OR `shadow-sm`, never both'), false, 'asc-ui/SKILL.md must allow border + shadow-sm');
+    assert.ok(dataToStructure.includes('Compact Pricing Tiers'), 'data-to-structure.md must allow compact pricing tier cards');
+    assert.ok(refSkill.includes('brownfield'), 'asc-reference/SKILL.md must preserve brownfield error envelopes');
+    assert.equal(devSkill.includes('Tasks touching $\\ge 3$ files'), false, 'asc-develop/SKILL.md must not gate worktrees on >= 3 files');
+
+    for (const citationId of [
+      'arXiv:2310.13548',
+      'usenixsecurity24/presentation/deng',
+      '10.1109/TSE.2016.2616877',
+      '10.1145/3382494.3410636',
+    ]) {
+      assert.ok(grounding.includes(citationId), `GROUNDING.md missing verified primary citation: ${citationId}`);
     }
   });
 });

@@ -27,6 +27,6 @@ Before modifying any file in `src/` or `app/`:
 
 ### Phase 4: Regression & Whole-Suite Proof
 1. Execute the reproduction test fresh and confirm `exit 0` (`GREEN`).
-2. Perform the revert check in `references/regression-proof.md` when fixing subtle logic guards.
+2. Skip reverting the fix when Phase 2 already confirmed the reproduction test failed before your edit; use the revert check in `references/regression-proof.md` only if the regression test was added post-hoc.
 3. Run the complete test suite fresh (`ascx npm test` or project runner) to prove zero collateral regressions before claiming the bug is resolved.
 

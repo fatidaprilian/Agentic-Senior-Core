@@ -1,7 +1,7 @@
 ---
 name: asc-reference
 description: >
-  Trigger this skill when working on: REST APIs, GraphQL APIs, SQL queries, database indexing, transactions, migrations, Docker configs, CI/CD pipelines, Kubernetes manifests, or service resilience. Also trigger when the user says: "design this API", "optimize query", "database transaction", "set up Docker", "add retry logic", "add pagination", "handle errors", "set up CI", "kok lambat banget", "cara deploy ini". Also trigger when editing files matching: `Dockerfile`, `docker-compose.*`, `.github/workflows/*`, `*.sql`, or migration files.
+  Trigger this skill when working on: REST APIs, GraphQL APIs, SQL queries, database indexing, transactions, migrations, Docker configs, CI/CD pipelines, Kubernetes manifests, or service resilience. Also trigger when the user says: "design this API", "optimize query", "database transaction", "set up Docker", "add retry logic", "add pagination", "handle errors", "set up CI", "kok lambat banget", "cara deploy ini". Also trigger when editing files matching: `Dockerfile`, `docker-compose.*`, `.github/workflows/*`, `.gitlab-ci.yml`, `*.sql`, or migration files.
 ---
 
 # Backend Architecture & Infrastructure Standards (`asc-reference`)
@@ -14,7 +14,7 @@ Operational design baseline for APIs, relational databases, container deployment
 
 Backend and infrastructure changes should satisfy these baseline invariants, scaled to project criticality:
 
-1. **RFC 9457 Problem Details:** All API error responses must return structured JSON problem details with actionable error types and HTTP status codes.
+1. **Structured Error Contracts (RFC 9457 Default):** Return RFC 9457 Problem Details (`application/problem+json`) on new APIs; on brownfield APIs, match the established structured error envelope rather than breaking existing clients on a single route.
 2. **Bounded Reads:** Every list query or API endpoint must enforce pagination or explicit limits. Unbounded scans are forbidden.
 3. **Idempotent Mutations:** Payment, billing, webhook, and retry-exposed public mutations must accept an `Idempotency-Key` header and return cached responses on repeat requests.
 4. **ACID Transactions:** Any multi-table mutation or read-then-write sequence must run inside an explicit database transaction.
@@ -52,7 +52,7 @@ Before modifying database schemas, writing API contracts, drafting Dockerfiles, 
 ## 3. Dependency Classification: Hard vs. Soft
 
 Before writing integration code, classify external services:
-- **Hard Dependency (Core Workflow):** Fail fast, roll back local database transactions, and return an RFC 9457 error to the caller.
+- **Hard Dependency (Core Workflow):** Fail fast, roll back local database transactions, and return an RFC 9457 Problem Details error (or matching brownfield structured error envelope) to the caller.
 - **Soft Dependency (Auxiliary/Enhancement):** Provide graceful fallback:
   1. *Stale Cache:* Return last-known-good cached state (`stale-while-revalidate`).
   2. *Static Safe Default:* Return empty collections or static safe placeholders.

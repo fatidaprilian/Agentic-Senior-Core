@@ -76,11 +76,13 @@ Deployment 1 (Expand)        Deployment 2 (Migrate & Read)    Deployment 3 (Cont
 ──────────────────────       ────────────────────────────     ───────────────────────
 Add new column `new_col`     Application writes both cols     Drop old column `old_col`
 Application writes both      Reads from `new_col`             Remove dual-write logic
-Backfill historical data     All code points to `new_col`     Migration complete
+Enqueue chunked backfill     Verify backfill complete         Migration complete
 ```
 
 ### 4.1 Migration Invariants
-- **Non-blocking Index Creation:** In PostgreSQL, always use `CREATE INDEX CONCURRENTLY` to avoid locking the table against writes. Set a statement lock timeout: `SET lock_timeout = '5s'`.
+- **Non-blocking Index Creation:** In PostgreSQL, `CREATE INDEX CONCURRENTLY` and `DROP INDEX CONCURRENTLY` cannot execute inside a transaction block. Disable DDL transaction wrapping in the migration runner (e.g., `disable_ddl_transaction!` or run outside `BEGIN...COMMIT`), include `IF NOT EXISTS`, and set a statement lock timeout (`SET lock_timeout = '5s'`).
+- **Separate DDL from Batched Background Migrations:** Never run synchronous full-table `UPDATE` backfills inside schema DDL migrations on large tables. Enqueue chunked background jobs (Batched Background Migrations) with bounded batch sizes and sleep intervals so row locks never exhaust connection pools.
+- **Lock-Safe Constraints:** For `CHECK`, `NOT NULL`, or foreign key constraints on existing large tables, add the constraint with `NOT VALID` first, then run `ALTER TABLE ... VALIDATE CONSTRAINT ...` in a separate step so writes remain unblocked.
 - **Never Edit Merged Migrations:** Once a migration has been committed and run in shared environments, treat it as immutable. Author a new corrective migration instead.
 - **Reversibility:** Every migration must provide a valid `down` step that reverses schema modifications cleanly.
 

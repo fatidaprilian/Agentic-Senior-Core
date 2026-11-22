@@ -12,7 +12,7 @@ Agentic Senior Core operates on a two-tier architecture:
   3. `/asc-review`: Production PR reviews, deep vulnerability audits (OWASP / ASI), and token-level clone deduplication.
   4. `/asc-test`: 4-phase systematic root-cause debugging (`references/systematic-debugging.md`), Iron Law of TDD, verification gates, regression proofs, and Playwright E2E.
   5. `/asc-reference`: Backend architecture reference for REST/GraphQL APIs, database indexing/transactions/migrations, Docker/K8s configs, and service resilience.
-  6. `/asc-ui`: Deterministic frontend engineering: anti-card-soup data-to-structure mapping (`references/data-to-structure.md`), 4-state contracts & WCAG 2.2 AA (`references/states-and-a11y.md`), token reuse, `min-h-dvh` mobile containment, and single-language microcopy.
+  6. `/asc-ui`: Deterministic frontend engineering: pre-JSX language lock, Copy Deck & Data Assignment Table (`references/copy-deck.md`), anti-card-soup data-to-structure mapping (`references/data-to-structure.md`), 4-state contracts & WCAG 2.2 AA (`references/states-and-a11y.md`), token reuse, `min-h-dvh` mobile containment, and single-language microcopy.
   7. `/asc-pentest`: Authorized dynamic security verification: scope gates, Pentest Task Trees, multi-principal BOLA/IDOR matrices, and OWASP API Top 10 stateful fuzzing.
 - **Dual Triggering**:
   - **Natural Language Triggering**: Host checks YAML `description` keyword triggers across English and Indonesian symptom phrases.
@@ -20,10 +20,10 @@ Agentic Senior Core operates on a two-tier architecture:
 
 ### 2. Active Enforcement Layer (Deterministic Hooks)
 - **Google Antigravity Lifecycle Hooks (`<plugin_root>/hooks.json`)**:
-  - `SessionStart`: Injects the canonical rule into context.
+  - `SessionStart`: Injects the workspace UI Component Registry and layout shell inventory (`rules/` loads natively via plugin config).
   - `PreToolUse`: Intercepts package manifest edits and terminal commands, blocking unvetted dependencies and unauthorized git commits/pushes.
-  - `PostInvocation`: Inspects transcript diffs to flag UI Card Soup ($\ge 3$ consecutive card grids without semantic tables/steppers) and warns when production code is modified during bug investigations without prior reproduction commands.
-  - `Stop`: Blocks turn termination when source code was edited without a subsequent verification command.
+  - `PostInvocation`: Inspects full edited files via transcript diffs to flag UI Card Soup (`>= 2` bordered card grids without semantic tables/steppers), layout shell collisions, page copy defects, test-integrity tampering, and blind bug edits without prior reproduction commands.
+  - `Stop`: Blocks turn termination when source code was edited without a subsequent passing verification command or when edited UI files contain `page-copy-audit.cjs` defects.
 - **Claude Code, Codex CLI, Copilot CLI Hooks (`hooks/hooks.json`)**:
   - Pre-tool dependency gates and post-tool advisory nudges for LOC deltas and duplicate code blocks (`jscpd`).
 - **Universal Git Pre-Commit Hook**:

@@ -120,7 +120,7 @@ describe('UI Engineering Structure & Quality Floor', () => {
         neg: '<button className="focus:outline-none focus-visible:ring-2">Click</button>'
       },
       'copy-marketing-buzzwords': {
-        pos: 'Manage your databases seamlessly.',
+        pos: 'Manage your databases at your fingertips.',
         neg: 'Manage your databases directly.'
       },
       'code-decorative-banner': {
@@ -264,6 +264,8 @@ describe('UI Engineering Structure & Quality Floor', () => {
     assert.equal(byId['copy-nominalization-bloat'].test('Modul ini memvalidasi tanda tangan permintaan.'), false);
     assert.ok(byId['copy-anticipatory-rebuttal-calque'].test('Meskipun cepat, bukan berarti indeks ini bebas biaya memori.'));
     assert.ok(byId['copy-anticipatory-rebuttal-calque'].test('Partisi tabel yang mana hal tersebut meningkatkan throughput.'));
+    assert.ok(byId['copy-ai-buzzwords'].test('This crucial abstraction elevates throughput.'));
+    assert.equal(byId['copy-ai-buzzwords'].test('This abstraction reduces p95 latency.'), false);
   });
 
   it('guarantees zero codebase contamination in UI references', async () => {
@@ -278,22 +280,22 @@ describe('UI Engineering Structure & Quality Floor', () => {
     }
   });
 
-  it('verifies Enterprise UI Invariants and Anti-Redundancy standards across rules and skills', async () => {
+  it('verifies UI delegation to /asc-ui in rules and Enterprise UI Invariants across skills', async () => {
     const ruleContent = await fs.readFile(
       path.join(pluginDir, 'rules', 'agentic-senior-core.md'),
       'utf8'
     );
     assert.ok(
-      ruleContent.includes('Enterprise UI anti-redundancy'),
-      'Rule must specify Enterprise UI anti-redundancy'
+      ruleContent.includes('Frontend & UI work:'),
+      'Rule must delegate Frontend & UI work cleanly'
     );
     assert.ok(
-      ruleContent.includes('Zero data echoing'),
-      'Rule must specify Zero data echoing'
+      ruleContent.includes('/asc-ui'),
+      'Rule must delegate UI details to /asc-ui'
     );
     assert.ok(
-      ruleContent.includes('tabular numeric columns right-aligned'),
-      'Rule must specify tabular numeric right-alignment'
+      ruleContent.includes('zero data echoing'),
+      'Rule delegation summary must reference zero data echoing'
     );
 
     const uiSkillContent = await fs.readFile(path.join(uiSkillDir, 'SKILL.md'), 'utf8');
