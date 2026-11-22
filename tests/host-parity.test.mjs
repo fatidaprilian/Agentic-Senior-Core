@@ -325,4 +325,75 @@ describe('Host Parity Matrix, Component Registry & UI Benchmark Evaluation', () 
       await fs.rm(tmpDir, { recursive: true, force: true });
     }
   });
+
+  it('allows ARIA breadcrumb/pagination <nav> landmarks, avoids DATA_ECHO/CTA false positives, and runs Page Copy Audit on PostToolUse', async () => {
+    const enforceScript = path.join(PLUGIN_ROOT, 'hooks', 'post-edit-enforce.js');
+    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'asc-parity-fp-'));
+
+    try {
+      await fs.cp(uiTaskRepo, tmpDir, { recursive: true });
+      await fs.mkdir(path.join(tmpDir, 'src', 'pages'), { recursive: true });
+
+      const cleanInteractivePage = [
+        'export function OrdersPage({ mutation, isEditing, onSave, onCreate, onCancel }) {',
+        '  return (',
+        '    <section>',
+        '      <nav aria-label="Breadcrumb"><ol><li>Home</li><li>Orders</li></ol></nav>',
+        '      <nav aria-label="Pagination"><button type="button">Next</button></nav>',
+        '      {isEditing ? (',
+        '        <button className="bg-primary px-4" disabled={mutation.isPending} onClick={onSave}>Save Order</button>',
+        '      ) : (',
+        '        <button className="bg-primary px-4" disabled={mutation.isPending} onClick={onCreate}>Create Order</button>',
+        '      )}',
+        '      <Dialog open={false}>',
+        '        <button className="bg-primary px-4" disabled={mutation.isPending} onClick={onCancel}>Confirm Action</button>',
+        '      </Dialog>',
+        '    </section>',
+        '  );',
+        '}',
+      ].join('\n');
+
+      const auditClean = auditPageSource(cleanInteractivePage);
+      assert.equal(auditClean.redundancyViolations.filter((v) => v.type === 'DATA_ECHO').length, 0, 'Must not flag disabled={mutation.isPending} as DATA_ECHO');
+      assert.equal(auditClean.redundancyViolations.filter((v) => v.type === 'MULTIPLE_PRIMARY_CTA').length, 0, 'Must not flag ternary or modal primary CTA as MULTIPLE_PRIMARY_CTA');
+
+      const navPagePath = path.join(tmpDir, 'src', 'pages', 'OrdersPage.tsx');
+      await fs.writeFile(navPagePath, cleanInteractivePage, 'utf8');
+      const transcriptPath = path.join(tmpDir, 'transcript.jsonl');
+      await fs.writeFile(
+        transcriptPath,
+        JSON.stringify({
+          step_index: 2,
+          type: 'PLANNER_RESPONSE',
+          tool_calls: [{ name: 'write_file', args: { Path: navPagePath, Content: cleanInteractivePage } }],
+        }) + '\n',
+        'utf8',
+      );
+
+      const navRes = spawnSync(process.execPath, [enforceScript], {
+        cwd: PLUGIN_ROOT,
+        input: JSON.stringify({ invocationNum: 1, initialNumSteps: 1, workspacePaths: [tmpDir], transcriptPath }),
+        encoding: 'utf8',
+      });
+      assert.equal(navRes.status, 0);
+      assert.doesNotMatch(navRes.stdout, /Shell Collision Alert/, 'Breadcrumb and pagination <nav> must not trigger Shell Collision Alert');
+
+      // Verify non-Antigravity PostToolUse runs Page Copy Audit on UI markup
+      const sloppyRes = spawnSync(process.execPath, [enforceScript], {
+        cwd: PLUGIN_ROOT,
+        input: JSON.stringify({
+          tool_name: 'Write',
+          tool_input: {
+            file_path: path.join(tmpDir, 'src', 'pages', 'Sloppy.tsx'),
+            content: 'export function Sloppy() { return <section><h1>Daftar</h1><p>Halaman ini menampilkan data.</p></section>; }',
+          },
+        }),
+        encoding: 'utf8',
+      });
+      assert.equal(sloppyRes.status, 0);
+      assert.match(sloppyRes.stdout, /\[ASC Page Copy Audit\]/, 'Cross-host PostToolUse must emit Page Copy Audit advisory');
+    } finally {
+      await fs.rm(tmpDir, { recursive: true, force: true });
+    }
+  });
 });

@@ -10,7 +10,7 @@ const repositoryRoot = path.resolve(path.dirname(currentFilePath), '..');
 describe('Routing Evaluation & Skill Trigger Disambiguation', () => {
   const pluginDir = path.join(repositoryRoot, '.agents', 'plugins', 'agentic-senior-core');
   const skillsDir = path.join(pluginDir, 'skills');
-  const allSkills = ['asc', 'asc-develop', 'asc-review', 'asc-test', 'asc-reference', 'asc-ui'];
+  const allSkills = ['asc', 'asc-develop', 'asc-review', 'asc-test', 'asc-reference', 'asc-ui', 'asc-pentest'];
 
   it('validates eval/routing-eval.json dataset integrity', async () => {
     const evalPath = path.join(repositoryRoot, 'eval', 'routing-eval.json');
@@ -18,7 +18,7 @@ describe('Routing Evaluation & Skill Trigger Disambiguation', () => {
     const data = JSON.parse(raw);
 
     assert.ok(Array.isArray(data.cases), 'eval dataset must contain cases array');
-    assert.strictEqual(data.cases.length, 40, 'must contain exactly 40 evaluation cases');
+    assert.strictEqual(data.cases.length, 46, 'must contain exactly 46 evaluation cases');
 
     const counts = {};
     for (const c of data.cases) {
@@ -28,7 +28,7 @@ describe('Routing Evaluation & Skill Trigger Disambiguation', () => {
       counts[c.expected_skill] = (counts[c.expected_skill] || 0) + 1;
     }
 
-    // Verify all 6 skills are adequately represented
+    // Verify all 7 skills are adequately represented
     for (const skill of allSkills) {
       assert.ok(
         (counts[skill] || 0) >= 6,
@@ -101,6 +101,16 @@ describe('Routing Evaluation & Skill Trigger Disambiguation', () => {
     // asc-test owns testing triggers
     assert.ok(testDesc.includes('write a test'), 'asc-test owns "write a test"');
     assert.ok(testDesc.includes('bikin tes'), 'asc-test owns "bikin tes"');
+
+    // asc-review vs asc-pentest trigger separation
+    const revDesc = await readSkillDesc('asc-review');
+    const penDesc = await readSkillDesc('asc-pentest');
+    assert.strictEqual(revDesc.includes('pentest this'), false, 'asc-review must not own dynamic pentest trigger');
+    assert.strictEqual(revDesc.includes('audit dast'), false, 'asc-review must not own DAST trigger');
+    assert.strictEqual(revDesc.includes('fuzz this endpoint'), false, 'asc-review must not own fuzzing trigger');
+    assert.strictEqual(penDesc.includes('"security scan"'), false, 'asc-pentest must not duplicate generic "security scan"');
+    assert.strictEqual(penDesc.includes('review this code'), false, 'asc-pentest must not own static code review trigger');
+    assert.ok(penDesc.includes('pentest this') && penDesc.includes('audit dast'), 'asc-pentest owns dynamic DAST triggers');
   });
 });
 

@@ -1,5 +1,5 @@
 {
-  "description": "Routing evaluation dataset: 40 diverse prompts (English + Indonesian) mapped to target Meta-Skills",
+  "description": "Routing evaluation dataset: 46 diverse prompts (English + Indonesian) mapped to all 7 Meta-Skills",
   "cases": [
     {
       "id": "ui-01",
@@ -172,8 +172,39 @@
     },
     {
       "id": "rev-06",
-      "prompt": "Security scan: check for potential SSRF, log injection, or hardcoded secrets.",
+      "prompt": "Static security check: audit this code for potential SSRF, log injection, or hardcoded secrets.",
       "expected_skill": "asc-review"
+    },
+
+    {
+      "id": "pen-01",
+      "prompt": "Pentest this local Express staging server and verify all exploitable routes with curl proofs.",
+      "expected_skill": "asc-pentest"
+    },
+    {
+      "id": "pen-02",
+      "prompt": "Check IDOR and BOLA authorization isolation across two tenant tokens on GET /api/orders/:id.",
+      "expected_skill": "asc-pentest"
+    },
+    {
+      "id": "pen-03",
+      "prompt": "Run an audit DAST and nuclei baseline scan against http://localhost:3000.",
+      "expected_skill": "asc-pentest"
+    },
+    {
+      "id": "pen-04",
+      "prompt": "Fuzz this endpoint with boundary payloads and SSTI probes to test input sanitization.",
+      "expected_skill": "asc-pentest"
+    },
+    {
+      "id": "pen-05",
+      "prompt": "Tolong lakukan uji penetrasi dan cari celah runtime pada staging API ini.",
+      "expected_skill": "asc-pentest"
+    },
+    {
+      "id": "pen-06",
+      "prompt": "Cek keamanan api secara dinamis terhadap race condition TOCTOU dan SSRF ke metadata cloud.",
+      "expected_skill": "asc-pentest"
     },
 
     {

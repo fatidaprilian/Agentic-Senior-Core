@@ -61,6 +61,7 @@ const {
   normalizeEditToolCall,
 } = require('./path-util.cjs');
 const { findLayoutShells } = require('./component-registry.cjs');
+const { auditPageSource } = require('./page-copy-audit.cjs');
 
 let sourceEditCount = 0;
 
@@ -331,12 +332,7 @@ function processSingleEdit(toolName, toolInput, emitFn, workspaceRoot, skipSessi
 
   checkUniversalLinter(filePath, ext, findings, root);
 
-  checkLivingDocNudge(filePath, findings);
-  checkTestTampering(filePath, findings, root);
-
-  if (ext !== 'md') {
-    checkWorkflowGate(toolName, filePath, ext, findings, root);
-  }
+  checkTestTampering(toolName, toolInput, filePath, findings);
 
   logHook('ProcessSingleEdit', 'tool=' + toolName + ', file=' + filePath + ', findings=' + findings.length);
 
@@ -362,13 +358,38 @@ function emitClaude(nudge) {
   } catch (_) { }
 }
 
+var NON_DEP_METADATA_KEYS = new Set(['version', 'node', 'npm', 'pnpm', 'yarn', 'bun', 'engines']);
+
+function extractDepsFromManifestJson(raw) {
+  try {
+    var parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+    var sections = ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies'];
+    var hasDepSection = sections.some(function (s) { return parsed[s] && typeof parsed[s] === 'object'; });
+    if (!hasDepSection) {
+      return (parsed.name || parsed.version || parsed.scripts) ? [] : null;
+    }
+    var out = [];
+    sections.forEach(function (s) {
+      if (parsed[s] && typeof parsed[s] === 'object') {
+        Object.keys(parsed[s]).forEach(function (k) { out.push(k); });
+      }
+    });
+    return out;
+  } catch (_) {
+    return null;
+  }
+}
+
 function checkDependencyAddition(toolName, toolInput, findings) {
   var target = toolName === 'Edit' ? (toolInput.new_string || '') : (toolInput.content || '');
   var baseline = toolName === 'Edit' ? (toolInput.old_string || '') : '';
 
   var depPattern = /"([^"]+)"\s*:\s*"[~^>=<*]?\d/g;
-  var newDeps = extractDeps(target, depPattern);
-  var oldDeps = extractDeps(baseline, depPattern);
+  var newDeps = extractDepsFromManifestJson(target);
+  if (newDeps === null) newDeps = extractDeps(target, depPattern);
+  var oldDeps = baseline ? extractDepsFromManifestJson(baseline) : [];
+  if (oldDeps === null) oldDeps = extractDeps(baseline, depPattern);
 
   var added = newDeps.filter(function (d) { return oldDeps.indexOf(d) === -1; });
   if (added.length === 0) return;
@@ -399,7 +420,9 @@ function extractDeps(text, pattern) {
   var matches = [];
   var match;
   while ((match = pattern.exec(text)) !== null) {
-    matches.push(match[1]);
+    if (!NON_DEP_METADATA_KEYS.has(match[1])) {
+      matches.push(match[1]);
+    }
   }
   return matches;
 }
@@ -481,7 +504,7 @@ function isUiMarkupFile(filePath, ext) {
 
 function isTestOrCatalogFixture(filePath) {
   return /(?:\.test\.|\.spec\.|_test\.|__tests__[\/\\]|tests?[\/\\])/i.test(filePath) ||
-    /[\/\\](?:known-.*-patterns\.json|skills[\/\\]|rules[\/\\]|eval[\/\\])/i.test(filePath);
+    /(?:^|[\/\\])(?:known-.*-patterns\.json|skills[\/\\]|rules[\/\\]|eval[\/\\]|benchmarks[\/\\]harness[\/\\])/i.test(filePath);
 }
 
 function isCodeOrDocFile(filePath, ext) {
@@ -526,7 +549,18 @@ function checkLayoutShellCollision(filePath, target, findings, workspaceRoot) {
   var shells = findLayoutShells(workspaceRoot);
   if (shells.length === 0) return;
 
-  if (/<nav\b|<header\b[^>]*role=["']banner/i.test(target)) {
+  var navRe = /<nav\b([^>]*)>/gi;
+  var semanticNavRe = /(?:aria-label|aria-labelledby)\s*=\s*["'][^"']*(?:breadcrumb|pagination|pager|tabs?|steps?|halaman|paginasi|jejak)[^"']*["']|data-slot\s*=\s*["'](?:breadcrumb|pagination|tabs)["']/i;
+  var hasOuterNav = false;
+  var navMatch;
+  while ((navMatch = navRe.exec(target)) !== null) {
+    if (!semanticNavRe.test(navMatch[1] || '')) {
+      hasOuterNav = true;
+      break;
+    }
+  }
+
+  if (hasOuterNav || /<header\b[^>]*role=["']banner/i.test(target)) {
     findings.push(
       '[ASC Shell Collision Alert] ' + base + ' renders outer <nav> or banner <header> even though layout shell ('
       + shells[0] + ') already exists. Remove outer chrome from page components (skills/asc-ui/references/data-to-structure.md).'
@@ -590,6 +624,21 @@ function checkUiSlopPatterns(toolName, toolInput, filePath, findings, workspaceR
       '[ASC Card Soup Alert] ' + cardGridsCount + ' bordered card-grid sections detected in ' + path.basename(filePath)
       + ' with zero semantic <table> or <ol> containers. Convert sequential steps to <ol> steppers, criteria/records to <table>, and rosters to divide-y lists (skills/asc-ui/references/data-to-structure.md).'
     );
+  }
+
+  var ext = path.extname(filePath).slice(1).toLowerCase();
+  var base = path.basename(filePath);
+  var isLayout = /^(?:_?layout|applayout|mainlayout|rootlayout|\+layout)\./i.test(base);
+  if (ext !== 'css' && !isLayout && typeof auditPageSource === 'function') {
+    try {
+      var copyAudit = auditPageSource(target);
+      if (copyAudit && copyAudit.totalViolations > 0) {
+        var sample = copyAudit.violations.slice(0, 3).map(function (v) {
+          return '[' + v.type + '] ' + v.detail;
+        }).join(' ');
+        findings.push('[ASC Page Copy Audit] ' + sample);
+      }
+    } catch (_) {}
   }
 }
 
@@ -686,110 +735,39 @@ function checkUniversalLinter(filePath, ext, findings, workspaceRoot) {
   }
 }
 
-function checkLivingDocNudge(filePath, findings) {
-  var lower = filePath.toLowerCase();
-  if (lower.includes('schema') || lower.includes('migration') || lower.includes('model') || lower.includes('prisma')) {
+function countMatches(str, re) {
+  var m = str.match(re);
+  return m ? m.length : 0;
+}
+
+function checkTestTampering(toolName, toolInput, filePath, findings) {
+  var isTest = /(?:\.test\.|\.spec\.|_test\.|__tests__[\/\\]|tests?[\/\\]).*\.(?:js|ts|jsx|tsx|mjs|cjs|py|go|rs|rb|cs|java)$/i.test(filePath);
+  if (!isTest) return;
+  var isEdit = toolName === 'Edit' || toolName === 'edit_file' || toolName === 'replace_file_content' || toolName === 'multi_replace_file_content';
+  if (!isEdit) return;
+
+  var oldStr = toolInput.old_string || toolInput.TargetContent || '';
+  var newStr = toolInput.new_string || toolInput.ReplacementContent || '';
+  if (!oldStr || !newStr) return;
+
+  var skipRe = /(?:it|test|describe|context)\.skip\s*\(|\bx(?:it|test|describe)\s*\(|@pytest\.mark\.skip|\bt\.Skip\s*\(/g;
+  var assertRe = /\b(?:assert(?:\.\w+)?|expect|pytest\.raises|t\.(?:Error|Fatal)\w*)\s*\(/g;
+  var testBlockRe = /\b(?:it|test|def test_|func Test)\b/g;
+  var strictAssertRe = /\b(?:strictEqual|deepStrictEqual|equal|toBe|toEqual|toStrictEqual)\s*\(/g;
+  var looseAssertRe = /\b(?:toBeDefined|toBeTruthy|assert\.ok)\s*\(/g;
+
+  var skipAdded = countMatches(newStr, skipRe) > countMatches(oldStr, skipRe);
+  var assertsDropped = countMatches(newStr, assertRe) < countMatches(oldStr, assertRe)
+    && countMatches(newStr, testBlockRe) >= countMatches(oldStr, testBlockRe);
+  var weakenedAssertions = countMatches(newStr, strictAssertRe) < countMatches(oldStr, strictAssertRe)
+    && countMatches(newStr, looseAssertRe) > countMatches(oldStr, looseAssertRe);
+
+  if (skipAdded || assertsDropped || weakenedAssertions) {
     findings.push(
-      '[ASC Living Doc] Data contract/model modified in ' + path.basename(filePath) + '. '
-      + 'Ensure docs/Schema.md and docs/Architecture.md are kept in sync to prevent spec drift.'
+      '[ASC Test Integrity Alert] Test file modified (' + path.basename(filePath)
+      + ') with added skips or weakened/removed assertions. Fix the underlying logic instead of weakening test assertions.'
     );
   }
-}
-
-function checkTestTampering(filePath, findings, workspaceRoot) {
-  var isTest = /(?:\.test\.|\.spec\.|_test\.|__tests__[\/\\]|tests?[\/\\]).*\.(?:js|ts|jsx|tsx|py|go|rs|rb)$/i.test(filePath);
-  if (!isTest) return;
-
-  try {
-    var root = workspaceRoot || process.cwd();
-    var pathUtil = require('./path-util.cjs');
-    var localGate = path.join(root, 'workflow-gate.json');
-    var gatePath = fs.existsSync(localGate) ? localGate : pathUtil.getWorkflowGatePath(root);
-    if (!fs.existsSync(gatePath)) return;
-
-    var gate = JSON.parse(fs.readFileSync(gatePath, 'utf8'));
-    if (gate.phase === 'implement' || gate.phase === 'bugfix') {
-      findings.push(
-        '[ASC Test Integrity Alert] Test file modified (' + path.basename(filePath) + ') during ' + gate.phase + ' phase. '
-        + 'Ensure assertions were NOT weakened to force a pass; fix the underlying business logic instead.'
-      );
-    }
-  } catch (_) { }
-}
-
-function checkWorkflowGate(toolName, filePath, ext, findings, workspaceRoot) {
-  try {
-    var root = workspaceRoot || process.cwd();
-    var pathUtil = require('./path-util.cjs');
-    var localGate = path.join(root, 'workflow-gate.json');
-    var gatePath = fs.existsSync(localGate) ? localGate : pathUtil.getWorkflowGatePath(root);
-    if (!fs.existsSync(gatePath)) return;
-
-    var gateStr = fs.readFileSync(gatePath, 'utf8');
-    var gate = JSON.parse(gateStr);
-
-    if (gate.updatedAt) {
-      var ageHours = (Date.now() - new Date(gate.updatedAt).getTime()) / (1000 * 60 * 60);
-      if (ageHours > 4) {
-        fs.unlinkSync(gatePath);
-        findings.push('Cleared stale workflow gate (' + gate.workflow + ').');
-        return;
-      }
-    }
-
-    if (gate.phase === 'research' || gate.phase === 'plan') {
-      findings.push(
-        'Workflow gate bypass: ' + gate.workflow + ' is in ' + gate.phase + ' phase but source code was edited. '
-        + 'Stop and wait for phase approval. If you must proceed, log this bypass to the debt ledger.'
-      );
-    } else if (gate.phase === 'implement') {
-      validateDocSpecs(gate.workflow, findings, root);
-    }
-  } catch (_) {
-    // Silent fail
-  }
-}
-
-function validateDocSpecs(workflow, findings, workspaceRoot) {
-  try {
-    var cwd = workspaceRoot || process.cwd();
-    var docsDir = path.join(cwd, 'docs');
-
-    // Anti-typo check for common doc typos (e.g. Architectyre.md)
-    var searchDirs = [cwd, docsDir];
-    var typoFound = false;
-    searchDirs.forEach(function (d) {
-      if (fs.existsSync(d)) {
-        var files = fs.readdirSync(d);
-        files.forEach(function (f) {
-          if (f.toLowerCase() !== f && /architect[y|u]re/i.test(f) && f !== 'Architecture.md') {
-            findings.push('[ASC Spec Typo Alert] Typo detected in doc filename "' + f + '". Rename to "Architecture.md".');
-            typoFound = true;
-          }
-        });
-      }
-    });
-
-    if (workflow === 'asc-new-project') {
-      var requiredDocs = ['PRD.md', 'Architecture.md', 'Design.md', 'Schema.md'];
-      var missing = requiredDocs.filter(function (doc) {
-        return !fs.existsSync(path.join(cwd, doc)) && !fs.existsSync(path.join(docsDir, doc));
-      });
-      if (missing.length > 0) {
-        findings.push(
-          '[ASC 5-Doc SDD Gate] Greenfield project missing spec document(s): ' + missing.join(', ') + '. '
-          + 'Create them in docs/ to align requirements before continuing implementation.'
-        );
-      }
-    } else if (workflow === 'asc-add-feature') {
-      var hasPrd = fs.existsSync(path.join(cwd, 'PRD.md')) || fs.existsSync(path.join(docsDir, 'PRD.md'));
-      if (!hasPrd) {
-        findings.push(
-          '[ASC SDD Gate] Feature addition missing docs/PRD.md. Define goals and non-goals before coding.'
-        );
-      }
-    }
-  } catch (_) { }
 }
 
 

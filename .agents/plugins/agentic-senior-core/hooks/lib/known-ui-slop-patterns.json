@@ -47,7 +47,7 @@
     },
     {
       "id": "copy-marketing-buzzwords",
-      "regex": "\\b(seamlessly|effortlessly|empower your|revolutionize your|at your fingertips)\\b",
+      "regex": "\\b(revolutionize your|at your fingertips|unlock the power of|take your \\w+ to the next level|redefine how you)\\b",
       "message": "note: marketing buzzword detected in functional UI copy. Strip conversational filler and speak plainly."
     },
     {
@@ -142,8 +142,8 @@
     },
     {
       "id": "copy-ai-buzzwords",
-      "regex": "\\b(seamlessly?|robust(?:ness)?|empowers?|supercharg(?:ed?|ing)|cutting-edge|next-generation|blazing-fast|effortlessly?|delv(?:e|es|ing)|testament|pivotal|game-changing)\\b",
-      "message": "note: generic AI buzzword detected ('seamless', 'robust', 'supercharge', 'cutting-edge', 'delve'). Use plain operational verbs and concrete metrics."
+      "regex": "\\b(seamlessly?|robust(?:ness)?|empowers?|supercharg(?:ed?|ing)|elevat(?:e|es|ed|ing)|cutting-edge|next-generation|blazing-fast|effortlessly?|delv(?:e|es|ing)|testament|pivotal|crucial|game-changing)\\b",
+      "message": "note: generic AI buzzword detected ('seamless', 'robust', 'supercharge', 'elevate', 'cutting-edge', 'crucial', 'delve'). Use plain operational verbs and concrete metrics."
     },
     {
       "id": "copy-cadence-tricolon",

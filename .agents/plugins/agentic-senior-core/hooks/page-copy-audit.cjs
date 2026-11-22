@@ -413,6 +413,128 @@ function checkInstructionLeakage(entries, userPrompt) {
   return violations;
 }
 
+function extractDialogScopes(cleaned) {
+  const scopes = [];
+  let outer = '';
+  let i = 0;
+  const openTagRe = /^<(Dialog|Modal|AlertDialog)\b/i;
+
+  while (i < cleaned.length) {
+    if (cleaned[i] === '<') {
+      const m = cleaned.slice(i, i + 32).match(openTagRe);
+      if (m) {
+        const tag = m[1];
+        const closeRe = new RegExp(`</${tag}\\s*>`, 'i');
+        let depth = 0;
+        let scan = i;
+        let endIdx = -1;
+        while (scan < cleaned.length) {
+          if (cleaned[scan] === '<') {
+            if (new RegExp(`^<${tag}\\b`, 'i').test(cleaned.slice(scan, scan + 32))) {
+              const gt = findTagClose(cleaned, scan);
+              if (gt !== -1 && cleaned[gt - 1] !== '/') depth++;
+              scan = gt !== -1 ? gt + 1 : scan + 1;
+              continue;
+            }
+            const closeMatch = cleaned.slice(scan, scan + 32).match(closeRe);
+            if (closeMatch && cleaned.slice(scan).startsWith(closeMatch[0])) {
+              depth--;
+              scan += closeMatch[0].length;
+              if (depth <= 0) {
+                endIdx = scan;
+                break;
+              }
+              continue;
+            }
+          }
+          scan++;
+        }
+        if (endIdx !== -1) {
+          const block = cleaned.slice(i, endIdx);
+          scopes.push({ text: block, baseLine: getLineNumber(cleaned, i) });
+          outer += preserveNewlines(block);
+          i = endIdx;
+          continue;
+        }
+      }
+    }
+    outer += cleaned[i];
+    i++;
+  }
+
+  return [{ text: outer, baseLine: 1 }].concat(scopes);
+}
+
+function isTernaryAlternativePair(scope, prevIdx, currIdx) {
+  const lookback = scope.slice(Math.max(0, prevIdx - 400), prevIdx);
+  const between = scope.slice(prevIdx, currIdx);
+  const openBraceIdx = lookback.lastIndexOf('{');
+  if (openBraceIdx === -1) return false;
+  const afterBrace = lookback.slice(openBraceIdx);
+  if (!afterBrace.includes('?')) return false;
+  // Ignore colons inside JSX tag attributes or string literals; look for ternary ':' separator between elements
+  const strippedTags = between.replace(/<[^>]+>/g, ' ').replace(/(['"`])(?:\\.|(?!\1)[^\\])*\1/g, ' ');
+  return strippedTags.includes(':');
+}
+
+function countEffectivePrimaryCtas(scope) {
+  const re = /<(?:button|Button)\b[^>]*\bbg-primary\b/gi;
+  const matches = [];
+  let m;
+  while ((m = re.exec(scope)) !== null) {
+    matches.push({ index: m.index });
+  }
+  if (matches.length <= 1) return matches.length;
+
+  let count = 1;
+  for (let i = 1; i < matches.length; i++) {
+    if (!isTernaryAlternativePair(scope, matches[i - 1].index, matches[i].index)) {
+      count++;
+    }
+  }
+  return count;
+}
+
+const IGNORED_EXPR_PROPS = /\.(?:isLoading|isPending|isSubmitting|isError|isSuccess|isFetching|isOpen|isDisabled|disabled|loading|pending|length|size)$/i;
+
+function extractChildExpressions(cleaned) {
+  const exprCounts = Object.create(null);
+  let i = 0;
+  let segmentStart = 0;
+
+  function scanSegment(seg, baseOffset) {
+    const exprRe = /\{([a-zA-Z_][a-zA-Z0-9_]*\.[a-zA-Z0-9_.]+)\}/g;
+    let m;
+    while ((m = exprRe.exec(seg)) !== null) {
+      const expr = m[1];
+      if (/^(?:row|item|c|col|props)\./.test(expr)) continue;
+      if (IGNORED_EXPR_PROPS.test(expr)) continue;
+      const line = getLineNumber(cleaned, baseOffset + m.index);
+      if (!exprCounts[expr]) exprCounts[expr] = [];
+      exprCounts[expr].push(line);
+    }
+  }
+
+  while (i < cleaned.length) {
+    if (cleaned[i] === '<' && isJsxTagStart(cleaned, i)) {
+      const gtIdx = findTagClose(cleaned, i);
+      if (gtIdx !== -1) {
+        if (i > segmentStart) {
+          scanSegment(cleaned.slice(segmentStart, i), segmentStart);
+        }
+        i = gtIdx + 1;
+        segmentStart = i;
+        continue;
+      }
+    }
+    i++;
+  }
+  if (cleaned.length > segmentStart) {
+    scanSegment(cleaned.slice(segmentStart), segmentStart);
+  }
+  return exprCounts;
+}
+
 function checkRedundancy(source, entries) {
   const violations = [];
   const cleaned = stripCommentsAndImports(source);
@@ -428,15 +550,18 @@ function checkRedundancy(source, entries) {
     });
   }
 
-  // 2. Multiple primary CTA buttons (solid bg-primary) or duplicate button labels
-  const primaryBtns = cleaned.match(/<(?:button|Button)\b[^>]*\bbg-primary\b/gi) || [];
-  if (primaryBtns.length > 1) {
-    violations.push({
-      type: 'MULTIPLE_PRIMARY_CTA',
-      line: 1,
-      text: 'bg-primary buttons x' + primaryBtns.length,
-      detail: 'Found ' + primaryBtns.length + ' primary solid buttons; enforce single primary CTA per viewport region.',
-    });
+  // 2. Multiple primary CTA buttons (scoped per page / dialog, collapsing mutually exclusive ternaries)
+  const scopes = extractDialogScopes(cleaned);
+  for (let s = 0; s < scopes.length; s++) {
+    const primaryCount = countEffectivePrimaryCtas(scopes[s].text);
+    if (primaryCount > 1) {
+      violations.push({
+        type: 'MULTIPLE_PRIMARY_CTA',
+        line: scopes[s].baseLine,
+        text: 'bg-primary buttons x' + primaryCount,
+        detail: 'Found ' + primaryCount + ' primary solid buttons; enforce single primary CTA per viewport region.',
+      });
+    }
   }
 
   // 3. Duplicate meaningful visible copy blocks (>= 3 words)
@@ -458,18 +583,8 @@ function checkRedundancy(source, entries) {
     }
   });
 
-  // 4. Data expression echoing across sibling containers (<dl> / summary vs detail blocks)
-  const exprCounts = Object.create(null);
-  const exprRe = /\{([a-zA-Z_][a-zA-Z0-9_]*\.[a-zA-Z0-9_.]+)\}/g;
-  let m;
-  while ((m = exprRe.exec(cleaned)) !== null) {
-    const expr = m[1];
-    // Ignore loop row bindings like row.id or item.name unless echoed >= 3 times
-    if (/^(?:row|item|c|col|props)\./.test(expr)) continue;
-    const line = getLineNumber(cleaned, m.index);
-    if (!exprCounts[expr]) exprCounts[expr] = [];
-    exprCounts[expr].push(line);
-  }
+  // 4. Data expression echoing across JSX child regions (ignoring JSX prop bindings)
+  const exprCounts = extractChildExpressions(cleaned);
   Object.keys(exprCounts).forEach(function (expr) {
     if (exprCounts[expr].length > 1) {
       violations.push({
