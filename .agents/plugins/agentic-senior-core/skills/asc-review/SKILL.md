@@ -55,9 +55,9 @@ Never accept claims of correctness or test coverage without fresh execution evid
 ## 4. Operational Modes
 
 1. **Mode 1 — Production PR Review (Clean as You Code):**
-   - Inspect `git diff --stat` and verify tests updated alongside changed logic.
+   - Inspect `git diff --stat`, grep callers of any changed signature/return contract outside the diff, and verify tests updated alongside changed logic.
    - Run linter and test suite fresh (`ascx npm test`, `pytest`, `dotnet test`).
-   - Audit strictly on new/changed lines in priority order: Design -> Functionality & Concurrency -> Complexity -> Tests -> Naming/Comments/Copy.
+   - Audit new/changed lines and impacted callers in priority order: Design -> Functionality & Concurrency -> Complexity -> Tests -> Naming/Comments/Copy. Require a concrete failing input or broken caller for every finding.
 2. **Mode 2 — Security & Trust-Boundary Audit:**
    - Run dependency vulnerability scanners (`npm audit`, `pip-audit`, `cargo audit`, `dotnet list package --vulnerable`).
    - Audit trust boundaries: DTO allowlists (CWE-915), parameterized queries, resource-level authz, SSRF URL checks, and OWASP Agentic risks (ASI01–ASI06).
@@ -69,16 +69,16 @@ Never accept claims of correctness or test coverage without fresh execution evid
 
 ## 5. Output Format (Conventional Comments & Severity)
 
-Order findings strictly from blocking issues down to optional polish:
+Order findings sequentially (`1.`, `2.`, `3.`...) from blocking issues down to optional polish so authors can reference items directly:
 
 ```text
-Label: issue (blocking) | suggestion (non-blocking) | nitpick (non-blocking) | question
+<N>. <Short Title> — [Label: issue (blocking) | suggestion (non-blocking) | nitpick (non-blocking) | question]
 Severity: Critical | High | Medium | Low
 Category: Correctness | Security | Concurrency | Complexity | Contract | Language
 Location: path/to/file.ext:line
-Impact: Concrete operational risk, CWE vector, or maintainability ceiling
+Impact: Concrete failing input, broken caller, or CWE vector + consequence if skipped
 Evidence: Exact code excerpt, metric breach, or failed verification output
 Remediation: Minimal, actionable fix aligned with codebase conventions
 ```
 
-If no issues exist across the diff, state so explicitly and summarize checked files, executed commands, and verified exit codes.
+Close every review with `Not checked:` listing any unread paths or unrun runtime checks. If no issues exist across the diff and callers, state so explicitly alongside checked files, executed commands, and verified exit codes.

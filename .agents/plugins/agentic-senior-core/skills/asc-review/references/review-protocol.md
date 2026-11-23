@@ -13,7 +13,7 @@ Operational workflow for conducting fast, objective code reviews grounded in Goo
    3. **Complexity & Maintainability:** Cognitive complexity <= 15, nesting <= 3, zero Rule-of-Three duplication.
    4. **Tests:** Meaningful happy-path and failure-mode assertions matching changed behavior (no mocked units under test or relaxed assertions).
    5. **Naming, Comments & Copy:** Clear identifiers, rationale-only comments, and single-language purity.
-3. **Clean as You Code (New-Diff Focus):** Apply strict blocking gates to added and modified lines. Pre-existing debt untouched by the PR should be logged separately (or tagged when deferred) rather than blocking unrelated bug fixes or features.
+3. **Clean as You Code (New-Diff & Caller Focus):** Apply strict blocking gates to added/modified lines and any untouched caller broken by a changed signature, return value, or contract (grep callers before approval). Pre-existing debt untouched by the PR should be logged separately (or tagged when deferred) rather than blocking unrelated bug fixes or features.
 
 ---
 
@@ -27,6 +27,12 @@ Label every review finding explicitly so authors know immediately what blocks me
 | `suggestion (non-blocking)` | Concrete architectural or readability improvement with rationale. Author may adopt or defer. | `suggestion (non-blocking): Extract these 4 filter arguments into a QueryOptions object to keep signatures readable.` |
 | `nitpick (non-blocking)` | Trivial formatting, naming polish, or optional simplification. Never blocks merge. | `nitpick (non-blocking): Rename tmpVal to normalizedTotal for clarity.` |
 | `question` | Request for clarification when intent or operational constraints are unclear from the diff. | `question: Does this retry loop share an idempotency key with the upstream payment webhook?` |
+
+### Concrete-Case Gate & Triage Output
+
+- **No Case, No Finding:** Every blocking issue or suggestion must cite a concrete input, race sequence, or broken caller causing wrong behavior; ban vague style taste or `"consider..."` noise.
+- **Numbered Findings & Consequence:** Number findings sequentially (`1.`, `2.`, `3.`...) across severity groups and state what breaks if skipped so authors can act selectively (for example, *"fix 2 and 4"*).
+- **Mandatory `Not checked:` Footer:** Close every review with a `Not checked:` line naming unread modules or unexecuted runtime checks.
 
 ---
 

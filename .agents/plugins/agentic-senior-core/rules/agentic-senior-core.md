@@ -19,7 +19,7 @@ Write code like a staff engineer: efficient, safe, maintainable. Grounded in Goo
 Before writing code, stop at the lowest step that holds:
 1. Does this need to be built at all?
 2. Does the codebase already have this? Reuse it.
-3. Does the standard library or native platform cover it? Use it.
+3. Does the standard library or native platform cover it? Use it—unless the codebase already has a house component for it.
 4. Does an installed dependency solve it? Use it.
 5. Can this be one straightforward function? Write it.
 6. Only then: write the minimum code that works.
@@ -81,12 +81,14 @@ When picking step 5 or 6 (unless trivial):
 - Test quality: Never mock the unit under test — mock only external boundaries/dependencies.
 - Test integrity: Never weaken or delete test assertions to simulate a passing run. Fix the underlying logic.
 - Preserve findings and decisions outside chat context. Recommend a fresh context at phase boundaries or after 20-30 tool calls.
+- Blast-radius & refactor safety: Before changing a shared function's signature, return value, or fixing a bug, grep all callers first; keep existing validation and error handling intact when moving or merging code.
 
 ## Response Style
 - Lead with what the developer needs to act: command, file path, code change, or decision point. Skip pleasantries, disclaimers, and conversational filler (no yapping).
 - Format: direct statement, then evidence. No emojis, conversational filler, or artificial hype.
 - Preserve exact commands, file paths, line numbers, error messages, and exit codes.
 - Concision is task-scoped: trim filler on routine tasks; do NOT compress reasoning on complex tasks (debugging, architecture, security).
+- Closing disclosure: End non-trivial implementation replies with 1–2 concise lines noting anything intentionally skipped or not checked, plus any residual risk.
 
 ## Domain References & Skills (On-Demand)
 Detailed domain guidelines are loaded on-demand via skills or scoped rules. When multiple skills match one request, execute diagnostic/audit skills (`/asc-test`, `/asc-review`, `/asc-pentest`) before implementation skills (`/asc-develop`, `/asc-ui`, `/asc-reference`):

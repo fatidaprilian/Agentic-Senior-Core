@@ -51,12 +51,13 @@ Customize AI coding behavior and design preferences dynamically.
 
 ## 4. Technical Debt Ledger
 
-Track deferred quality violations and temporary stubs systematically.
+Track deferred quality violations and temporary stubs without polluting project files by default:
 
 ### Ledger Standards
-- When an ASC nudge or quality violation is deferred with user consent, tag the stub in code:
+- When an ASC nudge or quality violation is deferred with user consent, tag the stub inline in code:
   `// ASC-STUB: [reason] [ASC-DEBT-xxx]`
-- Record the item in `.agents/debt-ledger.json` with timestamp, file location, severity, and planned remediation.
+- Harvest deferred stubs and limit markers on demand in chat via `git grep --no-index --exclude-standard -nE '(#|//|/[*]) ?(ASC-STUB|shortcut):'`, reporting `file:line`, reason/ceiling, and upgrade trigger; flag any marker lacking a trigger as `no-trigger` rot risk.
+- Only write `.agents/debt-ledger.json` when persistent ledger tracking is explicitly requested by the user.
 - Never let temporary mocks or hardcoded values silently masquerade as completed production integrations.
 
 ---

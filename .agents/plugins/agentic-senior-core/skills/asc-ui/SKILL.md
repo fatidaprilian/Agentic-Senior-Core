@@ -22,6 +22,7 @@ Enforces structural semantics, token reuse, state completeness, accessibility, a
 8. **Single-language microcopy:** Keep every visible string on a surface in one language with natural domain terms—zero mixed-language neologisms and zero literal translation calques.
 9. **Shell & action boundary invariants:** Page components must never render outer chrome (navbars, duplicate page titles, or root wrapper padding) when an enclosing layout shell exists. Enforce single action boundaries (one primary CTA per viewport region; secondary/row actions use overflow menus).
 10. **Zero data echoing & enterprise tabular rigor:** Never echo identical key-values across adjacent summary and detail panels. Numeric and currency columns in tables must be right-aligned (`text-right font-mono tabular-nums`). Edge-to-edge tables in cards must eliminate outer padding (`CardContent className="p-0"`). Loading skeletons must mirror exact component geometry to prevent layout shift.
+11. **Surface mode & scope discipline:** Match restraint to the surface—**Operate** (dashboards, admin, forms, tools: fixed `rem` scale `1.125–1.2`, one clean sans family, `150–250ms` state transitions, zero page-load choreography), **Read** (docs/articles: `65–75ch` prose measure), or **Persuade** (landing/pricing: clear offer and working primary action in the first viewport). **Refinement preserves; redesign replaces:** narrow edits on existing screens preserve incumbent identity, layout, and factual copy outside the requested scope.
 
 ---
 
@@ -74,4 +75,4 @@ Before declaring any UI task complete:
 3. **Tabular Rigor & Geometry Check:** Verify numeric columns are right-aligned, edge-to-edge tables omit card padding (`CardContent className="p-0"`), and loading skeletons match exact table/grid geometry (zero layout shift).
 4. **State & Mutation Check:** Verify loading skeleton, empty state with single action trigger, error state with retry, and `disabled` pending state on submit buttons.
 5. **Mobile & Overflow Check:** Confirm `min-h-dvh`, wrapped horizontal tables (`overflow-x-auto`), and no fixed-pixel button widths (`w-[120px]`) that clip +30% text expansion.
-6. **Rendered Preview (`asc preview`):** When a local server or static HTML target is available, run `asc preview <url|file> [--mobile]` to inspect rendered layout balance before handoff.
+6. **Rendered Preview (`asc preview`):** When a local server or static HTML target is available, run `asc preview <url|file> --audit [--mobile] [--scroll]` to verify layout balance, zero horizontal overflow, and zero console errors in OS temp storage before handoff.

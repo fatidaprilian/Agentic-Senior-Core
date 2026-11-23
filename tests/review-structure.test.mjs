@@ -272,4 +272,43 @@ describe('Clean Code, Review Standards & Cross-Stack Language Hygiene', () => {
       assert.ok(grounding.includes(citationId), `GROUNDING.md missing verified primary citation: ${citationId}`);
     }
   });
+
+  it('enforces surface modes, CSS/DOM traps, caller-aware reviews, and zero-file debt scans', async () => {
+    const readPluginFile = (...segments) =>
+      fs.readFile(path.join(pluginDir, ...segments), 'utf8');
+
+    const [rulesContent, ascSkill, uiSkill, statesA11y, responsiveCopy, reviewSkill, reviewProto] =
+      await Promise.all([
+        readPluginFile('rules', 'agentic-senior-core.md'),
+        readPluginFile('skills', 'asc', 'SKILL.md'),
+        readPluginFile('skills', 'asc-ui', 'SKILL.md'),
+        readPluginFile('skills', 'asc-ui', 'references', 'states-and-a11y.md'),
+        readPluginFile('skills', 'asc-ui', 'references', 'responsive-and-copy.md'),
+        readPluginFile('skills', 'asc-review', 'SKILL.md'),
+        readPluginFile('skills', 'asc-review', 'references', 'review-protocol.md'),
+      ]);
+
+    assert.ok(rulesContent.split('\n').length <= 110, 'Always-on rules file must stay <= 110 lines');
+    assert.ok(rulesContent.includes('house component'), 'Ladder step 3 must prefer house components over native widgets');
+    assert.ok(rulesContent.includes('grep all callers first'), 'Rules must require caller grep before shared refactors');
+    assert.ok(rulesContent.includes('Closing disclosure:'), 'Rules must include closing disclosure of skipped/untested risks');
+
+    assert.ok(uiSkill.includes('Operate') && uiSkill.includes('Read') && uiSkill.includes('Persuade'), 'asc-ui/SKILL.md must distinguish surface modes');
+    assert.ok(uiSkill.includes('Refinement preserves; redesign replaces'), 'asc-ui/SKILL.md must enforce refinement scope preservation');
+    assert.ok(uiSkill.includes('--audit') && uiSkill.includes('--scroll'), 'asc-ui/SKILL.md must reference --audit and --scroll preview flags');
+
+    assert.ok(statesA11y.includes('Overlays Escape Overflow Ancestors'), 'states-and-a11y.md must guard overlays inside overflow ancestors');
+    assert.ok(statesA11y.includes('0.01ms'), 'states-and-a11y.md must warn against global 0.01ms reduced-motion kills');
+    assert.ok(statesA11y.includes('touch-action') && statesA11y.includes('pointercancel'), 'states-and-a11y.md must require touch gesture cleanup');
+
+    assert.ok(responsiveCopy.includes('color: var(--foreground)'), 'responsive-and-copy.md must require color re-declaration on inverted subtrees');
+    assert.ok(responsiveCopy.includes('Heading Spacing Asymmetry') && responsiveCopy.includes('text-wrap: balance'), 'responsive-and-copy.md must enforce heading spacing asymmetry and wrapping');
+
+    assert.ok(reviewSkill.includes('Not checked:'), 'asc-review/SKILL.md must require Not checked: footer');
+    assert.ok(reviewSkill.includes('grep callers'), 'asc-review/SKILL.md Mode 1 must grep callers outside the diff');
+    assert.ok(reviewProto.includes('No Case, No Finding'), 'review-protocol.md must enforce concrete failing cases');
+    assert.ok(reviewProto.includes('Not checked:'), 'review-protocol.md must enforce Not checked: footer');
+
+    assert.ok(ascSkill.includes('git grep --no-index --exclude-standard') && ascSkill.includes('no-trigger'), 'asc/SKILL.md must support zero-file chat debt harvesting');
+  });
 });

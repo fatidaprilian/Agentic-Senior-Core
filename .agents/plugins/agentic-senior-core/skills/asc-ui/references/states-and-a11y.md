@@ -21,6 +21,8 @@ Every asynchronous view, table, or list must explicitly handle all four states:
 2. **Preserve User Input on Failure:** Never clear form fields when a server request fails. Surface field-level validation errors adjacent to each input via `aria-describedby` and `aria-invalid="true"`.
 3. **Explicit Outcome Notification:** Confirm non-obvious background mutations via a concise status banner or toast; never swallow caught errors silently.
 4. **Destructive Confirmations Only:** Reserve modal dialogs strictly for irreversible destructive actions (delete, revoke) or isolated multi-step imports. Use inline forms or drawers for routine edits.
+5. **Overlays Escape Overflow Ancestors:** Dropdowns, popovers, and row action menus inside `overflow: hidden` or `overflow-x-auto` containers (such as scrollable tables) must escape clipping via `<dialog>`, the native Popover API, `position: fixed`, or a portal.
+6. **Working-Memory Option Limit:** Present at most 4 sibling actions or choices at a single decision point (1 primary, 1–2 secondary, group remaining actions into an overflow menu).
 
 ---
 
@@ -34,5 +36,6 @@ Every asynchronous view, table, or list must explicitly handle all four states:
    - Use `<button type="button">` for actions and `<a href="...">` for navigation. Never attach `onClick` to non-interactive `<div>` or `<span>`.
    - Pair every `<input>`, `<select>`, and `<textarea>` with an explicit `<label htmlFor="...">` or `aria-label`.
    - Icon-only buttons require `aria-label` describing the action (`aria-label="Close panel"`), with inner SVG marked `aria-hidden="true"`.
-4. **Reduced Motion:** Wrap non-essential CSS transitions and keyframe animations in `@media (prefers-reduced-motion: reduce)` fallbacks (`transition: none; animation: none;`).
+4. **Reduced Motion:** Under `@media (prefers-reduced-motion: reduce)`, replace travel/parallax motion with instant or cross-fade state changes rather than applying a global `0.01ms` duration kill that strips loading, focus, or error feedback.
+5. **Touch Gesture Safety:** Custom sliders, drag surfaces, and scrollable control strips must declare explicit `touch-action` and clear active drag state on `pointercancel`, lost pointer capture, and `blur`.
 
