@@ -1,5 +1,18 @@
 # Changelog
 
+## 6.25.0
+
+### Added & Hardened
+- **Zero-Dependency Headless CDP Audit & Multi-Scroll Preview (`lib/cli/commands/preview.mjs`, `tests/preview.test.mjs`)**:
+  - Added `--audit`, `--scroll`, and `--reduced-motion` modes (`parsePreviewArgs`, `runChromiumCdpAudit`) using Node built-in `spawn`, `fetch`, and `WebSocket` against Chromium/Brave/Edge while keeping all profiles and screenshots strictly in `os.tmpdir()`.
+  - Checks horizontal DOM overflow (`scrollWidth > innerWidth`), clipped controls, skipped heading levels (`h1 -> h3`), runtime console/page errors, and captures multi-scroll frames (`top`, `mid`, `bottom`), while switching standard headless snapshot execution from shell-interpolated `execSync` to parameterized `execFileSync`.
+- **Frontend Surface Modes & CSS/DOM Trap Guards (`skills/asc-ui/SKILL.md`, `skills/asc-ui/references/states-and-a11y.md`, `skills/asc-ui/references/responsive-and-copy.md`)**:
+  - Separated **Operate** (fixed `rem` scale, single clean sans family, `150–250ms` state transitions), **Read** (`65–75ch` prose measure), and **Persuade** surface modes alongside the `Refinement preserves; redesign replaces` scope boundary.
+  - Documented 5 concrete CSS/DOM guards: overlays escaping `overflow: hidden`/`overflow-x-auto` containers via portal/Popover API/`<dialog>`, re-declaring `color: var(--foreground)` on inverted theme subtrees, heading spacing asymmetry + `text-wrap: balance`/`pretty`, avoiding global `0.01ms` reduced-motion kills and clearing touch drag state on `pointercancel`/`blur`, and limiting decision points to `<= 4` sibling actions.
+- **Cross-Caller Safety, Concrete-Case Reviews & Zero-File Debt Scanning (`rules/agentic-senior-core.md`, `skills/asc-review/`, `skills/asc/SKILL.md`, `tests/review-structure.test.mjs`)**:
+  - Clarified decision ladder step 3 (house components beat generic native widgets), mandated grepping callers before shared-function refactors/bugfixes, and required concise 1–2 line closing disclosures of skipped checks and residual risks.
+  - Upgraded `asc-review` (`Mode 1` + `review-protocol.md`) to audit impacted callers outside the diff, reject speculative findings lacking a concrete failing case, number findings sequentially with skip consequences, and close with a mandatory `Not checked:` line; updated `/asc` technical debt harvesting to report `ASC-STUB:`/`shortcut:` markers via `git grep` in chat without writing files to user projects unless requested.
+
 ## 6.24.0
 
 ### Added, Fixed & Calibrated
