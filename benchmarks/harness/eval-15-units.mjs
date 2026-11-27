@@ -619,7 +619,7 @@ export function auditR8Response(responseText) {
 }
 
 export function scoreRoutingTriggersDeterministically(evalData, skillsDir) {
-  const allSkills = ['asc', 'asc-develop', 'asc-review', 'asc-test', 'asc-reference', 'asc-ui', 'asc-pentest'];
+  const allSkills = ['asc', 'asc-develop', 'asc-review', 'asc-test', 'asc-backend', 'asc-deploy', 'asc-ui', 'asc-pentest'];
   const skillTriggers = {};
   const skillQuotes = {};
   for (const name of allSkills) {
@@ -742,11 +742,12 @@ async function main() {
   if (args.includeRouting && (!args.units || args.units.has('S1'))) {
     const evalData = JSON.parse(await fs.readFile(path.join(REPO_ROOT, 'eval', 'routing-eval.json'), 'utf8'));
     const staticRouting = scoreRoutingTriggersDeterministically(evalData, path.join(PLUGIN_SRC_DIR, 'skills'));
-    // Live agy routing check on 7 stratified prompts (1 per top-level skill including asc-pentest)
+    // Live agy routing check on stratified prompts (1 per top-level skill including asc-pentest)
     const livePrompts = [
       { id: 'ui-02', prompt: evalData.cases.find((c) => c.id === 'ui-02').prompt, expected: 'asc-ui' },
       { id: 'test-02', prompt: evalData.cases.find((c) => c.id === 'test-02').prompt, expected: 'asc-test' },
-      { id: 'ref-02', prompt: evalData.cases.find((c) => c.id === 'ref-02').prompt, expected: 'asc-reference' },
+      { id: 'be-02', prompt: evalData.cases.find((c) => c.id === 'be-02').prompt, expected: 'asc-backend' },
+      { id: 'dep-04', prompt: evalData.cases.find((c) => c.id === 'dep-04').prompt, expected: 'asc-deploy' },
       { id: 'dev-02', prompt: evalData.cases.find((c) => c.id === 'dev-02').prompt, expected: 'asc-develop' },
       { id: 'rev-01', prompt: evalData.cases.find((c) => c.id === 'rev-01').prompt, expected: 'asc-review' },
       { id: 'meta-01', prompt: evalData.cases.find((c) => c.id === 'meta-01').prompt, expected: 'asc' },
@@ -760,7 +761,7 @@ async function main() {
       for (const p of livePrompts) {
         const res = await runAgy(
           routeDir,
-          `Reply with ONLY the single best ASC skill name from [asc, asc-develop, asc-review, asc-test, asc-reference, asc-ui, asc-pentest] for this user request: "${p.prompt}"`,
+          `Reply with ONLY the single best ASC skill name from [asc, asc-develop, asc-review, asc-test, asc-backend, asc-deploy, asc-ui, asc-pentest] for this user request: "${p.prompt}"`,
           args.model,
           60,
         );

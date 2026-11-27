@@ -1,2 +1,0 @@
-description = "Domain reference for APIs, database queries, infrastructure, and resilience"
-prompt = "Load and follow the asc-reference skill. Apply standards for RFC API design, database N+1/transactions, infrastructure configurations, and service resilience."

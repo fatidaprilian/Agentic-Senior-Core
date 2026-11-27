@@ -8,14 +8,16 @@ provides_commands:
   - asc
   - asc-develop
   - asc-review
-  - asc-reference
+  - asc-backend
+  - asc-deploy
   - asc-ui
   - asc-test
   - asc-pentest
 provides_skills:
   - asc
   - asc-develop
-  - asc-reference
+  - asc-backend
+  - asc-deploy
   - asc-review
   - asc-ui
   - asc-test

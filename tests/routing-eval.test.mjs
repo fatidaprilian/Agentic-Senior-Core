@@ -10,7 +10,7 @@ const repositoryRoot = path.resolve(path.dirname(currentFilePath), '..');
 describe('Routing Evaluation & Skill Trigger Disambiguation', () => {
   const pluginDir = path.join(repositoryRoot, '.agents', 'plugins', 'agentic-senior-core');
   const skillsDir = path.join(pluginDir, 'skills');
-  const allSkills = ['asc', 'asc-develop', 'asc-review', 'asc-test', 'asc-reference', 'asc-ui', 'asc-pentest'];
+  const allSkills = ['asc', 'asc-develop', 'asc-review', 'asc-test', 'asc-backend', 'asc-deploy', 'asc-ui', 'asc-pentest'];
 
   it('validates eval/routing-eval.json dataset integrity', async () => {
     const evalPath = path.join(repositoryRoot, 'eval', 'routing-eval.json');
@@ -18,7 +18,7 @@ describe('Routing Evaluation & Skill Trigger Disambiguation', () => {
     const data = JSON.parse(raw);
 
     assert.ok(Array.isArray(data.cases), 'eval dataset must contain cases array');
-    assert.strictEqual(data.cases.length, 46, 'must contain exactly 46 evaluation cases');
+    assert.strictEqual(data.cases.length, 51, 'must contain exactly 51 evaluation cases');
 
     const counts = {};
     for (const c of data.cases) {
@@ -74,7 +74,7 @@ describe('Routing Evaluation & Skill Trigger Disambiguation', () => {
     }
   });
 
-  it('ensures no conflicting trigger overlap between testing, UI, and reference skills', async () => {
+  it('ensures no conflicting trigger overlap between testing, UI, backend, and deploy skills', async () => {
     const readSkillDesc = async (skill) => {
       const content = await fs.readFile(path.join(skillsDir, skill, 'SKILL.md'), 'utf8');
       const match = content.match(/description:\s*>([\s\S]*?)---/);
@@ -82,18 +82,26 @@ describe('Routing Evaluation & Skill Trigger Disambiguation', () => {
     };
 
     const testDesc = await readSkillDesc('asc-test');
-    const refDesc = await readSkillDesc('asc-reference');
+    const backendDesc = await readSkillDesc('asc-backend');
+    const deployDesc = await readSkillDesc('asc-deploy');
     const uiDesc = await readSkillDesc('asc-ui');
 
-    // asc-reference must NOT contain testing triggers
-    assert.strictEqual(refDesc.includes('write a test'), false, 'asc-reference must not trigger on "write a test"');
-    assert.strictEqual(refDesc.includes('bikin tes'), false, 'asc-reference must not trigger on "bikin tes"');
-    assert.strictEqual(refDesc.includes('unit test'), false, 'asc-reference must not trigger on "unit test"');
+    // asc-backend & asc-deploy must NOT contain testing triggers
+    assert.strictEqual(backendDesc.includes('write a test'), false, 'asc-backend must not trigger on "write a test"');
+    assert.strictEqual(backendDesc.includes('bikin tes'), false, 'asc-backend must not trigger on "bikin tes"');
+    assert.strictEqual(backendDesc.includes('unit test'), false, 'asc-backend must not trigger on "unit test"');
+    assert.strictEqual(deployDesc.includes('write a test'), false, 'asc-deploy must not trigger on "write a test"');
 
-    // asc-reference must NOT contain UI layout triggers
-    assert.strictEqual(refDesc.includes('frontend layouts'), false, 'asc-reference must not trigger on "frontend layouts"');
-    assert.strictEqual(refDesc.includes('react components'), false, 'asc-reference must not trigger on "react components"');
-    assert.strictEqual(refDesc.includes('broken on mobile'), false, 'asc-reference must not trigger on "broken on mobile"');
+    // asc-backend & asc-deploy must NOT contain UI layout triggers
+    assert.strictEqual(backendDesc.includes('frontend layouts'), false, 'asc-backend must not trigger on "frontend layouts"');
+    assert.strictEqual(backendDesc.includes('broken on mobile'), false, 'asc-backend must not trigger on "broken on mobile"');
+    assert.strictEqual(deployDesc.includes('broken on mobile'), false, 'asc-deploy must not trigger on "broken on mobile"');
+
+    // asc-backend vs asc-deploy trigger separation
+    assert.strictEqual(backendDesc.includes('vercel'), false, 'asc-backend must not own Vercel deploy triggers');
+    assert.strictEqual(backendDesc.includes('cpanel'), false, 'asc-backend must not own cPanel deploy triggers');
+    assert.strictEqual(deployDesc.includes('sql queries'), false, 'asc-deploy must not own SQL query triggers');
+    assert.ok(deployDesc.includes('vercel') && deployDesc.includes('cpanel') && deployDesc.includes('coolify'), 'asc-deploy owns hosting/deploy triggers');
 
     // asc-ui owns mobile and UI
     assert.ok(uiDesc.includes('broken on mobile') || uiDesc.includes('tampilan di hp rusak'), 'asc-ui owns mobile UI');

@@ -1,8 +1,12 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+
+const requireCJS = createRequire(import.meta.url);
 
 const currentFilePath = fileURLToPath(import.meta.url);
 const repositoryRoot = path.resolve(path.dirname(currentFilePath), '..');
@@ -235,6 +239,7 @@ describe('UI Engineering Structure & Quality Floor', () => {
 
     for (const pattern of catalog.patterns) {
       assert.ok(pattern.id, 'Pattern must have id');
+      assert.ok(['engineering', 'aesthetic'].includes(pattern.category), `Pattern ${pattern.id} must define category engineering or aesthetic`);
       assert.ok(pattern.regex, `Pattern ${pattern.id} must have regex`);
       assert.ok(pattern.message, `Pattern ${pattern.id} must have message`);
 
@@ -345,5 +350,45 @@ describe('UI Engineering Structure & Quality Floor', () => {
       developSkillContent.includes('single action boundaries'),
       'asc-develop/SKILL.md must include single action boundaries check'
     );
+  });
+
+  it('ignores i18n translation keys in page-copy-audit.cjs', () => {
+    const { auditPageSource } = requireCJS('../.agents/plugins/agentic-senior-core/hooks/page-copy-audit.cjs');
+    const source = `
+      export function OrdersPage({ t }) {
+        return (
+          <main>
+            <h1>{t('orders.title')}</h1>
+            <button>{i18n.t('actions.saveChanges')}</button>
+          </main>
+        );
+      }
+    `;
+    const result = auditPageSource(source);
+    assert.equal(result.totalViolations, 0, `i18n keys must not trigger copy violations: ${JSON.stringify(result.violations)}`);
+  });
+
+  it('detects installed UI kits and CSS tokens in component-registry.cjs', async () => {
+    const { scanComponentRegistry } = requireCJS('../.agents/plugins/agentic-senior-core/hooks/component-registry.cjs');
+    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'asc-ds-detect-'));
+    try {
+      await fs.writeFile(
+        path.join(tmpDir, 'package.json'),
+        JSON.stringify({ dependencies: { '@mui/material': '^6.0.0', 'lucide-react': '^0.400.0' } }),
+        'utf8'
+      );
+      await fs.mkdir(path.join(tmpDir, 'src', 'app'), { recursive: true });
+      await fs.writeFile(
+        path.join(tmpDir, 'src', 'app', 'globals.css'),
+        ':root { --primary: 220 90% 56%; --background: 0 0% 100%; --radius: 0.5rem; }\n',
+        'utf8'
+      );
+      const res = scanComponentRegistry(tmpDir);
+      assert.ok(res.designSystem.packages.includes('@mui/material'), 'Must detect @mui/material from package.json');
+      assert.ok(res.designSystem.cssTokens.includes('--primary'), 'Must detect --primary CSS token');
+      assert.match(res.formatted, /\[ASC Design System Active\]/);
+    } finally {
+      await fs.rm(tmpDir, { recursive: true, force: true });
+    }
   });
 });

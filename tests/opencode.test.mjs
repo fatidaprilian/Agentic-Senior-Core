@@ -14,7 +14,8 @@ const repositoryRoot = path.resolve(path.dirname(currentFilePath), '..');
 const EXPECTED_SKILLS = [
   'asc',
   'asc-develop',
-  'asc-reference',
+  'asc-backend',
+  'asc-deploy',
   'asc-review',
   'asc-ui',
   'asc-test',

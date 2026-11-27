@@ -1,5 +1,5 @@
 {
-  "description": "Routing evaluation dataset: 46 diverse prompts (English + Indonesian) mapped to all 7 Meta-Skills",
+  "description": "Routing evaluation dataset: 51 diverse prompts (English + Indonesian) mapped to all 8 Meta-Skills",
   "cases": [
     {
       "id": "ui-01",
@@ -74,39 +74,65 @@
     },
 
     {
-      "id": "ref-01",
+      "id": "be-01",
       "prompt": "Design this REST API according to RFC 9457 problem details and add cursor pagination.",
-      "expected_skill": "asc-reference"
+      "expected_skill": "asc-backend"
     },
     {
-      "id": "ref-02",
+      "id": "be-02",
       "prompt": "Query ini lambat banget pas datanya jutaan, gimana cara pasang composite index yang bener?",
-      "expected_skill": "asc-reference"
+      "expected_skill": "asc-backend"
     },
     {
-      "id": "ref-03",
+      "id": "be-03",
       "prompt": "Wrap these multi-table database mutations in an ACID transaction with pessimistic row locking.",
-      "expected_skill": "asc-reference"
+      "expected_skill": "asc-backend"
     },
     {
-      "id": "ref-04",
-      "prompt": "Set up a multi-stage Dockerfile for this Node.js app running as non-root user.",
-      "expected_skill": "asc-reference"
-    },
-    {
-      "id": "ref-05",
+      "id": "be-04",
       "prompt": "Add exponential backoff with full jitter and a circuit breaker for this external payment API.",
-      "expected_skill": "asc-reference"
+      "expected_skill": "asc-backend"
     },
     {
-      "id": "ref-06",
+      "id": "be-05",
       "prompt": "Migrasi database ini jangan bikin downtime, terapkan pola expand-and-contract.",
-      "expected_skill": "asc-reference"
+      "expected_skill": "asc-backend"
     },
     {
-      "id": "ref-07",
+      "id": "be-06",
+      "prompt": "Add an Idempotency-Key guard and integer minor units for our payment webhook endpoint.",
+      "expected_skill": "asc-backend"
+    },
+
+    {
+      "id": "dep-01",
+      "prompt": "Set up a multi-stage Dockerfile for this Node.js app running as non-root user.",
+      "expected_skill": "asc-deploy"
+    },
+    {
+      "id": "dep-02",
       "prompt": "Configure liveness and readiness health check probes in our Kubernetes manifests.",
-      "expected_skill": "asc-reference"
+      "expected_skill": "asc-deploy"
+    },
+    {
+      "id": "dep-03",
+      "prompt": "Optimize our Next.js build on Vercel and avoid build timeouts on thousands of pages.",
+      "expected_skill": "asc-deploy"
+    },
+    {
+      "id": "dep-04",
+      "prompt": "Zero-downtime deploy di Coolify VPS gagal pas restart container, gimana setup healthcheck dan portnya?",
+      "expected_skill": "asc-deploy"
+    },
+    {
+      "id": "dep-05",
+      "prompt": "Cara deploy aplikasi ini ke cPanel supaya file .env aman di luar public_html?",
+      "expected_skill": "asc-deploy"
+    },
+    {
+      "id": "dep-06",
+      "prompt": "Set up a GitHub Actions CI/CD workflow with lockfile caching and OIDC deploy secrets.",
+      "expected_skill": "asc-deploy"
     },
 
     {

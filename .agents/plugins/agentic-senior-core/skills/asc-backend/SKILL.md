@@ -1,18 +1,18 @@
 ---
-name: asc-reference
+name: asc-backend
 description: >
-  Trigger this skill when working on: REST APIs, GraphQL APIs, SQL queries, database indexing, transactions, migrations, Docker configs, CI/CD pipelines, Kubernetes manifests, or service resilience. Also trigger when the user says: "design this API", "optimize query", "database transaction", "set up Docker", "add retry logic", "add pagination", "handle errors", "set up CI", "kok lambat banget", "cara deploy ini". Also trigger when editing files matching: `Dockerfile`, `docker-compose.*`, `.github/workflows/*`, `.gitlab-ci.yml`, `*.sql`, or migration files.
+  Trigger this skill when working on: REST APIs, GraphQL APIs, SQL queries, database indexing, transactions, migrations, or service resilience. Also trigger when the user says: "design this API", "optimize query", "database transaction", "add retry logic", "add pagination", "handle errors", "kok lambat banget". Also trigger when editing files matching: `*.sql` or database migration files.
 ---
 
-# Backend Architecture & Infrastructure Standards (`asc-reference`)
+# Backend API, Database & Resilience (`asc-backend`)
 
-Operational design baseline for APIs, relational databases, container deployments, and network resilience. Apply controls pragmatically based on service SLA and operational scale.
+Operational design baseline for APIs, relational databases, and network resilience. Apply controls pragmatically based on service SLA and operational scale.
 
 ---
 
-## 1. The Core Engineering Floor
+## 1. The Core Backend Floor
 
-Backend and infrastructure changes should satisfy these baseline invariants, scaled to project criticality:
+Backend changes should satisfy these baseline invariants, scaled to project criticality:
 
 1. **Structured Error Contracts (RFC 9457 Default):** Return RFC 9457 Problem Details (`application/problem+json`) on new APIs; on brownfield APIs, match the established structured error envelope rather than breaking existing clients on a single route.
 2. **Bounded Reads:** Every list query or API endpoint must enforce pagination or explicit limits. Unbounded scans are forbidden.
@@ -22,13 +22,12 @@ Backend and infrastructure changes should satisfy these baseline invariants, sca
 6. **Precision Data Types:** Monetary amounts must use integer minor units (cents) or `NUMERIC(18, 4)`. Floating point (`FLOAT`/`DOUBLE`) for currency is banned.
 7. **UTC Timestamps:** All dates and times must be stored in UTC (`TIMESTAMPTZ` or ISO-8601 strings).
 8. **Reversible Migrations:** Schema changes require reversible `up`/`down` migrations; multi-replica zero-downtime deployments must use Expand-and-Contract.
-9. **Container Security:** Multi-stage Docker builds, non-root users (`USER node`/`USER 10001`), and zero baked credentials.
-10. **Zero-Hang Timeouts:** Every outbound network call must specify explicit connection and read timeouts.
-11. **Jittered Backoff:** Retries must use exponential backoff with full jitter and limit attempts to safe idempotent methods.
+9. **Zero-Hang Timeouts:** Every outbound network call must specify explicit connection and read timeouts.
+10. **Jittered Backoff:** Retries must use exponential backoff with full jitter and limit attempts to safe idempotent methods.
 
 ---
 
-## 2. Architecture Pre-Flight Gate & Reference Library (BLOCKING)
+## 2. Backend Pre-Flight Gate & Reference Library (BLOCKING)
 
 > [!IMPORTANT]
 > **Reference Path Resolution:**
@@ -36,13 +35,12 @@ Backend and infrastructure changes should satisfy these baseline invariants, sca
 > `<skill_directory>/references/<file>.md`
 > Prepend this skill's directory path when calling `read_file`.
 
-Before modifying database schemas, writing API contracts, drafting Dockerfiles, or writing retry logic, call `read_file` on the matching domain reference:
+Before modifying database schemas, writing API contracts, or writing retry logic, call `read_file` on the matching domain reference:
 
 | Domain | Scope & Trigger | Mandatory Reference Path |
 |---|---|---|
 | **API Design** | REST semantics, cursor pagination, RFC 9457 problem details, GraphQL DataLoader | `references/api.md` |
 | **Database** | B-Tree indexing, N+1 prevention, row locking (`FOR UPDATE`), expand-and-contract migrations | `references/database.md` |
-| **Infrastructure** | Multi-stage Docker, non-root users, 12-factor env validation, liveness/readiness probes | `references/infrastructure.md` |
 | **Resilience** | Outbound timeouts, full jitter backoff, circuit breakers, hard vs soft dependencies | `references/resilience.md` |
 
 *Do not generate migrations, endpoint signatures, or network clients until the applicable reference is loaded.*
@@ -62,9 +60,8 @@ Before writing integration code, classify external services:
 
 ## 4. Verification & Handoff Sweep
 
-Before completing backend or infrastructure work:
-1. Confirm constraints from the loaded `references/*.md` file were applied in contracts, schemas, and configurations.
-2. Verify query execution plan (`EXPLAIN ANALYZE`) for newly introduced SQL queries.
+Before completing backend work:
+1. Confirm constraints from the loaded `references/*.md` file were applied in contracts and schemas.
+2. Verify query execution plan (`EXPLAIN ANALYZE`) for newly introduced SQL queries when a local or staging database is accessible; otherwise document it under `Not checked:`.
 3. Verify all outbound network calls have timeout parameters.
-4. Validate startup configuration fails fast on missing environment variables.
-5. Confirm migrations run cleanly in both `up` and `down` directions.
+4. Confirm migrations run cleanly in both `up` and `down` directions when a database runner is available.

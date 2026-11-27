@@ -31,7 +31,8 @@ describe('Universal Plugin Structure', () => {
     for (const section of referencedSections) {
       assert.ok(content.includes(section), `Canonical rule must reference domain section: ${section}`);
     }
-    assert.ok(content.includes('/asc-reference'), 'Canonical rule must point to asc-reference skill');
+    assert.ok(content.includes('/asc-backend'), 'Canonical rule must point to asc-backend skill');
+    assert.ok(content.includes('/asc-deploy'), 'Canonical rule must point to asc-deploy skill');
   });
 
   it('canonical plugin rule has explicit security carveouts', async () => {
@@ -129,7 +130,7 @@ describe('Skills', () => {
 describe('Commands', () => {
   it('all .md command files exist', async () => {
     const commandsDir = path.join(repositoryRoot, '.agents', 'plugins', 'agentic-senior-core', 'commands');
-    const expectedMd = ['asc.md', 'asc-develop.md', 'asc-review.md', 'asc-reference.md', 'asc-ui.md'];
+    const expectedMd = ['asc.md', 'asc-develop.md', 'asc-review.md', 'asc-backend.md', 'asc-deploy.md', 'asc-ui.md'];
     for (const cmd of expectedMd) {
       const cmdPath = path.join(commandsDir, cmd);
       const exists = await fs.access(cmdPath).then(() => true).catch(() => false);
@@ -139,7 +140,7 @@ describe('Commands', () => {
 
   it('all .toml command files exist (Gemini)', async () => {
     const commandsDir = path.join(repositoryRoot, '.agents', 'plugins', 'agentic-senior-core', 'commands');
-    const expectedToml = ['asc.toml', 'asc-develop.toml', 'asc-review.toml', 'asc-reference.toml', 'asc-ui.toml'];
+    const expectedToml = ['asc.toml', 'asc-develop.toml', 'asc-review.toml', 'asc-backend.toml', 'asc-deploy.toml', 'asc-ui.toml'];
     for (const cmd of expectedToml) {
       const cmdPath = path.join(commandsDir, cmd);
       const exists = await fs.access(cmdPath).then(() => true).catch(() => false);
@@ -170,7 +171,7 @@ describe('Host Adapters', () => {
   });
 
   it('Antigravity plugin bundle has skills', async () => {
-    const pluginSkills = ['asc', 'asc-develop', 'asc-review', 'asc-reference', 'asc-ui'];
+    const pluginSkills = ['asc', 'asc-develop', 'asc-review', 'asc-backend', 'asc-deploy', 'asc-ui'];
     for (const skill of pluginSkills) {
       const skillPath = path.join(repositoryRoot, '.agents', 'plugins', 'agentic-senior-core', 'skills', skill, 'SKILL.md');
       const exists = await fs.access(skillPath).then(() => true).catch(() => false);

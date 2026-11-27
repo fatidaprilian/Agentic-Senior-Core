@@ -243,7 +243,7 @@ describe('Clean Code, Review Standards & Cross-Stack Language Hygiene', () => {
         readSkillRef('asc-test', 'references', 'regression-proof.md'),
         readSkillRef('asc-ui', 'SKILL.md'),
         readSkillRef('asc-ui', 'references', 'data-to-structure.md'),
-        readSkillRef('asc-reference', 'SKILL.md'),
+        readSkillRef('asc-backend', 'SKILL.md'),
         readSkillRef('asc-develop', 'SKILL.md'),
         fs.readFile(path.join(repositoryRoot, 'docs', 'GROUNDING.md'), 'utf8'),
       ]);
@@ -260,7 +260,7 @@ describe('Clean Code, Review Standards & Cross-Stack Language Hygiene', () => {
 
     assert.equal(uiSkill.includes('Choose either `border` OR `shadow-sm`, never both'), false, 'asc-ui/SKILL.md must allow border + shadow-sm');
     assert.ok(dataToStructure.includes('Compact Pricing Tiers'), 'data-to-structure.md must allow compact pricing tier cards');
-    assert.ok(refSkill.includes('brownfield'), 'asc-reference/SKILL.md must preserve brownfield error envelopes');
+    assert.ok(refSkill.includes('brownfield'), 'asc-backend/SKILL.md must preserve brownfield error envelopes');
     assert.equal(devSkill.includes('Tasks touching $\\ge 3$ files'), false, 'asc-develop/SKILL.md must not gate worktrees on >= 3 files');
 
     for (const citationId of [

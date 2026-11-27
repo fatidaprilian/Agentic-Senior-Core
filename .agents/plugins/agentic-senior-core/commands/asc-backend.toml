@@ -1,0 +1,2 @@
+description = "Backend standards for APIs, database queries, migrations, and resilience"
+prompt = "Load and follow the asc-backend skill. Apply standards for REST/GraphQL API design, database N+1/transactions/migrations, and service resilience."

@@ -10,19 +10,20 @@ Codebase convention fingerprinting, adaptive preferences, technical debt trackin
 
 ---
 
-## 1. The 7 Core Skills Architecture
+## 1. The 7 Default Skills + 1 Opt-In Security Skill
 
-Agentic Senior Core organizes operational guidance into 7 focused, non-overlapping playbooks:
+Agentic Senior Core organizes operational guidance into focused, non-overlapping playbooks:
 
 1. **`/asc` (This Skill)**: Core rules, repository convention fingerprinting, adaptive preferences, debt ledger, skill pressure testing, and host adapter setup.
 2. **`/asc-develop`**: Greenfield scaffolding, brownfield feature execution (`Ruling:` protocol), subagent orchestration, and structured refactoring.
 3. **`/asc-review`**: Clean code review, complexity/resource/DTO enforcement, Conventional Comments PR evaluation, OWASP audits, and clone checks.
 4. **`/asc-test`**: Systematic root-cause debugging, TDD, verification gates, Playwright E2E, UAT checklists, regression proofs, and flaky test remediation.
-5. **`/asc-reference`**: Backend architecture guidance for REST/GraphQL APIs, SQL indexing/transactions/migrations, container configs, and network resilience.
-6. **`/asc-ui`**: Semantic frontend engineering, layout shell/action boundaries, token/primitive reuse, 4-state data contracts, mobile touch targets, and WCAG 2.2 accessibility.
-7. **`/asc-pentest`**: Authorized dynamic security verification: scope gates, Pentest Task Trees, multi-principal BOLA/IDOR matrices, and OWASP API Top 10 stateful fuzzing.
+5. **`/asc-backend`**: Backend engineering for REST/GraphQL APIs, SQL indexing/transactions/migrations, and network resilience.
+6. **`/asc-deploy`**: Deployment and infrastructure standards for Docker, CI/CD, Kubernetes, Vercel/Edge, Coolify/VPS, and cPanel hosting.
+7. **`/asc-ui`**: Semantic frontend engineering, layout shell/action boundaries, token/primitive reuse, 4-state data contracts, mobile touch targets, and WCAG 2.2 accessibility.
+8. **`/asc-pentest` (Opt-In)**: Authorized dynamic security verification: scope gates, Pentest Task Trees, multi-principal BOLA/IDOR matrices, and OWASP API Top 10 stateful fuzzing.
 
-**Multi-Skill Resolution Order:** When one request matches multiple skills, execute diagnostic or audit skills (`/asc-test`, `/asc-review`, `/asc-pentest`) before implementation skills (`/asc-develop`, `/asc-ui`, `/asc-reference`).
+**Multi-Skill Resolution Order:** When one request matches multiple skills, execute diagnostic or audit skills (`/asc-test`, `/asc-review`, `/asc-pentest`) before implementation skills (`/asc-develop`, `/asc-ui`, `/asc-backend`, `/asc-deploy`).
 
 ---
 
@@ -34,18 +35,18 @@ Extract this repository's architectural and procedural conventions before undert
 1. **Map Runtime & Stack**: Inspect package manifests, test runners, and deployment configs.
 2. **Analogous Modules**: Locate at least 2 existing modules. Record their layer splits, naming conventions, validation schemas, error handling, and notification patterns.
 3. **Evidence-Backed Conventions**: Report only falsifiable findings with file and line references. Separate observations from proposals.
-4. **Project Conventions File**: When approved by the user, record project-specific conventions in `CONVENTIONS.md` at the project root. Never overwrite universal ASC rules.
+4. **Project Conventions Output**: Report findings in conversation by default (zero-footprint for team repositories). Write `CONVENTIONS.md` to the project root only when explicitly requested by the user; never overwrite universal ASC rules.
 
 ---
 
 ## 3. Adaptive Preferences & Baseline Onboarding
 
-Customize AI coding behavior and design preferences dynamically.
+Customize AI coding behavior and design preferences dynamically without polluting shared repository roots.
 
 ### Workflow
-- **Elicit Baseline Preferences**: Use `asc bootstrap` to select design slop patterns to ban (e.g. generic gradients, unlinked Inter font, stripped focus rings).
-- **Learn from Corrections**: When a user corrects a styling or architectural choice (e.g. *"never use modals for multi-step flows"*, *"always use date-fns"*), log the rule into `.agents/adaptive_preferences.json` via `addRule()`.
-- **Enforcement**: Project preferences are automatically consulted during code generation and compiled into local git hooks.
+- **Elicit Baseline Preferences**: Use `asc bootstrap` to store project slop-pattern bans out-of-repo (`~/.config/agentic-senior-core/projects/<projectHash>/adaptive_preferences.json`, or `--local` when explicitly requested for solo repos).
+- **Learn from Corrections**: When a user corrects a styling or architectural choice (e.g. *"never use modals for multi-step flows"*, *"always use date-fns"*), log the rule via `addRule()` (stored out-of-repo under `scope: 'project'` by default).
+- **Enforcement**: Project preferences are consulted during code generation and compiled when local validation is enabled.
 
 ---
 
@@ -77,7 +78,8 @@ asc global          # Auto-detect installed AI tools and sync global rules/skill
 asc global --all    # Force-install global rules for all supported hosts
 asc adapter --all   # Generate workspace adapters for all detected IDEs
 asc dedup           # Scan codebase for Rule-of-Three structural/token clones
-asc bootstrap       # Configure project UI/architecture baseline bans (.agents/adaptive_preferences.json)
+asc profile         # Inspect or configure zero-footprint out-of-repo project profile
+asc bootstrap       # Configure out-of-repo project UI/architecture baseline bans (use --local for in-repo .agents/)
 asc preview <html/> # Open static HTML mockup or capture headless browser screenshot
 asc uninstall       # Clean up adapter files and hooks
 ```

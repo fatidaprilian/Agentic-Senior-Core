@@ -32,19 +32,24 @@ Follow the Red-Green-Refactor cycle across focused increments:
 Before writing tests, running suites, or claiming verification:
 1. **Mandatory Ingestion (BLOCKING GATE):** Call `read_file` on the matching tier reference BEFORE taking action:
 
+### Core References (Load First)
 | Testing Domain / Trigger | Mandatory Reference Path |
 |---|---|
 | Debugging runtime errors, 500 crashes, or unknown failures | `references/systematic-debugging.md` |
 | Writing unit tests / Red-Green-Refactor cycle | `references/tdd-cycle.md` |
 | Behavior testing, boundary isolation & mocking | `references/test-design.md` |
+| Bug reproduction, root-cause verification & regression proof | `references/regression-proof.md` |
+
+### Specialized / Opt-In References
+| Specialized Domain | Mandatory Reference Path |
+|---|---|
 | API contract compatibility (OpenAPI/Pact) & DB migration round-trips | `references/contract-and-migration.md` |
 | Concurrency idempotency, fault injection & pool exhaustion resilience | `references/resilience-chaos.md` |
 | Generative property invariants & boundary fuzzing | `references/property-testing.md` |
-| Mutation integrity score ($\ge 80\%$ on critical billing, auth, or state-machine code) | `references/mutation-testing.md` |
-| Latency budgets ($p_{95} \le 150\text{ms}$ for non-cryptographic interactive APIs), k6 soak & concurrency | `references/performance-budgets.md` |
+| Mutation testing on critical billing, auth, or state-machine code | `references/mutation-testing.md` |
+| Latency budgets, k6 soak & concurrency load testing | `references/performance-budgets.md` |
 | Playwright E2E, `@axe-core/playwright` a11y & multi-user contexts | `references/e2e-playwright.md` |
 | Acceptance criteria, UAT checklists & edge case quads | `references/uat.md` |
-| Bug reproduction, root-cause verification & regression proof | `references/regression-proof.md` |
 | Flaky tests, timing race conditions & bounded repeat stress checks | `references/flaky-tests.md` |
 
 *Do NOT write test assertions or declare claims until the matching reference is loaded.*

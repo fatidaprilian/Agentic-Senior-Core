@@ -34,7 +34,7 @@ Once the user approves a plan (or requests direct execution), execute all tasks 
 
 1. **Autonomous Rulings on Minor Ambiguities:** When encountering an implementation detail not explicitly covered by the spec (edge-case defaults, internal helper naming, local validation order), decide immediately using codebase conventions and record the decision inline:
    - `Ruling: <what was decided> — <technical rationale> — <remediation cost if wrong>`
-   - If the ruling defers non-critical scope via a stub, log it in `.agents/debt-ledger.json`.
+   - If the ruling defers non-critical scope via a stub, tag it inline (`// ASC-STUB: [reason] [ASC-DEBT-xxx]`) without writing transient files to the project root.
 2. **The Four Hard Stop Conditions:** Halt execution and ask the user **only** when hitting:
    - An irreversible or destructive data/file operation.
    - A security boundary, authentication, or authorization contract change not approved in the spec.

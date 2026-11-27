@@ -1,0 +1,2 @@
+description = "Deployment and infrastructure standards for Docker, CI/CD, Vercel, VPS/Coolify, and cPanel"
+prompt = "Load and follow the asc-deploy skill. Detect deployment targets from project files and apply build, security, health check, and zero-downtime standards."

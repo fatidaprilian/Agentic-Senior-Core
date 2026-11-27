@@ -9,19 +9,22 @@ const repositoryRoot = path.resolve(path.dirname(currentFilePath), '..');
 const pluginRoot = path.join(repositoryRoot, '.agents', 'plugins', 'agentic-senior-core');
 const skillsDir = path.join(pluginRoot, 'skills');
 
-describe('7-Skill Invariant & 1-Hop Workflow Subskills', () => {
-  it('maintains strictly the 7 canonical top-level skills with zero skill bloat', async () => {
+describe('8-Skill Invariant (7 Default + 1 Opt-In) & 1-Hop Workflow Subskills', () => {
+  it('maintains strictly the 8 canonical top-level skills with zero skill bloat', async () => {
     const entries = await fs.readdir(skillsDir);
     const expected = [
       'asc',
+      'asc-backend',
+      'asc-deploy',
       'asc-develop',
       'asc-pentest',
-      'asc-reference',
       'asc-review',
       'asc-test',
       'asc-ui',
     ];
     assert.deepStrictEqual(entries.slice().sort(), expected.slice().sort());
+    await fs.access(path.join(skillsDir, 'asc-backend', 'references', 'api.md'));
+    await fs.access(path.join(skillsDir, 'asc-deploy', 'references', 'deployment-targets.md'));
   });
 
   it('wires execution-plans.md and subagent-orchestration.md as 1-hop gates in asc-develop/SKILL.md', async () => {

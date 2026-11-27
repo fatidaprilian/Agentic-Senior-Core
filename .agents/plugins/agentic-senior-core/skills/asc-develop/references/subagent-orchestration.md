@@ -42,15 +42,7 @@ When all tasks finish, run the full repository test suite once across the combin
 
 ---
 
-## 4. Git Worktree Isolation (`git worktree`)
+## 4. Git Worktree Isolation
 
-When running parallel feature streams or risky refactors without disturbing the active working directory:
-
-1. **Verify Ignore Rule:** Confirm `.worktrees/` is listed in `.gitignore` before creating local worktrees (or place worktrees in a sibling temp directory outside the repo).
-2. **Create Isolated Worktree:**
-   ```bash
-   ascx git worktree add -b feat/<short-name> .worktrees/<short-name>
-   ```
-3. **Baseline Check:** Run the existing test suite inside the new worktree before writing changes to confirm a clean starting baseline.
-4. **Clean Teardown:** After changes are verified and merged (with user confirmation), remove the worktree via `ascx git worktree remove .worktrees/<short-name>`.
+When running parallel feature streams or risky cross-module refactors outside host-native `Workspace: 'branch'` isolation, follow the Step 0 detection, external sibling worktree setup, baseline verification, and cleanup workflow in `references/git-worktrees.md` so team repositories remain free of untracked directories or `.gitignore` edits.
 

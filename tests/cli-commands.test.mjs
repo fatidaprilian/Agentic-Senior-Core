@@ -15,6 +15,7 @@ import {
 import { scanCodeClones } from '../lib/cli/commands/dedup.mjs';
 import { runBootstrapCommand } from '../lib/cli/commands/bootstrap.mjs';
 import { detectInstalledGlobalTargets } from '../lib/cli/commands/global.mjs';
+import { getPreferencesFilePath } from '../lib/core/adaptive-preferences.mjs';
 
 const execFileAsync = promisify(execFile);
 const currentFilePath = fileURLToPath(import.meta.url);
@@ -151,20 +152,28 @@ describe('Structural Clone Scanner (asc dedup)', () => {
 });
 
 describe('CLI Subcommands (bootstrap & global auto-detect)', () => {
-  it('seeds recommended anti-slop preferences via runBootstrapCommand', async () => {
+  it('seeds recommended anti-slop preferences out-of-repo via runBootstrapCommand without touching project root', async () => {
     const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'asc-bootstrap-test-'));
+    const tmpCfgHome = await fs.mkdtemp(path.join(os.tmpdir(), 'asc-bootstrap-cfg-'));
     const originalCwd = process.cwd();
+    const prevCfgHome = process.env.ASC_CONFIG_HOME;
     try {
+      process.env.ASC_CONFIG_HOME = tmpCfgHome;
       process.chdir(tmpDir);
       await runBootstrapCommand(['--recommended']);
-      const prefPath = path.join(tmpDir, '.agents', 'adaptive_preferences.json');
+      const prefPath = getPreferencesFilePath({ cwd: tmpDir, scope: 'project' });
       const raw = await fs.readFile(prefPath, 'utf8');
       const parsed = JSON.parse(raw);
       const rules = Array.isArray(parsed) ? parsed : parsed.rules;
       assert.ok(Array.isArray(rules) && rules.length >= 10, 'Must seed recommended anti-slop rules');
+      const localAgentsExists = await fs.access(path.join(tmpDir, '.agents')).then(() => true).catch(() => false);
+      assert.equal(localAgentsExists, false, 'Default bootstrap must keep project root zero-footprint');
     } finally {
       process.chdir(originalCwd);
+      if (prevCfgHome === undefined) delete process.env.ASC_CONFIG_HOME;
+      else process.env.ASC_CONFIG_HOME = prevCfgHome;
       await fs.rm(tmpDir, { recursive: true, force: true });
+      await fs.rm(tmpCfgHome, { recursive: true, force: true });
     }
   });
 

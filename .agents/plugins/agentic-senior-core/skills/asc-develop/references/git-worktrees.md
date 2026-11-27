@@ -46,18 +46,18 @@ When dispatching a subagent via `invoke_subagent`:
 When executing directly in the terminal or IDE for parallel feature streams, major cross-module refactors, or risky migrations (skip for routine sequential single-agent edits across a few files):
 
 1. **Ask Developer Consent:**
-   > "Would you like me to set up an isolated worktree (`.worktrees/<feature-name>`) to keep your active branch clean?"
+   > "Would you like me to set up an isolated worktree (`../<repo>-worktrees/<feature-name>`) to keep your active branch clean?"
    *(Skip prompt if developer explicitly requested worktree or instructed autonomous execution).*
 
 2. **Select Worktree Directory:**
    Priority order:
-   - Hidden local directory: `.worktrees/<feature-name>` (preferred; add `.worktrees/` to `.gitignore` if untracked).
-   - Sibling directory: `../<repo>-<feature-name>`
+   - Sibling directory outside the repository (zero-footprint default, keeps team `.gitignore` untouched): `../<repo>-worktrees/<feature-name>`
+   - Local directory (solo repositories only): `.worktrees/<feature-name>` — exclude via `.git/info/exclude` instead of editing tracked `.gitignore`.
 
 3. **Create the Worktree:**
    ```bash
-   git worktree add -b "feature/<feature-name>" ".worktrees/<feature-name>" HEAD
-   cd ".worktrees/<feature-name>"
+   git worktree add -b "feature/<feature-name>" "../<repo>-worktrees/<feature-name>" HEAD
+   cd "../<repo>-worktrees/<feature-name>"
    ```
 
 ---
@@ -89,6 +89,6 @@ flowchart TD
 3. **Cleanup**:
    ```bash
    cd /path/to/main/repo
-   git worktree remove ".worktrees/<feature-name>"
+   git worktree remove "../<repo>-worktrees/<feature-name>"
    ```
 
