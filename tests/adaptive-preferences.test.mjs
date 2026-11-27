@@ -14,21 +14,33 @@ import {
 
 describe('Adaptive Preferences Core Module', () => {
   let tempDir;
+  let configHome;
+  let prevConfigHome;
 
   beforeEach(() => {
     tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'asc-pref-test-'));
+    configHome = fs.mkdtempSync(path.join(os.tmpdir(), 'asc-cfg-home-'));
+    prevConfigHome = process.env.ASC_CONFIG_HOME;
+    process.env.ASC_CONFIG_HOME = configHome;
   });
 
   afterEach(() => {
+    if (prevConfigHome === undefined) delete process.env.ASC_CONFIG_HOME;
+    else process.env.ASC_CONFIG_HOME = prevConfigHome;
     if (fs.existsSync(tempDir)) {
       fs.rmSync(tempDir, { recursive: true, force: true });
     }
+    if (fs.existsSync(configHome)) {
+      fs.rmSync(configHome, { recursive: true, force: true });
+    }
   });
 
-  it('loads empty preferences when file does not exist', () => {
+  it('loads empty preferences when file does not exist and stores project preferences out-of-repo', () => {
     const prefs = loadPreferences({ cwd: tempDir, scope: 'project' });
     assert.equal(prefs.version, '1.0.0');
     assert.deepEqual(prefs.rules, []);
+    const prefPath = getPreferencesFilePath({ cwd: tempDir, scope: 'project' });
+    assert.ok(prefPath.startsWith(configHome), 'Project preferences must default to out-of-repo config home');
   });
 
   it('adds and saves syntactic and taste rules with deduplication', () => {

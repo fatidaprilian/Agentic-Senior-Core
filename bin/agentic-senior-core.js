@@ -35,6 +35,7 @@ function printUsage() {
   console.log('  adapter           Generate instruction-tier adapter files');
   console.log('  status            Show detected IDEs and install hints');
   console.log('  dedup             Scan codebase for duplicate code blocks (Rule of Three)');
+  console.log('  profile           Inspect or configure zero-footprint out-of-repo project profile');
   console.log('  bootstrap         List or seed anti-slop preference rules');
   console.log('  install-git-hook  Install Git pre-commit hook for duplicate code enforcement');
   console.log('  uninstall         Remove ASC adapter files and git hooks from this project');
@@ -97,6 +98,12 @@ async function main() {
   if (commandArgument === 'dedup') {
     const { runDedupCommand } = await import('../lib/cli/commands/dedup.mjs');
     await runDedupCommand(commandArguments);
+    return;
+  }
+
+  if (commandArgument === 'profile') {
+    const { runProfileCommand } = await import('../lib/cli/commands/profile.mjs');
+    await runProfileCommand(commandArguments);
     return;
   }
 

@@ -426,9 +426,9 @@ module.exports = { calculateTax };`;
     }
   });
 
-  it('installs global pre-commit hook dispatcher correctly', async () => {
+  it('installs global pre-commit hook dispatcher correctly without overriding host gitconfig in tests', async () => {
     const tmpHome = await fs.mkdtemp(path.join(os.tmpdir(), 'asc-global-hook-test-'));
-    const res = installGlobalGitPreCommitHook({ homeDir: tmpHome });
+    const res = installGlobalGitPreCommitHook({ homeDir: tmpHome, applyGitConfig: false });
     assert.strictEqual(res.installed, true);
     assert.strictEqual(res.global, true);
     assert.strictEqual(res.hookPath, path.join(tmpHome, '.asc', 'global-hooks', 'pre-commit'));
@@ -439,11 +439,18 @@ module.exports = { calculateTax };`;
 
     const content = await fs.readFile(res.hookPath, 'utf8');
     assert.ok(content.includes('.husky/pre-commit'), 'Global dispatcher checks .husky/pre-commit');
+    assert.ok(content.includes('.git/hooks/pre-commit'), 'Global dispatcher checks standard .git/hooks/pre-commit');
     assert.ok(content.includes('.git/hooks/pre-commit.local'), 'Global dispatcher checks local hook fallback');
     assert.ok(content.includes('.asc/hooks/pre-commit-runner.cjs'), 'Global dispatcher checks ASC runner');
     assert.ok(content.includes('git rev-parse --show-toplevel'), 'Global dispatcher resolves Git Root via rev-parse');
     assert.ok(content.includes('"$GIT_ROOT"/apps/*'), 'Global dispatcher performs monorepo subfolder scan');
 
     await fs.rm(tmpHome, { recursive: true, force: true });
+  });
+
+  it('asc global does not enable global core.hooksPath unless --with-git-hook is explicitly passed', async () => {
+    const globalCmdSource = await fs.readFile(path.resolve('lib/cli/commands/global.mjs'), 'utf8');
+    assert.ok(globalCmdSource.includes('--with-git-hook'), 'global.mjs must gate global git hook behind --with-git-hook');
+    assert.ok(globalCmdSource.includes('if (withGitHook)'), 'installGlobalGitPreCommitHook must only run when withGitHook is true');
   });
 });
