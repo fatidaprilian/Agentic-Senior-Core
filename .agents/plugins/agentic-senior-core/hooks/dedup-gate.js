@@ -18,6 +18,7 @@ const {
   isAntigravityPayload,
   resolveWorkspaceRoot,
   normalizeEditToolCall,
+  makeSystemMessageStep,
 } = require('./path-util.cjs');
 
 const JSCPD_TIMEOUT_MS = 10000;
@@ -326,7 +327,7 @@ function handleAntigravityPostInvocationDedup(data) {
     }
 
     var invNum = typeof data.invocationNum === 'number' ? data.invocationNum : 0;
-    var out = { injectSteps: findings.map(function (msg) { return { ephemeralMessage: msg }; }) };
+    var out = { injectSteps: findings.map(function (msg) { return makeSystemMessageStep(msg, 'asc-dedup'); }) };
     if (shouldBlock && invNum < 5) {
       out.terminationBehavior = 'force_continue';
     }
@@ -499,7 +500,7 @@ function checkForDuplicates(report, filePath, config, workspaceRoot) {
 function emitAdvisory(nudge, isAntigravity) {
   if (isAntigravity) {
     process.stdout.write(JSON.stringify({
-      injectSteps: [{ ephemeralMessage: nudge }],
+      injectSteps: [makeSystemMessageStep(nudge, 'asc-dedup')],
     }) + '\n');
   } else {
     var isCopilot = Boolean(process.env.COPILOT_PLUGIN_DATA);
@@ -519,7 +520,7 @@ function emitAdvisory(nudge, isAntigravity) {
 function emitDeny(reason, isAntigravity) {
   if (isAntigravity) {
     process.stdout.write(JSON.stringify({
-      injectSteps: [{ ephemeralMessage: reason }],
+      injectSteps: [makeSystemMessageStep(reason, 'asc-dedup')],
       terminationBehavior: 'force_continue',
     }) + '\n');
     process.exit(0);

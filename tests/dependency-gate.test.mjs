@@ -1,8 +1,14 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import fs from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
+
+const requireCJS = createRequire(import.meta.url);
+const { getProjectConfigDir } = requireCJS('../.agents/plugins/agentic-senior-core/hooks/path-util.cjs');
 
 const currentFilePath = fileURLToPath(import.meta.url);
 const repositoryRoot = path.resolve(path.dirname(currentFilePath), '..');
@@ -23,7 +29,7 @@ describe('Polyglot Dependency Gate', () => {
     assert.ok(res.stdout.includes('[ASC Hard-Block]'), 'Output must contain ASC Hard-Block message');
   });
 
-  it('review-tier packages (lodash) deny with reason and allowlist guidance, not blanket hard-block', () => {
+  it('review-tier packages (lodash) emit advisory allow with reason and allowlist guidance, not hard-block', () => {
     const payload = {
       tool_name: 'run_command',
       tool_input: { command: 'npm install lodash' }
@@ -32,10 +38,49 @@ describe('Polyglot Dependency Gate', () => {
       input: JSON.stringify(payload),
       encoding: 'utf8'
     });
-    assert.equal(res.status, 2, 'Should exit code 2 on review-tier deny');
-    assert.ok(res.stdout.includes('[ASC Review]'), 'Output must contain ASC Review message');
-    assert.ok(res.stdout.includes('dependency-allowlist.json'), 'Must point to the allowlist escape hatch');
-    assert.ok(!res.stdout.includes('[ASC Hard-Block] Dependency'), 'Review tier must not use the hard-block message');
+    assert.equal(res.status, 0, 'Should exit code 0 on review-tier advisory');
+    const out = JSON.parse(res.stdout.trim());
+    assert.equal(out.allow_tool, true);
+    assert.equal(out.hookSpecificOutput.permissionDecision, 'allow');
+    assert.ok(out.hookSpecificOutput.permissionDecisionReason.includes('[ASC Review]'), 'Output must contain ASC Review message');
+    assert.ok(out.hookSpecificOutput.permissionDecisionReason.includes('dependency-allowlist.json'), 'Must point to the allowlist escape hatch');
+    assert.ok(!out.hookSpecificOutput.permissionDecisionReason.includes('[ASC Hard-Block]'), 'Review tier must not use the hard-block message');
+  });
+
+  it('honors out-of-repo allowlist in ASC_CONFIG_HOME without writing files in workspace', async () => {
+    const tmpWorkspace = await fs.mkdtemp(path.join(os.tmpdir(), 'asc-ws-clean-'));
+    const tmpConfigHome = await fs.mkdtemp(path.join(os.tmpdir(), 'asc-cfg-home-'));
+    const prevHome = process.env.ASC_CONFIG_HOME;
+
+    try {
+      process.env.ASC_CONFIG_HOME = tmpConfigHome;
+      const projectConfigDir = getProjectConfigDir(tmpWorkspace);
+      await fs.mkdir(projectConfigDir, { recursive: true });
+      await fs.writeFile(
+        path.join(projectConfigDir, 'dependency-allowlist.json'),
+        JSON.stringify({ allowedDependencies: ['left-pad'] }),
+        'utf8'
+      );
+
+      const payload = {
+        tool_name: 'run_command',
+        cwd: tmpWorkspace,
+        tool_input: { command: 'npm install left-pad' }
+      };
+      const res = spawnSync('node', [gateScript], {
+        input: JSON.stringify(payload),
+        env: { ...process.env, ASC_CONFIG_HOME: tmpConfigHome },
+        encoding: 'utf8'
+      });
+      assert.equal(res.status, 0, 'Out-of-repo allowlist must allow whitelisted package');
+      const wsEntries = await fs.readdir(tmpWorkspace);
+      assert.deepEqual(wsEntries, [], 'Workspace root must stay completely clean');
+    } finally {
+      if (prevHome === undefined) delete process.env.ASC_CONFIG_HOME;
+      else process.env.ASC_CONFIG_HOME = prevHome;
+      await fs.rm(tmpWorkspace, { recursive: true, force: true });
+      await fs.rm(tmpConfigHome, { recursive: true, force: true });
+    }
   });
 
   it('allows safe terminal commands', () => {

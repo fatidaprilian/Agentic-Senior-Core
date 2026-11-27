@@ -167,6 +167,239 @@ describe('Antigravity Hooks Schema & Runtime Contracts', () => {
     assert.match(out.reason, /git commit\/push/);
   });
 
+  it('PreToolUse returns {"decision":"allow","reason":...} for review-tier deps in Antigravity', () => {
+    const gateScript = path.join(pluginRoot, 'hooks', 'pre-tool-dependency-gate.js');
+    const payload = {
+      toolCall: {
+        name: 'run_command',
+        args: { CommandLine: 'npm install lodash' },
+      },
+      stepIdx: 6,
+      workspacePaths: [repositoryRoot],
+      transcriptPath: path.join(os.tmpdir(), 'transcript.jsonl'),
+    };
+
+    const res = spawnSync(process.execPath, [gateScript], {
+      cwd: pluginRoot,
+      input: JSON.stringify(payload),
+      encoding: 'utf8',
+    });
+    assert.equal(res.status, 0);
+    const out = JSON.parse(res.stdout.trim());
+    assert.equal(out.decision, 'allow');
+    assert.match(out.reason, /\[ASC Review\]/);
+    assert.equal(out.reason.includes('<hash>'), false, 'Allowlist hint must resolve project hash instead of literal <hash>');
+    assert.match(out.reason, /dependency-allowlist\.json/);
+  });
+
+  it('PreInvocation ladder-pulse skips read-only sessions without edits and emits on coding edits', async () => {
+    const pulseScript = path.join(pluginRoot, 'hooks', 'ladder-pulse.js');
+    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'agy-pulse-ro-'));
+    try {
+      const readTranscript = path.join(tmpDir, 'read-transcript.jsonl');
+      await fs.writeFile(readTranscript, JSON.stringify({ step_index: 0, type: 'USER_INPUT', content: 'Review this code and explain the architecture' }) + '\n', 'utf8');
+
+      const roRes = spawnSync(process.execPath, [pulseScript], {
+        cwd: pluginRoot,
+        input: JSON.stringify({
+          invocationNum: 3,
+          initialNumSteps: 1,
+          workspacePaths: [tmpDir],
+          transcriptPath: readTranscript,
+          lastUserInput: 'Review this code and explain the architecture',
+        }),
+        encoding: 'utf8',
+      });
+      assert.equal(roRes.status, 0);
+      assert.deepEqual(JSON.parse(roRes.stdout.trim()), {});
+
+      const editTranscript = path.join(tmpDir, 'edit-transcript.jsonl');
+      await fs.writeFile(editTranscript, JSON.stringify({
+        step_index: 1,
+        type: 'PLANNER_RESPONSE',
+        tool_calls: [{ name: 'edit_file', args: { Path: path.join(tmpDir, 'index.ts') } }],
+      }) + '\n', 'utf8');
+
+      const codeRes = spawnSync(process.execPath, [pulseScript], {
+        cwd: pluginRoot,
+        input: JSON.stringify({
+          invocationNum: 3,
+          initialNumSteps: 2,
+          workspacePaths: [tmpDir],
+          transcriptPath: editTranscript,
+          lastUserInput: 'Implement feature X',
+        }),
+        encoding: 'utf8',
+      });
+      assert.equal(codeRes.status, 0);
+      const codeOut = JSON.parse(codeRes.stdout.trim());
+      assert.ok(Array.isArray(codeOut.injectSteps) && codeOut.injectSteps.length >= 1);
+      assert.equal(codeOut.injectSteps[0].ephemeralMessage, undefined);
+      assert.equal(codeOut.injectSteps[0].systemMessage.metadata, undefined);
+      assert.match(codeOut.injectSteps[0].systemMessage.systemMessage, /ASC LADDER PULSE/);
+
+      // Second pulse within the same turn after ASC LADDER PULSE already injected must return {}
+      await fs.appendFile(editTranscript, JSON.stringify({
+        step_index: 2,
+        type: 'SYSTEM_MESSAGE',
+        content: '**ASC LADDER PULSE** already injected this turn',
+      }) + '\n', 'utf8');
+      const dupRes = spawnSync(process.execPath, [pulseScript], {
+        cwd: pluginRoot,
+        input: JSON.stringify({
+          invocationNum: 3,
+          initialNumSteps: 3,
+          workspacePaths: [tmpDir],
+          transcriptPath: editTranscript,
+          lastUserInput: 'Implement feature X',
+        }),
+        encoding: 'utf8',
+      });
+      assert.equal(dupRes.status, 0);
+      assert.deepEqual(JSON.parse(dupRes.stdout.trim()), {});
+
+      // UI workspace: invocationNum 0 skips registry if already in transcript, and invocationNum 3 does not re-inject registry
+      await fs.mkdir(path.join(tmpDir, 'src', 'components'), { recursive: true });
+      await fs.writeFile(path.join(tmpDir, 'src', 'components', 'DataTable.tsx'), 'export function DataTable() {}\n', 'utf8');
+      const uiTranscript = path.join(tmpDir, 'ui-transcript.jsonl');
+      await fs.writeFile(uiTranscript, JSON.stringify({
+        step_index: 0,
+        type: 'SYSTEM_MESSAGE',
+        content: '[ASC Component Registry — REUSE BEFORE BUILDING]',
+      }) + '\n' + JSON.stringify({
+        step_index: 1,
+        type: 'USER_INPUT',
+        content: 'Build UI table',
+      }) + '\n' + JSON.stringify({
+        step_index: 2,
+        type: 'PLANNER_RESPONSE',
+        tool_calls: [{ name: 'edit_file', args: { Path: path.join(tmpDir, 'src', 'Page.tsx') } }],
+      }) + '\n', 'utf8');
+
+      const uiInv0Res = spawnSync(process.execPath, [pulseScript], {
+        cwd: pluginRoot,
+        input: JSON.stringify({
+          invocationNum: 0,
+          initialNumSteps: 2,
+          workspacePaths: [tmpDir],
+          transcriptPath: uiTranscript,
+          lastUserInput: 'Build UI table',
+        }),
+        encoding: 'utf8',
+      });
+      assert.equal(uiInv0Res.status, 0);
+      assert.deepEqual(JSON.parse(uiInv0Res.stdout.trim()), {});
+
+      const uiInv3Res = spawnSync(process.execPath, [pulseScript], {
+        cwd: pluginRoot,
+        input: JSON.stringify({
+          invocationNum: 3,
+          initialNumSteps: 3,
+          workspacePaths: [tmpDir],
+          transcriptPath: uiTranscript,
+          lastUserInput: 'Build UI table',
+        }),
+        encoding: 'utf8',
+      });
+      assert.equal(uiInv3Res.status, 0);
+      const uiInv3Out = JSON.parse(uiInv3Res.stdout.trim());
+      assert.equal(uiInv3Out.injectSteps.length, 1);
+      assert.match(uiInv3Out.injectSteps[0].systemMessage.systemMessage, /ASC LADDER PULSE/);
+      assert.equal(uiInv3Out.injectSteps[0].systemMessage.systemMessage.includes('[ASC Component Registry'), false);
+    } finally {
+      await fs.rm(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('PostInvocation skips aesthetic UI slop patterns when aestheticSlopChecks is false in out-of-repo config', async () => {
+    const enforceScript = path.join(pluginRoot, 'hooks', 'post-edit-enforce.js');
+    const pathUtil = (await import('node:module')).createRequire(import.meta.url)('../.agents/plugins/agentic-senior-core/hooks/path-util.cjs');
+    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'agy-ui-cfg-'));
+    const tmpCfgHome = await fs.mkdtemp(path.join(os.tmpdir(), 'agy-ui-cfg-home-'));
+    const prevCfgHome = process.env.ASC_CONFIG_HOME;
+
+    try {
+      process.env.ASC_CONFIG_HOME = tmpCfgHome;
+      const projDir = pathUtil.getProjectConfigDir(tmpDir);
+      await fs.mkdir(projDir, { recursive: true });
+      await fs.writeFile(path.join(projDir, 'config.json'), JSON.stringify({ ui: { aestheticSlopChecks: false } }), 'utf8');
+
+      const tsxPath = path.join(tmpDir, 'Hero.tsx');
+      await fs.writeFile(tsxPath, '<div className="from-purple-500 to-blue-500 backdrop-blur-md bg-white/10">Ok</div>', 'utf8');
+      const transcriptPath = path.join(tmpDir, 'transcript.jsonl');
+      await fs.writeFile(transcriptPath, JSON.stringify({
+        step_index: 1,
+        type: 'PLANNER_RESPONSE',
+        tool_calls: [{ name: 'write_file', args: { Path: tsxPath, Content: '<div className="from-purple-500 to-blue-500">Ok</div>' } }],
+      }) + '\n', 'utf8');
+
+      const res = spawnSync(process.execPath, [enforceScript], {
+        cwd: pluginRoot,
+        env: { ...process.env, ASC_CONFIG_HOME: tmpCfgHome },
+        input: JSON.stringify({ invocationNum: 1, initialNumSteps: 0, workspacePaths: [tmpDir], transcriptPath }),
+        encoding: 'utf8',
+      });
+      assert.equal(res.status, 0);
+      assert.deepEqual(JSON.parse(res.stdout.trim()), {});
+    } finally {
+      if (prevCfgHome === undefined) delete process.env.ASC_CONFIG_HOME;
+      else process.env.ASC_CONFIG_HOME = prevCfgHome;
+      await fs.rm(tmpDir, { recursive: true, force: true });
+      await fs.rm(tmpCfgHome, { recursive: true, force: true });
+    }
+  });
+
+  it('Antigravity Stop hook treats page copy violations as advisory by default and blocks when ASC_COPY_AUDIT_MODE=block', async () => {
+    const stopScript = path.join(pluginRoot, 'hooks', 'stop-verify-gate.js');
+    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'agy-stop-copy-'));
+    try {
+      const uiFile = path.join(tmpDir, 'Page.tsx');
+      await fs.writeFile(uiFile, 'export function Page() { return <div><h1>Daftar Order</h1><p>Halaman ini menampilkan data untuk melakukan validasi terhadap item.</p><button>Save Changes</button></div>; }\n', 'utf8');
+      const transcriptPath = path.join(tmpDir, 'transcript.jsonl');
+      const steps = [
+        { step_index: 0, type: 'USER_INPUT', content: 'Update page' },
+        { step_index: 1, type: 'PLANNER_RESPONSE', tool_calls: [{ name: 'write_file', args: { Path: uiFile, Content: '...' } }] },
+        { step_index: 2, type: 'PLANNER_RESPONSE', tool_calls: [{ name: 'run_command', args: { CommandLine: 'npm test' } }] },
+        { step_index: 3, type: 'GENERIC', status: 'DONE', content: 'Command exited with code 0.\nPASS' },
+      ];
+      await fs.writeFile(transcriptPath, steps.map(s => JSON.stringify(s)).join('\n') + '\n', 'utf8');
+
+      const payload = JSON.stringify({
+        executionNum: 1,
+        terminationReason: 'model_stop',
+        error: '',
+        fullyIdle: true,
+        workspacePaths: [tmpDir],
+        transcriptPath,
+      });
+
+      const advisoryRes = spawnSync(process.execPath, [stopScript], { cwd: pluginRoot, input: payload, encoding: 'utf8' });
+      assert.equal(JSON.parse(advisoryRes.stdout.trim()).decision, 'allow');
+
+      const blockRes = spawnSync(process.execPath, [stopScript], {
+        cwd: pluginRoot,
+        env: { ...process.env, ASC_COPY_AUDIT_MODE: 'block' },
+        input: payload,
+        encoding: 'utf8',
+      });
+      const blockOut = JSON.parse(blockRes.stdout.trim());
+      assert.equal(blockOut.decision, 'continue');
+      assert.match(blockOut.reason, /Page Copy Audit/);
+    } finally {
+      await fs.rm(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('post-edit-enforce checkUniversalLinter uses execFileSync without shell interpolation', async () => {
+    const enforcePath = path.join(pluginRoot, 'hooks', 'post-edit-enforce.js');
+    const source = await fs.readFile(enforcePath, 'utf8');
+    const fnStart = source.indexOf('function checkUniversalLinter');
+    assert.ok(fnStart !== -1, 'checkUniversalLinter must exist');
+    const fnBody = source.slice(fnStart, source.indexOf('\nfunction ', fnStart + 1));
+    assert.ok(fnBody.includes('execFileSync'), 'checkUniversalLinter must use execFileSync');
+    assert.equal(fnBody.includes('execSync'), false, 'checkUniversalLinter must not use execSync');
+  });
+
   it('PreInvocation ladder-pulse emits {} at invocation 0 and injectSteps at pulse interval', () => {
     const pulseScript = path.join(pluginRoot, 'hooks', 'ladder-pulse.js');
 
@@ -186,7 +419,9 @@ describe('Antigravity Hooks Schema & Runtime Contracts', () => {
     assert.equal(res3.status, 0);
     const out3 = JSON.parse(res3.stdout.trim());
     assert.ok(Array.isArray(out3.injectSteps) && out3.injectSteps.length === 1);
-    assert.match(out3.injectSteps[0].ephemeralMessage, /ASC LADDER PULSE/);
+    assert.equal(out3.injectSteps[0].ephemeralMessage, undefined);
+    assert.equal(out3.injectSteps[0].systemMessage.metadata, undefined);
+    assert.match(out3.injectSteps[0].systemMessage.systemMessage, /ASC LADDER PULSE/);
   });
 
   it('PostInvocation post-edit-enforce inspects edit_file & write_file in transcript and emits injectSteps', async () => {
@@ -225,7 +460,9 @@ describe('Antigravity Hooks Schema & Runtime Contracts', () => {
       assert.equal(res.status, 0);
       const out = JSON.parse(res.stdout.trim());
       assert.ok(Array.isArray(out.injectSteps) && out.injectSteps.length > 0, 'Must inject UI slop findings');
-      assert.match(out.injectSteps[0].ephemeralMessage, /ASC UI Note/);
+      assert.equal(out.injectSteps[0].ephemeralMessage, undefined);
+      assert.equal(out.injectSteps[0].systemMessage.metadata, undefined);
+      assert.match(out.injectSteps[0].systemMessage.systemMessage, /ASC UI Note/);
 
       // Also verify PostToolUse contract returns strictly {}
       const postToolRes = spawnSync(process.execPath, [enforceScript], {
@@ -286,7 +523,7 @@ describe('Antigravity Hooks Schema & Runtime Contracts', () => {
       assert.equal(res.status, 0);
       const out = JSON.parse(res.stdout.trim());
       assert.ok(Array.isArray(out.injectSteps) && out.injectSteps.length > 0);
-      const combined = out.injectSteps.map(s => s.ephemeralMessage).join('\n');
+      const combined = out.injectSteps.map(s => s.systemMessage.systemMessage).join('\n');
       assert.match(combined, /Card Soup/i);
       assert.match(combined, /Systematic Debugging/i);
     } finally {

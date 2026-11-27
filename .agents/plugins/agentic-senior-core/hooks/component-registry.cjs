@@ -6,9 +6,20 @@ const fs = require('fs');
 const path = require('path');
 
 const IGNORE_DIRS = new Set(['node_modules', '.git', '.next', 'dist', 'build', 'coverage', 'obj', 'bin', '.asc', '.worktrees']);
-const COMPONENT_ROOTS = ['components', 'src/components', 'app/components', 'client/src/components', 'Components', 'Shared'];
+const COMPONENT_ROOTS = [
+  'components', 'src/components', 'app/components', 'client/src/components',
+  'Components', 'Shared', 'packages/ui', 'packages/ui/src', 'src/features',
+];
 const COMPONENT_EXTS = new Set(['.tsx', '.jsx', '.vue', '.svelte', '.razor']);
 const LAYOUT_BASENAME_RE = /^(?:_?layout|applayout|mainlayout|rootlayout|\+layout)\.(?:tsx|jsx|ts|js|vue|svelte|razor|cshtml)$/i;
+const UI_PACKAGES = [
+  '@mui/material', 'antd', '@chakra-ui/react', '@mantine/core',
+  '@radix-ui/react-dialog', '@headlessui/react', 'primevue', 'tailwindcss', 'lucide-react',
+];
+const CSS_TOKEN_FILES = [
+  'app/globals.css', 'src/app/globals.css', 'src/globals.css',
+  'src/index.css', 'src/app.css', 'resources/css/app.css',
+];
 
 function isIgnoredDir(name) {
   return IGNORE_DIRS.has(name) || name.startsWith('.');
@@ -102,16 +113,71 @@ function extractPropKeys(source) {
   return Array.from(keys);
 }
 
+function detectDesignSystem(workspaceRoot) {
+  const packages = [];
+  const cssTokens = [];
+  let shadcnUiAlias = '';
+
+  if (!workspaceRoot || !fs.existsSync(workspaceRoot)) {
+    return { packages, cssTokens, shadcnUiAlias };
+  }
+
+  try {
+    const pkgPath = path.join(workspaceRoot, 'package.json');
+    if (fs.existsSync(pkgPath)) {
+      const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
+      const allDeps = Object.assign({}, pkg.dependencies || {}, pkg.devDependencies || {});
+      for (let i = 0; i < UI_PACKAGES.length; i++) {
+        if (allDeps[UI_PACKAGES[i]]) packages.push(UI_PACKAGES[i]);
+      }
+    }
+  } catch (_) {}
+
+  try {
+    const compJsonPath = path.join(workspaceRoot, 'components.json');
+    if (fs.existsSync(compJsonPath)) {
+      const compCfg = JSON.parse(fs.readFileSync(compJsonPath, 'utf8'));
+      const rawAlias = (compCfg.aliases && (compCfg.aliases.ui || compCfg.aliases.components)) || '';
+      if (typeof rawAlias === 'string' && rawAlias.trim()) {
+        shadcnUiAlias = rawAlias.trim().replace(/^@\//, '').replace(/^~\//, '');
+      }
+    }
+  } catch (_) {}
+
+  const tokenSet = new Set();
+  for (let i = 0; i < CSS_TOKEN_FILES.length && tokenSet.size < 12; i++) {
+    const cssPath = path.join(workspaceRoot, CSS_TOKEN_FILES[i]);
+    if (!fs.existsSync(cssPath)) continue;
+    try {
+      const css = fs.readFileSync(cssPath, 'utf8');
+      const tokenRe = /(--(?:background|foreground|primary|secondary|muted|accent|destructive|border|input|ring|radius|card|popover|spacing)[a-z0-9-]*)\s*:/gi;
+      let m;
+      while ((m = tokenRe.exec(css)) !== null && tokenSet.size < 12) {
+        tokenSet.add(m[1]);
+      }
+    } catch (_) {}
+  }
+
+  return { packages, cssTokens: Array.from(tokenSet), shadcnUiAlias };
+}
+
 function scanComponentRegistry(workspaceRoot, options) {
   const opts = options || {};
   const maxComponents = opts.maxComponents || 25;
   const maxChars = opts.maxChars || 1600;
   const layoutShells = findLayoutShells(workspaceRoot);
+  const designSystem = detectDesignSystem(workspaceRoot);
   const componentFiles = [];
 
+  const roots = COMPONENT_ROOTS.slice();
+  if (designSystem.shadcnUiAlias && roots.indexOf(designSystem.shadcnUiAlias) === -1) {
+    roots.unshift(designSystem.shadcnUiAlias);
+    roots.unshift(path.join('src', designSystem.shadcnUiAlias));
+  }
+
   if (workspaceRoot && fs.existsSync(workspaceRoot)) {
-    for (let i = 0; i < COMPONENT_ROOTS.length && componentFiles.length < 60; i++) {
-      const rootDir = path.join(workspaceRoot, COMPONENT_ROOTS[i]);
+    for (let i = 0; i < roots.length && componentFiles.length < 60; i++) {
+      const rootDir = path.join(workspaceRoot, roots[i]);
       if (fs.existsSync(rootDir)) {
         walkLimited(rootDir, 0, 4, componentFiles, 60);
       }
@@ -139,6 +205,12 @@ function scanComponentRegistry(workspaceRoot, options) {
   }
 
   const lines = [];
+  if (designSystem.packages.length > 0 || designSystem.cssTokens.length > 0) {
+    const dsParts = [];
+    if (designSystem.packages.length > 0) dsParts.push('kits=' + designSystem.packages.join(', '));
+    if (designSystem.cssTokens.length > 0) dsParts.push('tokens=' + designSystem.cssTokens.join(', '));
+    lines.push('[ASC Design System Active] ' + dsParts.join(' | '));
+  }
   if (layoutShells.length > 0) {
     lines.push('[ASC Layout Shell Active] Existing shell(s): ' + layoutShells.slice(0, 4).join(', ')
       + '. Page components must NOT declare duplicate <nav>, page header bars, or outer wrappers.');
@@ -157,11 +229,13 @@ function scanComponentRegistry(workspaceRoot, options) {
   return {
     components: components,
     layoutShells: layoutShells,
+    designSystem: designSystem,
     formatted: lines.join('\n'),
   };
 }
 
 module.exports = {
+  detectDesignSystem,
   findLayoutShells,
   scanComponentRegistry,
 };

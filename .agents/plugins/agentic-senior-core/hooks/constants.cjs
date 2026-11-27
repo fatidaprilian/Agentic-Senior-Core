@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const { getProjectConfigDir } = require('./path-util.cjs');
 
 const SOURCE_EXTENSIONS = new Set([
   'js', 'ts', 'mjs', 'cjs', 'jsx', 'tsx',
@@ -13,6 +14,7 @@ const LADDER_PULSE_INTERVAL = 3;
 
 function loadDedupConfig(cwd = process.cwd()) {
   const candidates = [
+    path.join(getProjectConfigDir(cwd), 'dedup-config.json'),
     path.join(cwd, '.asc', 'dedup-config.json'),
     path.join(cwd, '.agents', 'dedup-config.json'),
   ];

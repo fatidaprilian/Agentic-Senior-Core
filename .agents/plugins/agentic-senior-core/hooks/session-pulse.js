@@ -5,6 +5,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { makeSystemMessageStep } = require('./path-util.cjs');
 
 const pluginRoot = process.env.CLAUDE_PLUGIN_ROOT || path.resolve(__dirname, '..');
 
@@ -31,7 +32,7 @@ function finish(data) {
     const agentsPath = path.join(pluginRoot, 'rules', 'agentic-senior-core.md');
     const content = fs.readFileSync(agentsPath, 'utf8');
     process.stdout.write(JSON.stringify({
-      injectSteps: [{ ephemeralMessage: content }],
+      injectSteps: [makeSystemMessageStep(content, 'asc-session-pulse')],
     }) + '\n');
   } catch (_) {
     process.stdout.write('{}\n');

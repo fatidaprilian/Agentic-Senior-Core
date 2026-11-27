@@ -7,6 +7,7 @@
 const fs = require('fs');
 const path = require('path');
 const {
+  getProjectConfigDir,
   isAntigravityPayload,
   resolveWorkspaceRoot,
   normalizeEditToolCall,
@@ -35,6 +36,28 @@ function emitAllow(isAntigravity) {
   if (isAntigravity) {
     process.stdout.write(JSON.stringify({ decision: 'allow' }) + '\n');
   }
+  process.exit(0);
+}
+
+function emitAdvisory(reason, isAntigravity) {
+  if (isAntigravity) {
+    process.stdout.write(JSON.stringify({
+      decision: 'allow',
+      reason: reason,
+    }) + '\n');
+    process.exit(0);
+    return;
+  }
+
+  const output = {
+    allow_tool: true,
+    hookSpecificOutput: {
+      hookEventName: 'PreToolUse',
+      permissionDecision: 'allow',
+      permissionDecisionReason: reason,
+    },
+  };
+  process.stdout.write(JSON.stringify(output) + '\n');
   process.exit(0);
 }
 
@@ -69,6 +92,7 @@ function handlePayload(data) {
   }
 
   const workspaceRoot = resolveWorkspaceRoot(data);
+  const allowlistHintPath = path.join(getProjectConfigDir(workspaceRoot), 'dependency-allowlist.json');
   const toolName = data.toolCall ? (data.toolCall.name || '') : (data.tool_name || data.toolName || '');
   const toolInput = data.toolCall ? (data.toolCall.args || {}) : (data.tool_input || data.toolInput || {});
   let added = [];
@@ -89,7 +113,7 @@ function handlePayload(data) {
 
     const allowlist = loadAllowlist(workspaceRoot);
 
-    const cloneCheck = checkGitClone(command, allowlist);
+    const cloneCheck = checkGitClone(command, allowlist, allowlistHintPath);
     if (cloneCheck && cloneCheck.blocked) {
       emitGateDecision('deny', cloneCheck.reason, isAntigravity);
       return;
@@ -135,7 +159,7 @@ function handlePayload(data) {
   if (blocked.length > 0) {
     const reason = '[ASC Hard-Block] Dependency ' + blocked.map(function (d) { return "'" + d + "'"; }).join(', ')
       + ' duplicates standard library or native platform features. '
-      + 'Ladder step 3: use stdlib/native features instead, or add to .asc/dependency-allowlist.json to override.';
+      + 'Ladder step 3: use stdlib/native features instead, or add to ' + allowlistHintPath + ' (or local .asc/dependency-allowlist.json) to override.';
     emitGateDecision('deny', reason, isAntigravity);
     return;
   }
@@ -146,8 +170,8 @@ function handlePayload(data) {
     }).join(' ');
     const reason = '[ASC Review] Dependency ' + reviewOnly.join(', ')
       + ' may duplicate stdlib/native features. ' + reasons
-      + ' If the need is real, add it to .asc/dependency-allowlist.json and retry.';
-    emitGateDecision('deny', reason, isAntigravity);
+      + ' Confirm the package-specific need or silence via ' + allowlistHintPath + ' (or local .asc/dependency-allowlist.json).';
+    emitAdvisory(reason, isAntigravity);
     return;
   }
 
@@ -242,8 +266,9 @@ function isGitCommitOrPush(command) {
   return false;
 }
 
-function checkGitClone(command, allowlist) {
+function checkGitClone(command, allowlist, allowlistHintPath) {
   if (!command || typeof command !== 'string') return null;
+  const hintPath = allowlistHintPath || path.join(getProjectConfigDir(process.cwd()), 'dependency-allowlist.json');
 
   const subcommands = command.split(/[\r\n;&|]+/);
 
@@ -330,7 +355,7 @@ function checkGitClone(command, allowlist) {
         blocked: true,
         reason: '[ASC Hard-Block] Unverified git clone target: \'' + repoArg + '\'. '
           + 'Verify repository provenance against trusted sources (mitigate HalluSquatting) '
-          + 'or add to allowedRepositories in .asc/dependency-allowlist.json to allow.',
+          + 'or add to allowedRepositories in ' + hintPath + ' (or local .asc/dependency-allowlist.json) to allow.',
       };
     }
   }
@@ -379,9 +404,12 @@ function extractCommandDeps(command) {
 
 function loadAllowlist(workspaceRoot) {
   const root = workspaceRoot || process.cwd();
+  const projectConfigDir = getProjectConfigDir(root);
   const allowed = new Set();
   allowed.repositories = new Set();
   const candidates = [
+    path.join(projectConfigDir, 'dependency-allowlist.json'),
+    path.join(projectConfigDir, 'config.json'),
     path.join(root, '.asc', 'dependency-allowlist.json'),
     path.join(root, '.agents', 'dependency-allowlist.json'),
   ];
@@ -389,7 +417,11 @@ function loadAllowlist(workspaceRoot) {
   for (let i = 0; i < candidates.length; i++) {
     try {
       if (fs.existsSync(candidates[i])) {
-        const content = JSON.parse(fs.readFileSync(candidates[i], 'utf8'));
+        const parsed = JSON.parse(fs.readFileSync(candidates[i], 'utf8'));
+        const content = (candidates[i].endsWith(path.sep + 'config.json') && parsed && typeof parsed.dependencies === 'object')
+          ? parsed.dependencies
+          : parsed;
+        if (!content || typeof content !== 'object') continue;
         const deps = content.allowedDependencies || content.allowed || {};
         if (Array.isArray(deps)) {
           deps.forEach(function (d) { allowed.add(d); });

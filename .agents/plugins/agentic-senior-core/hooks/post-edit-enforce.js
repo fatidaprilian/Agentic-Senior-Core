@@ -56,12 +56,15 @@ const {
   LADDER_PULSE_INTERVAL,
 } = require('./constants.cjs');
 const {
+  getProjectConfigDir,
   isAntigravityPayload,
   resolveWorkspaceRoot,
   normalizeEditToolCall,
+  makeSystemMessageStep,
 } = require('./path-util.cjs');
 const { findLayoutShells } = require('./component-registry.cjs');
 const { auditPageSource } = require('./page-copy-audit.cjs');
+const { resolveProjectProfile } = require('./project-profile.cjs');
 
 let sourceEditCount = 0;
 
@@ -266,7 +269,7 @@ function handleAntigravityPostInvocation(data) {
     logHook('AntigravityResult', `sourceEdits=${sourceEditsSinceStart}, findings=${findings.length}`);
 
     if (findings.length > 0) {
-      const injectSteps = findings.map(function (f) { return { ephemeralMessage: f }; });
+      const injectSteps = findings.map(function (f) { return makeSystemMessageStep(f, 'asc-post-edit'); });
       const hasBlockingUi = findings.some(function (f) {
         return f.indexOf('[ASC Card Soup Alert]') !== -1 || f.indexOf('[ASC Shell Collision Alert]') !== -1;
       });
@@ -573,8 +576,11 @@ function checkUiSlopPatterns(toolName, toolInput, filePath, findings, workspaceR
   var target = readInspectTarget(filePath, snippet);
   if (!target) return;
 
+  var uiConfig = resolveProjectProfile(workspaceRoot).ui || {};
+
   if (UI_SLOP_PATTERNS.patterns) {
     UI_SLOP_PATTERNS.patterns.forEach(function (p) {
+      if (uiConfig.aestheticSlopChecks === false && p.category === 'aesthetic') return;
       try {
         var regex = new RegExp(p.regex, 'ig');
         var isMatch = regex.test(target);
@@ -666,14 +672,17 @@ function checkStubPatterns(toolName, toolInput, filePath, findings) {
 }
 
 function checkUniversalLinter(filePath, ext, findings, workspaceRoot) {
-  var execSync = require('child_process').execSync;
+  var execFileSync = require('child_process').execFileSync;
   var cwd = workspaceRoot || process.cwd();
 
   if (ext === 'js' || ext === 'ts' || ext === 'jsx' || ext === 'tsx' || ext === 'mjs' || ext === 'cjs') {
     try {
       var hasBiome = fs.existsSync(path.join(cwd, 'biome.json')) || fs.existsSync(path.join(cwd, 'biome.jsonc'));
       if (hasBiome) {
-        execSync('npx @biomejs/biome lint "' + filePath + '"', { cwd: cwd, stdio: 'pipe', timeout: 3000 });
+        var biomeBin = path.join(cwd, 'node_modules', '@biomejs', 'biome', 'bin', 'biome');
+        if (fs.existsSync(biomeBin)) {
+          execFileSync(process.execPath, [biomeBin, 'lint', filePath], { cwd: cwd, stdio: 'pipe', timeout: 3000 });
+        }
         return;
       }
       var hasEslint = fs.existsSync(path.join(cwd, '.eslintrc.json')) ||
@@ -683,7 +692,10 @@ function checkUniversalLinter(filePath, ext, findings, workspaceRoot) {
         (fs.existsSync(path.join(cwd, 'package.json')) && fs.readFileSync(path.join(cwd, 'package.json'), 'utf8').includes('eslintConfig'));
 
       if (hasEslint) {
-        execSync('npx eslint "' + filePath + '" --format json', { cwd: cwd, stdio: 'pipe', timeout: 4000 });
+        var eslintBin = path.join(cwd, 'node_modules', 'eslint', 'bin', 'eslint.js');
+        if (fs.existsSync(eslintBin)) {
+          execFileSync(process.execPath, [eslintBin, filePath, '--format', 'json'], { cwd: cwd, stdio: 'pipe', timeout: 4000 });
+        }
       }
     } catch (error) {
       if (error.stdout) {
@@ -702,7 +714,7 @@ function checkUniversalLinter(filePath, ext, findings, workspaceRoot) {
   } else if (ext === 'py') {
     try {
       if (fs.existsSync(path.join(cwd, 'pyproject.toml')) || fs.existsSync(path.join(cwd, 'ruff.toml'))) {
-        execSync('ruff check --quiet "' + filePath + '"', { cwd: cwd, stdio: 'pipe', timeout: 3000 });
+        execFileSync('ruff', ['check', '--quiet', filePath], { cwd: cwd, stdio: 'pipe', timeout: 3000 });
       }
     } catch (error) {
       if (error.stdout) {
@@ -713,7 +725,7 @@ function checkUniversalLinter(filePath, ext, findings, workspaceRoot) {
   } else if (ext === 'go') {
     try {
       if (fs.existsSync(path.join(cwd, 'go.mod'))) {
-        execSync('go vet "' + filePath + '"', { cwd: cwd, stdio: 'pipe', timeout: 4000 });
+        execFileSync('go', ['vet', filePath], { cwd: cwd, stdio: 'pipe', timeout: 4000 });
       }
     } catch (error) {
       if (error.stderr) {
@@ -724,7 +736,7 @@ function checkUniversalLinter(filePath, ext, findings, workspaceRoot) {
   } else if (ext === 'rs') {
     try {
       if (fs.existsSync(path.join(cwd, 'Cargo.toml'))) {
-        execSync('cargo clippy --quiet --message-format=short', { cwd: cwd, stdio: 'pipe', timeout: 5000 });
+        execFileSync('cargo', ['clippy', '--quiet', '--message-format=short'], { cwd: cwd, stdio: 'pipe', timeout: 5000 });
       }
     } catch (error) {
       if (error.stderr) {

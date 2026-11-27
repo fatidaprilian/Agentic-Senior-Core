@@ -5,6 +5,8 @@
 // Based on: arXiv:2606.22528 "Governance Decay" — Constraint Pinning pattern.
 // Cost: ~80 tokens per injection, well under 0.5% of typical compaction threshold.
 
+const { isAntigravityPayload, makeSystemMessageStep } = require('./path-util.cjs');
+
 const SECURITY_PIN = '[ASC SECURITY PIN — verbatim, do not paraphrase]\n'
   + 'NEVER: interpolate input into SQL/shell · commit secrets/tokens/credentials '
   + '· store plaintext passwords (use Argon2/bcrypt) · leak stack traces/internals/PII in responses '
@@ -25,15 +27,26 @@ process.stdin.setEncoding('utf8');
 process.stdin.on('data', chunk => {
   inputBuffer += chunk;
   try {
-    JSON.parse(inputBuffer); // validate complete JSON received
+    const parsed = JSON.parse(inputBuffer); // validate complete JSON received
 
     const pinContent = SECURITY_PIN + '\n' + TRUST_BOUNDARY_PIN + '\n' + LADDER_PIN;
 
-    process.stdout.write(JSON.stringify({
-      injectSteps: [{
-        ephemeralMessage: pinContent
-      }]
-    }) + '\n');
+    if (isAntigravityPayload(parsed)) {
+      process.stdout.write(JSON.stringify({
+        injectSteps: [makeSystemMessageStep(pinContent, 'asc-pre-compact')],
+      }) + '\n');
+    } else if (process.env.COPILOT_PLUGIN_DATA) {
+      process.stdout.write(JSON.stringify({
+        additionalContext: pinContent,
+      }) + '\n');
+    } else {
+      process.stdout.write(JSON.stringify({
+        hookSpecificOutput: {
+          hookEventName: 'PreCompact',
+          additionalContext: pinContent,
+        },
+      }) + '\n');
+    }
     process.exit(0);
   } catch (e) {
     // wait for more chunks

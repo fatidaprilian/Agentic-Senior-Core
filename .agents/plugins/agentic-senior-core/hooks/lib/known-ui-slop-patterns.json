@@ -2,186 +2,223 @@
   "patterns": [
     {
       "id": "ui-gradient-purple-blue",
+      "category": "aesthetic",
       "regex": "from-purple-[0-9]+\\s+to-blue-[0-9]+|from-indigo-[0-9]+\\s+to-purple-[0-9]+|from-teal-[0-9]+\\s+to-indigo-[0-9]+",
       "message": "note: 'purple-to-blue gradient' (AI generic style) was flagged, consider continuing with brand-specific colors instead."
     },
     {
       "id": "ui-generic-card-shadcn",
+      "category": "aesthetic",
       "regex": "shadow-lg\\s+rounded-2xl\\s+p-6|shadow-md\\s+rounded-xl\\s+p-4|border\\s+border-gray-200\\s+rounded-xl\\s+shadow-sm",
       "message": "note: 'generic boilerplate card' (AI default) was flagged, consider continuing with project's existing card component instead."
     },
     {
       "id": "ui-inter-font-unpaired",
+      "category": "aesthetic",
       "regex": "font-family:\\s*['\"]?Inter['\"]?\\s*(?:!important)?;(?!.*sans-serif)|className=[\"'][^\"']*font-sans[^\"']*[\"'](?=.*Inter)",
       "message": "note: 'unpaired Inter font' (AI default typography) was flagged, consider continuing with the project's design system typography instead."
     },
     {
       "id": "ui-colored-left-border",
+      "category": "aesthetic",
       "regex": "border-l-4\\s+border-(?:blue|purple|indigo)-[0-9]+|border-l-\\[(?:3px|4px)\\]\\s+border-(?:blue|purple|indigo)-[0-9]+",
       "message": "note: 'colored left-border strip' (AI default alert/card) was flagged, consider continuing with native UI patterns instead."
     },
     {
       "id": "ui-glassmorphism",
+      "category": "aesthetic",
       "regex": "backdrop-blur-(?:md|lg|xl)\\s+bg-white/10|backdrop-filter:\\s*blur\\(|bg-opacity-20\\s+backdrop-blur",
       "message": "note: 'generic glassmorphism' (AI trend default) was flagged, consider continuing with solid semantic surfaces instead."
     },
     {
       "id": "ui-pill-badge-generic",
+      "category": "aesthetic",
       "regex": "rounded-full\\s+px-4\\s+py-1\\s+text-sm\\s+font-medium\\s+bg-(?:blue|purple|indigo)-100\\s+text-(?:blue|purple|indigo)-800",
       "message": "note: 'generic pill badge' (AI default tag) was flagged, consider continuing with the project's existing badge component instead."
     },
     {
       "id": "ui-gradient-text-cliche",
+      "category": "aesthetic",
       "regex": "bg-clip-text\\s+text-transparent|text-transparent\\s+bg-clip-text",
       "message": "note: 'gradient text (bg-clip-text text-transparent)' is an overused AI landing page trope. Prefer solid semantic typography with strong hierarchy."
     },
     {
       "id": "ui-transition-all-layout-cost",
+      "category": "engineering",
       "regex": "\\btransition-all(?:\\s+duration-[0-9]+)?\\b|transition:\\s*all\\b",
       "message": "note: 'transition-all' triggers layout repaints on all properties. Transition specific GPU-accelerated properties (transform, opacity) instead."
     },
     {
       "id": "ui-stripped-focus-ring",
+      "category": "engineering",
       "regex": "(?:\\boutline-none\\b|\\bfocus:outline-none\\b)(?!.*(?:focus-visible:ring|focus:ring|focus-visible:outline))",
       "message": "warning: 'outline-none' without a focus-visible ring breaks keyboard navigation (WCAG 2.4.7 violation). Pair with focus-visible:ring-2."
     },
     {
       "id": "copy-marketing-buzzwords",
+      "category": "engineering",
       "regex": "\\b(revolutionize your|at your fingertips|unlock the power of|take your \\w+ to the next level|redefine how you)\\b",
       "message": "note: marketing buzzword detected in functional UI copy. Strip conversational filler and speak plainly."
     },
     {
       "id": "code-decorative-banner",
+      "category": "engineering",
       "regex": "(?:\\/\\/|\\/\\*)\\s*(?:={5,}|-{5,}\\s*[A-Z]+)|(?:^|\\n)[ \\t]*#(?!#)\\s*(?:={5,}|-{5,}\\s*[A-Z]+)",
       "message": "note: decorative ASCII character banner detected. Keep comments concise, sentence-case, and focused on rationale."
     },
     {
       "id": "code-step-narration",
+      "category": "engineering",
       "regex": "(?:\\/\\/|\\/\\*)\\s*(?:Step\\s+[0-9]+:|Initialize\\s+(?:the\\s+)?[a-zA-Z0-9_]+)|(?:^|\\n)[ \\t]*#(?!#)\\s*(?:Step\\s+[0-9]+:|Initialize\\s+(?:the\\s+)?[a-zA-Z0-9_]+)",
       "message": "note: procedural line-by-line comment narration detected. Describe non-obvious intent and constraints instead of restating the obvious code flow."
     },
     {
       "id": "ui-eyebrow-tracked-caps",
+      "category": "aesthetic",
       "regex": "text-\\[(?:10|11|12)px\\][^\\n\"']*uppercase[^\\n\"']*tracking-(?:wider|widest)|uppercase[^\\n\"']*tracking-(?:wider|widest)[^\\n\"']*text-\\[(?:10|11|12)px\\]",
       "message": "note: 'eyebrow micro-label' (tracked uppercase kicker above headings) is an AI template habit. Let headings carry their own weight."
     },
     {
       "id": "ui-hard-offset-shadow",
+      "category": "aesthetic",
       "regex": "box-?shadow:\\s*['\"]?[1-9]px\\s+[1-9]px\\s+0\\b|shadow-\\[[1-9]px_[1-9]px_0",
       "message": "note: 'hard offset shadow' (neo-brutalist block shadow) detected. Verify this matches project design language, or use subtle stepped elevation."
     },
     {
       "id": "ui-zero-offset-glow",
+      "category": "aesthetic",
       "regex": "shadow-\\[0_0_[0-9]+px|box-shadow:\\s*0\\s+0\\s+[0-9]+px",
       "message": "note: 'zero-offset glow' (neon ambient halo) is an AI aesthetic cliché. Prefer crisp 1px borders or directional elevation shadows."
     },
     {
       "id": "ui-ghost-card",
+      "category": "aesthetic",
       "regex": "border\\s+border-[a-z0-9/-]+\\s+[^\\n\"']*shadow-(?:lg|xl|2xl)|shadow-(?:lg|xl|2xl)\\s+[^\\n\"']*border\\s+border-[a-z0-9/-]+",
       "message": "note: 'ghost card' (declaring elevation twice with border + heavy shadow) detected. Choose one elevation model: a crisp 1px border OR an elevation shadow."
     },
     {
       "id": "ui-viewport-100vh-mobile",
+      "category": "engineering",
       "regex": "(?:\\bh-screen\\b|height:\\s*100vh\\b)(?!.*dvh)",
       "message": "warning: '100vh' / 'h-screen' causes content clipping under mobile browser address bars. Use '100dvh' or 'min-h-dvh' instead."
     },
     {
       "id": "ui-fixed-button-width",
+      "category": "engineering",
       "regex": "<button[^>]*class(?:Name)?=[\"'][^\"']*\\bw-\\[[0-9]+px\\]|<button[^>]*style=[\"'][^\"']*width:\\s*[0-9]+px",
       "message": "note: fixed-width button detected. Hardcoded widths cause text clipping in non-English locales (+20% to +40% expansion). Use padding and min-width."
     },
     {
       "id": "ui-empty-state-essay",
+      "category": "aesthetic",
       "regex": "(?:looks like you haven't|blank canvas awaiting|getting started is easy and fun|your workspace is empty)",
       "message": "note: flowery empty state copy detected. Keep empty states to 1 factual sentence plus a direct action button."
     },
     {
       "id": "ui-modal-by-default",
+      "category": "aesthetic",
       "regex": "<(?:Dialog|Modal)[^>]*>(?=[\\s\\S]{0,500}<form)",
       "message": "note: modal dialog enclosing simple form detected. Prefer inline progressive disclosure or dedicated route canvas over disruptive modals."
     },
     {
       "id": "ui-missing-reduced-motion",
+      "category": "engineering",
       "regex": "@keyframes\\s+[a-zA-Z0-9_-]+(?![\\s\\S]{1,600}prefers-reduced-motion)",
       "message": "note: CSS @keyframes animation without 'prefers-reduced-motion' query detected. Provide a static or reduced motion fallback."
     },
     {
       "id": "ui-hover-scale-bounce",
+      "category": "aesthetic",
       "regex": "hover:scale-(?:105|110|125)",
       "message": "note: 'hover:scale-105' bounce on buttons feels gimmicky in operational UI. Use snappy micro-feedback (transition-colors or active:scale-[0.98])."
     },
     {
       "id": "copy-hybrid-neologism",
+      "category": "engineering",
       "regex": "\\b(?:me(?:ng?|m|n|ny)?|di|ter)-?(?:generate|submit|approve|cancel|handle|delete|restore|update|upload|download|export|import|filter|render|fetch|edit|save|deploy|clone|setup|build|parse|merge|push|pull|commit|reset|rollback|refresh|reload|search|sort|select|toggle|trigger|validate|verify|sync|mount|unmount|click|klik|scroll|hover|copy|paste|print|share|archive|publish|send|resend|retry|skip|block|unblock|lock|unlock|enable|disable|install|uninstall|upgrade|migrate|format|lint|test|restart|pause|resume|create|remove)\\b",
       "message": "warning: hybrid neologism ('di-submit', 'meng-upload', 'menggenerate') detected. Maintain strict single-language purity (use native Indonesian terms or pure English)."
     },
     {
       "id": "ui-card-in-card-nesting",
+      "category": "aesthetic",
       "regex": "class(?:Name)?=[\"'][^\"']*rounded-(?:xl|2xl)[^\"']*[\"'][^>]*>(?=[\\s\\S]{0,350}class(?:Name)?=[\"'][^\"']*rounded-(?:lg|xl|2xl))",
       "message": "note: nested card containers ('card-in-card') detected. Use flat lists, hairline dividers, or recessed well surfaces instead of nesting cards."
     },
     {
       "id": "ui-terracotta-cream-cliche",
+      "category": "aesthetic",
       "regex": "(?:bg-(?:amber|orange|yellow)-50|#fdfbf7)[\\s\\S]{0,250}(?:text-(?:amber|orange)-800|#c2410c)",
       "message": "note: unprompted 'cream ground + terracotta accent' (Wave 3 AI editorial cliché) detected. Derive palette from project tokens or authentic material instead."
     },
     {
       "id": "ui-index-number-trope",
+      "category": "aesthetic",
       "regex": "(?:\\b0[1-9]\\s*/\\s*0[1-9]\\b|\\(00[1-9]\\)|Step\\s+0[1-9])",
       "message": "note: decorative index numbering ('01 / 02', '(001)') detected. Order sections by typography scale and content rather than performative index tags."
     },
     {
       "id": "ui-broadsheet-cosplay",
+      "category": "aesthetic",
       "regex": "border-(?:t|b|l|r)\\s+border-border\\/[0-9]+\\s+rounded-none",
       "message": "note: 'broadsheet cosplay' (dense hairline dividers with zero border-radius) detected. Structure layouts with spatial padding and tonal contrast."
     },
     {
       "id": "ui-agency-micro-meta",
+      "category": "aesthetic",
       "regex": "(?:\\b\\d{1,2}\\.\\d+°\\s*[NSEW]\\b|©\\s*20\\d\\d\\s*—\\s*Scroll)",
       "message": "note: performative agency metadata (geographic coordinates, fake version/scroll stamps) detected. Remove ornamental meta."
     },
     {
       "id": "copy-ai-buzzwords",
+      "category": "engineering",
       "regex": "\\b(seamlessly?|robust(?:ness)?|empowers?|supercharg(?:ed?|ing)|elevat(?:e|es|ed|ing)|cutting-edge|next-generation|blazing-fast|effortlessly?|delv(?:e|es|ing)|testament|pivotal|crucial|game-changing)\\b",
       "message": "note: generic AI buzzword detected ('seamless', 'robust', 'supercharge', 'elevate', 'cutting-edge', 'crucial', 'delve'). Use plain operational verbs and concrete metrics."
     },
     {
       "id": "copy-cadence-tricolon",
+      "category": "engineering",
       "regex": "(?:^|[\\s*>])(?:[A-Z][a-zA-Z0-9+'-]+(?:\\s+[a-zA-Z0-9+'-]+){0,3}\\.\\s+){2}[A-Z][a-zA-Z0-9+'-]+(?:\\s+[a-zA-Z0-9+'-]+){0,4}\\.",
       "message": "note: tricolon cadence detected ('Word. Word. Word.'). State the capability or outcome directly instead of using advertising triplets."
     },
     {
       "id": "copy-cadence-rebuttal",
+      "category": "engineering",
       "regex": "\\b(?:(?:Not (?:just )?a|More than a) \\w+[,.] (?:it's|a) \\w+|Bukan (?:sekadar|hanya) [a-zA-Z0-9_-]+(?:\\s+[a-zA-Z0-9_-]+){0,2}[,]\\s*(?:melainkan|tetapi)(?:\\s+juga)?\\s+[a-zA-Z0-9_-]+)\\b",
       "message": "note: synthetic rebuttal cadence ('Not just a X, it\\'s a Y' / 'Bukan sekadar X, melainkan Y') detected. State what the system does directly without the false dichotomy."
     },
     {
       "id": "copy-filler-preamble",
+      "category": "engineering",
       "regex": "\\b(?:In today's (?:fast-paced|digital)|Built for (?:the )?modern teams?|Welcome to the|paving the way for a (?:scalable|brighter|modern) future|Di era (?:digital|modern)(?:\\s+yang\\s+berkembang\\s+pesat)?(?:\\s+saat\\s+ini)?|Selamat datang di (?:sistem|aplikasi|platform|halaman)|membawa dampak (?:besar|revolusioner) bagi masa depan)\\b",
       "message": "note: AI preamble or utopian closer detected ('In today\\'s fast-paced...' / 'Di era digital...'). Delete the introductory throat-clearing and lead with action."
     },
     {
       "id": "copy-clumsy-indonesian-translations",
+      "category": "engineering",
       "regex": "\\b(laci sembul|jendela sembul|garis rambut|panggung asimetris)\\b",
       "message": "warning: clumsy literal translation detected ('laci sembul', 'garis rambut'). Use natural Indonesian ('panel samping', 'garis tipis', 'area utama')."
     },
     {
       "id": "ui-numbered-step-card",
+      "category": "aesthetic",
       "regex": "rounded-(?:xl|2xl)[^>{}]{0,120}\\bborder\\b[\\s\\S]{0,160}>\\s*0[1-9]\\s*</",
       "message": "warning: numbered step card ('01', '02' inside bordered rounded card) detected. Render sequential workflows as a connected <ol> stepper instead of isolated cards."
     },
     {
       "id": "copy-parenthetical-gloss",
+      "category": "engineering",
       "regex": "(?:simpan|batal|hapus|ubah|tambah|cari|muat|memuat|unggah|unduh|masuk|keluar|pengaturan|berhasil|gagal|peringatan|waktu habis|tutup|buka|kirim|ulang|daftar|riwayat|ringkasan|kelola)\\s+\\((?:save|cancel|delete|remove|edit|update|add|create|search|find|load|loading|upload|download|login|sign in|logout|sign out|settings|preferences|success|failed|failure|error|warning|timeout|close|open|send|submit|retry|list|history|summary|manage)[^)]*\\)|(?:save|cancel|delete|edit|upload|download|settings|loading|timeout|error|warning|success|failed|retry|search|filter)\\s+\\((?:simpan|batal|hapus|ubah|unggah|unduh|pengaturan|memuat|waktu habis|galat|kesalahan|peringatan|berhasil|gagal|coba lagi|cari|saring)[^)]*\\)",
       "message": "warning: parenthetical translation gloss ('Simpan (Save)', 'Pengaturan (Settings)') detected. Enforce strict single-language purity without inline translations."
     },
     {
       "id": "copy-nominalization-bloat",
+      "category": "engineering",
       "regex": "\\b(?:(?:perform|conduct|carry out|execute)\\s+(?:an?\\s+)?(?:validation|analysis|verification|check|inspection|optimization|assessment|calculation)\\s+(?:on|of|for)|is\\s+responsible\\s+for\\s+(?:handling|managing|performing|validating|processing)|in\\s+order\\s+to\\s+be\\s+able\\s+to|melakukan\\s+(?:validasi|analisis|pengujian|pengecekan|pemeriksaan|optimasi|perhitungan|pengukuran)\\s+(?:terhadap|pada|atas)|memberikan\\s+(?:pengaruh|dampak|bantuan|kontribusi)\\s+(?:terhadap|kepada)|dalam\\s+rangka\\s+untuk)\\b",
       "message": "note: verbose light-verb nominalization or padded preposition detected. Replace with a direct active verb ('validates' / 'memvalidasi', 'to' / 'untuk')."
     },
     {
       "id": "copy-anticipatory-rebuttal-calque",
+      "category": "engineering",
       "regex": "\\b(?:(?:While|Although)\\s+\\w+(?:\\s+\\w+){0,3},\\s+(?:this|that|it)\\s+does(?:n't|\\s+not)\\s+mean\\b|does(?:n't|\\s+not)\\s+come\\s+without\\s+a\\s+(?:cost|price)|Meskipun\\s+\\w+(?:\\s+\\w+){0,3},\\s+bukan\\s+berarti\\b|yang\\s+mana\\s+(?:hal\\s+(?:ini|tersebut)|sangat|dapat)|tidak\\s+datang\\s+tanpa\\s+(?:harga|biaya))\\b",
       "message": "note: anticipatory AI disclaimer or literal clausal calque detected. State the concrete technical trade-off directly."
     }

@@ -59,7 +59,8 @@ describe('Host Parity Matrix, Component Registry & UI Benchmark Evaluation', () 
     assert.equal(sessionRes.status, 0);
     const sessionOut = JSON.parse(sessionRes.stdout.trim());
     assert.ok(Array.isArray(sessionOut.injectSteps) && sessionOut.injectSteps.length === 1);
-    assert.match(sessionOut.injectSteps[0].ephemeralMessage, /DataTable/);
+    assert.equal(sessionOut.injectSteps[0].ephemeralMessage, undefined);
+    assert.match(sessionOut.injectSteps[0].systemMessage.systemMessage, /DataTable/);
 
     const pulseRes = spawnSync(process.execPath, [pulseScript], {
       cwd: PLUGIN_ROOT,
@@ -74,7 +75,8 @@ describe('Host Parity Matrix, Component Registry & UI Benchmark Evaluation', () 
     assert.equal(pulseRes.status, 0);
     const pulseOut = JSON.parse(pulseRes.stdout.trim());
     assert.ok(Array.isArray(pulseOut.injectSteps) && pulseOut.injectSteps.length === 1);
-    assert.match(pulseOut.injectSteps[0].ephemeralMessage, /AppLayout\.tsx/);
+    assert.equal(pulseOut.injectSteps[0].ephemeralMessage, undefined);
+    assert.match(pulseOut.injectSteps[0].systemMessage.systemMessage, /AppLayout\.tsx/);
   });
 
   it('Antigravity PostInvocation inspects full files on disk, catches Shell Collision, and returns force_continue', async () => {
@@ -126,7 +128,7 @@ describe('Host Parity Matrix, Component Registry & UI Benchmark Evaluation', () 
       assert.equal(res.status, 0);
       const out = JSON.parse(res.stdout.trim());
       assert.equal(out.terminationBehavior, 'force_continue', 'Critical UI shell/card-soup alert must trigger force_continue');
-      const joined = out.injectSteps.map((s) => s.ephemeralMessage).join('\n');
+      const joined = out.injectSteps.map((s) => s.systemMessage.systemMessage).join('\n');
       assert.match(joined, /Shell Collision Alert/);
       assert.match(joined, /Card Soup Alert/);
     } finally {
@@ -282,7 +284,7 @@ describe('Host Parity Matrix, Component Registry & UI Benchmark Evaluation', () 
     assert.equal(clean.totalViolations, 0, `Clean Indonesian page should have 0 violations, got: ${JSON.stringify(clean.violations)}`);
   });
 
-  it('blocks Stop via Page Copy Audit when edited UI file has copy/leakage/redundancy defects after passing tests', async () => {
+  it('blocks Stop via Page Copy Audit when edited UI file has copy/leakage/redundancy defects in block mode', async () => {
     const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'asc-stop-copy-'));
     const stopScript = path.join(PLUGIN_ROOT, 'hooks', 'stop-verify-gate.js');
     try {
@@ -307,6 +309,7 @@ describe('Host Parity Matrix, Component Registry & UI Benchmark Evaluation', () 
 
       const res = spawnSync(process.execPath, [stopScript], {
         cwd: PLUGIN_ROOT,
+        env: { ...process.env, ASC_COPY_AUDIT_MODE: 'block' },
         input: JSON.stringify({
           executionNum: 1,
           terminationReason: 'model_stop',

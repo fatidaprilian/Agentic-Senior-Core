@@ -223,7 +223,12 @@ function extractVisibleStrings(source) {
         }
         if (ch === quote) {
           if (braceDepth > 0 && litBuf.length >= 2) {
-            pushText(litBuf, litStart, 'expr-literal');
+            const beforeLit = cleaned.slice(Math.max(0, litStart - 28), litStart);
+            const isI18nCall = /\b(?:t|i18n\.t|translate|formatMessage)\s*\(\s*$/.test(beforeLit);
+            const isDottedI18nKey = /^[a-z][a-z0-9_-]*(?:\.[a-z0-9_-]+)+$/i.test(litBuf.trim());
+            if (!isI18nCall && !isDottedI18nKey) {
+              pushText(litBuf, litStart, 'expr-literal');
+            }
           }
           quote = null;
           litBuf = '';

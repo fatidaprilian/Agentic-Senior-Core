@@ -6,8 +6,9 @@
 
 const fs = require('fs');
 const path = require('path');
-const { isAntigravityPayload, resolveWorkspaceRoot } = require('./path-util.cjs');
+const { isAntigravityPayload, resolveWorkspaceRoot, makeSystemMessageStep } = require('./path-util.cjs');
 const { scanComponentRegistry } = require('./component-registry.cjs');
+const { resolveProjectProfile } = require('./project-profile.cjs');
 
 const pluginRoot = process.env.CLAUDE_PLUGIN_ROOT || path.resolve(__dirname, '..');
 const isCopilot = Boolean(process.env.COPILOT_PLUGIN_DATA);
@@ -22,9 +23,17 @@ function emitForHost(stdinData) {
   if (isAntigravityEnv || isAntigravityPayload(stdinData)) {
     const workspaceRoot = resolveWorkspaceRoot(stdinData);
     const registry = scanComponentRegistry(workspaceRoot);
+    const resolved = resolveProjectProfile(workspaceRoot);
+    const parts = [];
+    if (resolved.profile === 'team-guest') {
+      parts.push('[ASC Profile: team-guest (zero-footprint)] Follow existing repository conventions and Clean as You Code; do not create .asc/ or .agents/ files in the project root.');
+    }
     if (registry.formatted) {
+      parts.push(registry.formatted);
+    }
+    if (parts.length > 0) {
       process.stdout.write(JSON.stringify({
-        injectSteps: [{ ephemeralMessage: registry.formatted }],
+        injectSteps: [makeSystemMessageStep(parts.join('\n\n'), 'asc-session-start')],
       }) + '\n');
     } else {
       process.stdout.write('{}\n');

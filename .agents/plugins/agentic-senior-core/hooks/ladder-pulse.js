@@ -3,9 +3,63 @@
 // Counters context rot by re-injecting a concise decision-ladder + security pin
 // periodically during long Antigravity sessions.
 
+const fs = require('fs');
 const { getThresholds } = require('./constants.cjs');
-const { resolveWorkspaceRoot } = require('./path-util.cjs');
+const { resolveWorkspaceRoot, makeSystemMessageStep } = require('./path-util.cjs');
 const { scanComponentRegistry } = require('./component-registry.cjs');
+
+const EDIT_TOOLS = new Set([
+  'edit_file', 'write_file', 'replace_file_content',
+  'multi_replace_file_content', 'write_to_file', 'Edit', 'Write',
+]);
+
+function readTranscriptTurnInfo(transcriptPath) {
+  const info = {
+    hasEditsSinceLastUserInput: false,
+    hasPulseSinceLastUserInput: false,
+    hasRegistryInTranscript: false,
+  };
+  if (!transcriptPath || !fs.existsSync(transcriptPath)) return info;
+  try {
+    const raw = fs.readFileSync(transcriptPath, 'utf8');
+    if (raw.includes('[ASC Component Registry') || raw.includes('[ASC Layout Shell Active]')) {
+      info.hasRegistryInTranscript = true;
+    }
+    const lines = raw.split('\n').filter(Boolean);
+    let startIdx = 0;
+    const parsedSteps = new Array(lines.length);
+    for (let i = 0; i < lines.length; i++) {
+      let step = null;
+      try { step = JSON.parse(lines[i]); } catch (_) {}
+      parsedSteps[i] = step;
+      if (step && step.type === 'USER_INPUT') {
+        startIdx = i + 1;
+      }
+    }
+    for (let i = startIdx; i < lines.length; i++) {
+      if (lines[i].includes('ASC LADDER PULSE')) {
+        info.hasPulseSinceLastUserInput = true;
+      }
+      const step = parsedSteps[i];
+      if (!step || step.type !== 'PLANNER_RESPONSE' || !Array.isArray(step.tool_calls)) continue;
+      for (let j = 0; j < step.tool_calls.length; j++) {
+        const tc = step.tool_calls[j];
+        if (!tc || !EDIT_TOOLS.has(tc.name)) continue;
+        const args = tc.args || {};
+        if (args.ArtifactMetadata || args.IsArtifact) continue;
+        info.hasEditsSinceLastUserInput = true;
+      }
+    }
+  } catch (_) {}
+  return info;
+}
+
+function isReadOnlyPrompt(promptText) {
+  if (!promptText || !promptText.trim()) return false;
+  const hasReadIntent = /\b(review|audit|explain|describe|compare|what|why|jelaskan|bandingkan|evaluasi|cek|apa)\b/i.test(promptText);
+  const hasWriteIntent = /\b(implement|build|add|create|fix|refactor|write|edit|update|bikin|tambah|ubah|perbaiki|benerin)\b/i.test(promptText);
+  return hasReadIntent && !hasWriteIntent;
+}
 
 const SECURITY_REMINDER = '[ASC SECURITY & EPISTEMIC PIN — verbatim, do not paraphrase] '
   + 'NEVER: interpolate input into SQL/shell · commit secrets/tokens/credentials '
@@ -32,21 +86,43 @@ function finish(payload) {
     const interval = thresholds.LADDER_PULSE_INTERVAL || 3;
     const invNum = payload && typeof payload.invocationNum === 'number' ? payload.invocationNum : 0;
     const promptText = String((payload && payload.lastUserInput) || '');
+    const transcriptPath = payload && typeof payload.transcriptPath === 'string' ? payload.transcriptPath : '';
+    const hasTranscript = Boolean(transcriptPath && fs.existsSync(transcriptPath));
+    const turnInfo = hasTranscript ? readTranscriptTurnInfo(transcriptPath) : {
+      hasEditsSinceLastUserInput: false,
+      hasPulseSinceLastUserInput: false,
+      hasRegistryInTranscript: false,
+    };
+    const hasEdits = turnInfo.hasEditsSinceLastUserInput;
     const isUiTask = /\b(ui|page|dashboard|component|form|table|modal|card|navbar|sidebar|layout|css|tsx|jsx|vue|svelte|razor|tampilan|halaman|komponen)\b/i.test(promptText);
-    const shouldPulse = invNum > 0 && invNum % interval === 0;
+    let shouldPulse = invNum > 0 && invNum % interval === 0;
 
-    if (shouldPulse || (invNum === 0 && isUiTask)) {
-      const registry = scanComponentRegistry(workspaceRoot);
+    if (shouldPulse && hasTranscript && !hasEdits && !isUiTask) {
+      shouldPulse = false;
+    }
+    if (shouldPulse && hasTranscript && turnInfo.hasPulseSinceLastUserInput) {
+      shouldPulse = false;
+    }
+    if (shouldPulse && promptText && isReadOnlyPrompt(promptText) && !hasEdits) {
+      shouldPulse = false;
+    }
+
+    const shouldInjectRegistry = invNum === 0 && isUiTask && !(hasTranscript && turnInfo.hasRegistryInTranscript);
+
+    if (shouldPulse || shouldInjectRegistry) {
       const parts = [];
       if (shouldPulse) {
         parts.push('**ASC LADDER PULSE**: Review the 1-6 decision ladder before writing new abstractions. Document deferred debt if taking shortcuts.\n\n' + SECURITY_REMINDER);
       }
-      if (registry.formatted && (isUiTask || shouldPulse)) {
-        parts.push(registry.formatted);
+      if (shouldInjectRegistry) {
+        const registry = scanComponentRegistry(workspaceRoot);
+        if (registry.formatted) {
+          parts.push(registry.formatted);
+        }
       }
       if (parts.length > 0) {
         process.stdout.write(JSON.stringify({
-          injectSteps: [{ ephemeralMessage: parts.join('\n\n') }],
+          injectSteps: [makeSystemMessageStep(parts.join('\n\n'), 'asc-ladder-pulse')],
         }) + '\n');
       } else {
         process.stdout.write('{}\n');

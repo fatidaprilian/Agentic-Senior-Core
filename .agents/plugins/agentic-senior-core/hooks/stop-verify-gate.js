@@ -7,7 +7,12 @@ const path = require('path');
 const { SOURCE_EXTENSIONS } = require('./constants.cjs');
 const { normalizeEditToolCall } = require('./path-util.cjs');
 const { auditUiFile } = require('./page-copy-audit.cjs');
+const { resolveProjectProfile } = require('./project-profile.cjs');
 const UI_EXTENSIONS = new Set(['tsx', 'jsx', 'html', 'css', 'vue', 'svelte', 'razor', 'cshtml', 'php']);
+
+function isCopyAuditBlocking(workspaceRoot) {
+  return resolveProjectProfile(workspaceRoot).ui.copyAudit === 'block';
+}
 
 function allowStop() {
   process.stdout.write(JSON.stringify({ decision: 'allow' }) + '\n');
@@ -211,7 +216,7 @@ function evaluateStop(data) {
       }
     }
 
-    if (editedUiFiles.size > 0) {
+    if (editedUiFiles.size > 0 && isCopyAuditBlocking(primaryWorkspace)) {
       const uiFindings = [];
       editedUiFiles.forEach(function (filePath) {
         const res = auditUiFile(filePath, { userPrompt: lastUserPrompt });

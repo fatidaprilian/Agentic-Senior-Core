@@ -2,6 +2,22 @@ const crypto = require('crypto');
 const path = require('path');
 const os = require('os');
 
+function getAscConfigRoot() {
+  if (typeof process.env.ASC_CONFIG_HOME === 'string' && process.env.ASC_CONFIG_HOME.trim()) {
+    return path.resolve(process.env.ASC_CONFIG_HOME.trim());
+  }
+  return path.join(os.homedir(), '.config', 'agentic-senior-core');
+}
+
+function getProjectHash(projectPath) {
+  const normalizedPath = path.resolve(projectPath || process.cwd()).replace(/\\/g, '/').toLowerCase().replace(/\/$/, '');
+  return crypto.createHash('sha256').update(normalizedPath).digest('hex').substring(0, 16);
+}
+
+function getProjectConfigDir(projectPath) {
+  return path.join(getAscConfigRoot(), 'projects', getProjectHash(projectPath));
+}
+
 /**
  * Computes a stable path for the workflow gate file based on the project path.
  * Normalizes the path (resolves absolute, lowercase, forward slashes, no trailing slash)
@@ -11,9 +27,7 @@ const os = require('os');
  * @returns {string} Absolute path to the global workflow gate JSON file.
  */
 function getWorkflowGatePath(projectPath) {
-  const normalizedPath = path.resolve(projectPath).replace(/\\/g, '/').toLowerCase().replace(/\/$/, '');
-  const projectHash = crypto.createHash('sha256').update(normalizedPath).digest('hex').substring(0, 16);
-  return path.join(os.homedir(), '.config', 'agentic-senior-core', 'gates', `${projectHash}.json`);
+  return path.join(getAscConfigRoot(), 'gates', `${getProjectHash(projectPath)}.json`);
 }
 
 /**
@@ -129,9 +143,22 @@ function normalizeEditToolCall(toolName, rawArgs) {
   return null;
 }
 
+// Omit metadata: agy 1.5.18 utils.scrubMessage panics on string values inside systemMessage.metadata.
+function makeSystemMessageStep(text) {
+  return {
+    systemMessage: {
+      systemMessage: String(text || ''),
+    },
+  };
+}
+
 module.exports = {
+  getAscConfigRoot,
+  getProjectHash,
+  getProjectConfigDir,
   getWorkflowGatePath,
   isAntigravityPayload,
   resolveWorkspaceRoot,
   normalizeEditToolCall,
+  makeSystemMessageStep,
 };
