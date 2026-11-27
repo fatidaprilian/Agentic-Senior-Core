@@ -17,7 +17,7 @@ Measures the impact of ASC rules on AI-assisted coding sessions.
 Design template: Lulla et al. 2026, arXiv:2601.20404 (paired within-task, real-PR scope) — the closest published methodological precedent for rules-file intervention studies.
 
 1. Select a real-world task set (minimum 4 tasks across different domains). Tasks written by the ASC author carry selection bias; mitigations: (a) derive at least 2 tasks from real open-source PRs/issues, (b) publish task prompts verbatim so others can audit.
-2. Run each condition at least **n=5 times** (paired: same task, same seed, with/without ASC per repeat). Rationale: identical code-generation requests produce different outputs in 47-76% of runs (Ouyang et al., TOSEM 2023, doi:10.1145/3697010).
+2. Run each condition at least **n=5 times** (paired: same task, same seed, with/without ASC per repeat). Rationale: multi-step LLM coding agents exhibit compounding stochasticity and dependency drift even at temperature=0 (2025–2026 coding-agent reproducibility studies; historically documented at 47–76% output variance on identical prompts).
 3. Use the same model, temperature, and seed for both conditions.
 4. Statistics: **paired bootstrap with confidence intervals** (not p-values alone; standard power calculators misestimate paired-LLL comparisons by ~2x, arXiv:2606.30315). At n=5, parametric tests are underpowered and error distributions are non-normal (Kitchenham & Madeyski, EMSE 2024) — report probability of superiority / Cliff's d as effect sizes. Apply **Benjamini-Yekutieli FDR correction** across the 4 metrics. If a CI includes zero, report "no significant difference" — do not claim the point estimate.
 5. Primary metrics (validity-ranked):

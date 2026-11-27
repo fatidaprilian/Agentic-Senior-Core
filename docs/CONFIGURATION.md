@@ -8,9 +8,33 @@ By default, Agentic Senior Core's hooks (Duplicate-Code detection and Dependency
 
 You only need to configure `.asc/` if you want to **override** the default behavior (e.g., ignoring specific folders or whitelisting a specific dependency).
 
-## The `.asc` Folder
+## Zero-Footprint Out-of-Repo Configuration (Default)
 
-To customize the rules for your specific project, create an `.asc/` folder in the root directory of your repository. 
+To avoid adding ASC-specific files into shared or team repositories, per-project profiles, dependency allowlists, and `bootstrap` preferences are stored outside the repository at:
+
+```text
+~/.config/agentic-senior-core/projects/<projectHash>/
+├── config.json
+├── dependency-allowlist.json
+└── adaptive_preferences.json
+```
+
+ASC automatically inspects repository signals read-only (`CODEOWNERS`, `.husky/`, `lefthook.yml`, `components.json`, multi-author git history) to switch between `solo` and `team-guest` defaults (`team-guest` disables subjective aesthetic UI slop notes while preserving security, engineering, and accessibility checks).
+
+Use `asc profile` to inspect or override settings without touching the repository root:
+
+```bash
+asc profile                          # Show detected context and out-of-repo store path
+asc profile --set team-guest         # Force team-guest zero-footprint mode
+asc profile --ui-aesthetic on|off    # Toggle subjective aesthetic slop notes
+asc profile --copy-audit advisory    # Set Stop copy audit mode (advisory | block | off)
+asc profile --allow-dep uuid         # Allow a dependency in out-of-repo allowlist
+asc profile --reset                  # Return to automatic read-only detection
+```
+
+## Optional In-Repo `.asc/` Folder (Opt-In for Solo / ASC-Adopted Repos)
+
+If a repository explicitly adopts ASC and wants overrides committed to Git, create an `.asc/` folder in the repository root. Hooks check out-of-repo configuration first and fall back to `.asc/` when present.
 
 ### `dedup-config.json`
 

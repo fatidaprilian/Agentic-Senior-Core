@@ -7,7 +7,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
 
-**Installs global rules, 7 domain skills, and runtime hooks across 9 plugin-capable hosts and 14 instruction-tier editors.**
+**Installs global rules, 7 default domain skills (+1 opt-in security skill), and runtime hooks across 9 plugin-capable hosts and 14 instruction-tier editors.**
 
 </div>
 
@@ -106,7 +106,7 @@ If you need to override these defaults (e.g., to whitelist a specific dependency
 
 ## Commands & CLI
 
-ASC provides 7 orthogonal meta-commands to direct AI agents:
+ASC provides 8 orthogonal meta-commands (7 active by default + `/asc-pentest` opt-in):
 
 | Command | Domain Focus | Operational Mechanism |
 |---|---|---|
@@ -114,9 +114,10 @@ ASC provides 7 orthogonal meta-commands to direct AI agents:
 | `/asc-develop` | Lifecycle & Planning | Greenfield scaffolding, brownfield features, 1-hop execution plans (`Ruling:` execution), subagent dispatch, and refactoring. |
 | `/asc-review` | Quality & Security | Production PR reviews, deep vulnerability audits (OWASP / ASI), and token-level clone deduplication. |
 | `/asc-test` | Testing & Debugging | 4-phase systematic root-cause debugging, Iron Law of TDD, verification gates, and regression proofs. |
-| `/asc-reference` | Backend Architecture | REST/GraphQL APIs, database indexing/transactions/migrations, Docker/K8s manifests, and service resilience. |
+| `/asc-backend` | Backend Architecture | REST/GraphQL APIs, RFC 9457 contracts, database indexing/transactions/migrations, and service resilience. |
+| `/asc-deploy` | Deployment & Infra | Multi-stage Docker, CI/CD pipelines, Kubernetes probes, Vercel/Edge, Coolify/VPS, and cPanel hosting targets. |
 | `/asc-ui` | Frontend Engineering | Anti-card-soup data-to-structure mapping (`<ol>`, `<table>`, `divide-y`), token reuse, 4 data states, and WCAG AA accessibility. |
-| `/asc-pentest` | Security Verification | Dynamic application security testing (DAST), authorization scope gates, Pentest Task Trees, and OWASP API Top 10 stateful fuzzing. |
+| `/asc-pentest` | Security Verification (Opt-In) | Dynamic application security testing (DAST), authorization scope gates, Pentest Task Trees, and OWASP API Top 10 stateful fuzzing. |
 
 ### Mechanical Enforcement & Lifecycle Hooks
 

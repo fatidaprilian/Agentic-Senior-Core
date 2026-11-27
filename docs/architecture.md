@@ -6,17 +6,18 @@ Agentic Senior Core operates on a two-tier architecture:
 
 ### 1. Instructional Layer (Universal — Works Across 23+ AI Tools)
 - **Canonical Plugin Bundle**: Rules, skills, and hooks in `.agents/plugins/agentic-senior-core/` distribute across Google Antigravity, Claude Code, Cursor, Windsurf, Copilot, Codex, Kiro, Roo, OpenCode, Zed, Aider, and others.
-- **7 Orthogonal Meta-Skills (< 150 lines per router)**:
+- **7 Default Meta-Skills + 1 Opt-In (< 150 lines per router)**:
   1. `/asc`: Architecture, codebase convention fingerprinting, debt tracking, skill authoring with subagent pressure-testing (`references/writing-skills.md`).
   2. `/asc-develop`: Engineering lifecycle, greenfield scaffolding, brownfield features, 1-hop execution plans (`references/execution-plans.md`), subagent orchestration (`references/subagent-orchestration.md`), and refactoring.
   3. `/asc-review`: Production PR reviews, deep vulnerability audits (OWASP / ASI), and token-level clone deduplication.
   4. `/asc-test`: 4-phase systematic root-cause debugging (`references/systematic-debugging.md`), Iron Law of TDD, verification gates, regression proofs, and Playwright E2E.
-  5. `/asc-reference`: Backend architecture reference for REST/GraphQL APIs, database indexing/transactions/migrations, Docker/K8s configs, and service resilience.
-  6. `/asc-ui`: Deterministic frontend engineering: pre-JSX language lock, Copy Deck & Data Assignment Table (`references/copy-deck.md`), anti-card-soup data-to-structure mapping (`references/data-to-structure.md`), 4-state contracts & WCAG 2.2 AA (`references/states-and-a11y.md`), token reuse, `min-h-dvh` mobile containment, and single-language microcopy.
-  7. `/asc-pentest`: Authorized dynamic security verification: scope gates, Pentest Task Trees, multi-principal BOLA/IDOR matrices, and OWASP API Top 10 stateful fuzzing.
+  5. `/asc-backend`: Backend architecture for REST/GraphQL APIs, database indexing/transactions/migrations, and service resilience.
+  6. `/asc-deploy`: Deployment and infrastructure standards for Docker, CI/CD, Kubernetes, Vercel/Edge, Coolify/VPS, and cPanel hosting.
+  7. `/asc-ui`: Deterministic frontend engineering: pre-JSX language lock, Copy Deck & Data Assignment Table (`references/copy-deck.md`), anti-card-soup data-to-structure mapping (`references/data-to-structure.md`), 4-state contracts & WCAG 2.2 AA (`references/states-and-a11y.md`), token reuse, `min-h-dvh` mobile containment, and single-language microcopy.
+  8. `/asc-pentest` (Opt-In): Authorized dynamic security verification: scope gates, Pentest Task Trees, multi-principal BOLA/IDOR matrices, and OWASP API Top 10 stateful fuzzing.
 - **Dual Triggering**:
   - **Natural Language Triggering**: Host checks YAML `description` keyword triggers across English and Indonesian symptom phrases.
-  - **Slash Command Triggering**: Explicit invocation via `/asc`, `/asc-develop`, `/asc-review`, `/asc-test`, `/asc-reference`, `/asc-ui`, or `/asc-pentest`.
+  - **Slash Command Triggering**: Explicit invocation via `/asc`, `/asc-develop`, `/asc-review`, `/asc-test`, `/asc-backend`, `/asc-deploy`, `/asc-ui`, or `/asc-pentest`.
 
 ### 2. Active Enforcement Layer (Deterministic Hooks)
 - **Google Antigravity Lifecycle Hooks (`<plugin_root>/hooks.json`)**:
