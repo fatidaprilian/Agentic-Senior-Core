@@ -1,5 +1,18 @@
 # Changelog
 
+## 6.26.0
+
+### Added, Split & Hardened
+- **Zero-Footprint Project Profiles & Out-of-Repo Configuration (`hooks/project-profile.cjs`, `hooks/path-util.cjs`, `lib/cli/commands/profile.mjs`, `lib/core/adaptive-preferences.mjs`, `lib/cli/commands/bootstrap.mjs`, `lib/cli/commands/global.mjs`)**:
+  - Added read-only `team-guest` vs `solo` repository context detection (`CODEOWNERS`, `.husky`/hook managers, `AGENTS.md`/`CLAUDE.md`, design systems, multi-author Git history) and `asc profile` CLI (`--set`, `--ui-aesthetic`, `--copy-audit`, `--allow-dep`, `--reset`, `--json`) storing overrides out-of-repo under `~/.config/agentic-senior-core/projects/<hash>/` (honoring `ASC_CONFIG_HOME`) without creating `.asc/` or `.agents/` files in project roots.
+  - Gated global `core.hooksPath` setup behind explicit `asc global --with-git-hook` and added `.git/hooks/pre-commit` forwarding to the global hook dispatcher.
+- **8-Skill Layout (`asc-backend` + `asc-deploy`) & Lean Root Rules (`rules/agentic-senior-core.md`, `skills/asc-backend/`, `skills/asc-deploy/`, `skills/asc-test/SKILL.md`, `eval/routing-eval.json`)**:
+  - Split `skills/asc-reference/` into focused `skills/asc-backend/` (`api.md`, `database.md`, `resilience.md`) and `skills/asc-deploy/` (`infrastructure.md`, `deployment-targets.md` covering serverless/edge, VPS/PaaS, and shared hosting/cPanel) with matching `.md`/`.toml` commands and 51 routing eval cases; marked `asc-pentest` explicitly as opt-in and grouped `asc-test` into 4 Core + 8 Specialized references.
+  - Trimmed `rules/agentic-senior-core.md` from 101 lines to 65 lines while retaining all security, architecture, and zero-footprint invariants; resolved internal workflow contradictions in `skills/asc-develop/references/` and `skills/asc/SKILL.md`.
+- **Antigravity `systemMessage` Hook Compliance, `PreInvocation` Deduplication & Hook Hardening (`hooks/*.js`, `hooks/*.cjs`, `hooks/lib/known-ui-slop-patterns.json`)**:
+  - Migrated all Antigravity hook scripts from deprecated `ephemeralMessage` to `{ systemMessage: { systemMessage } }` (omitting `metadata` after live `agy 1.5.18` E2E testing uncovered a `utils.scrubMessage` panic on string metadata values), while keeping root `hooks.json` strictly separated from Claude/Codex `hooks/hooks.json` and fixing `pre-compact-pin.js` to emit Claude/Codex `hookSpecificOutput.additionalContext` on non-Antigravity payloads.
+  - Deduplicated `ladder-pulse.js` per user turn (skipping read-only turns, already-pulsed turns, and repeated component registry injections), switched `checkUniversalLinter` in `post-edit-enforce.js` from shell-interpolated `execSync` to parameterized `execFileSync`, downgraded `review`-tier dependencies in `pre-tool-dependency-gate.js` to non-blocking advisories, categorized all 37 UI slop patterns into `engineering` vs `aesthetic`, made `page-copy-audit.cjs` i18n-aware, set `Stop` copy audit to advisory by default, and expanded `component-registry.cjs` with `detectDesignSystem()`.
+
 ## 6.25.0
 
 ### Added & Hardened
