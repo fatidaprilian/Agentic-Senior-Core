@@ -105,6 +105,8 @@ async function run() {
     'package-lock.json',
     '.agents/plugins/agentic-senior-core/plugin.json',
     '.agents/plugins/agentic-senior-core/.codex-plugin/plugin.json',
+    '.agents/plugins/agentic-senior-core/.claude-plugin/plugin.json',
+    '.claude-plugin/marketplace.json',
     'gemini-extension.json',
     'plugin.yaml',
   ];
@@ -120,7 +122,7 @@ async function run() {
         version = match ? match[1].trim() : null;
       } else {
         const parsed = JSON.parse(raw);
-        version = parsed.version;
+        version = vf === '.claude-plugin/marketplace.json' ? parsed.plugins?.[0]?.version : parsed.version;
         if (vf === 'package-lock.json' && parsed.packages?.['']?.version && parsed.packages[''].version !== pkgVersion) {
           issues.push(`VERSION: ${vf} packages[""] has ${parsed.packages[''].version}, expected ${pkgVersion}`);
         }

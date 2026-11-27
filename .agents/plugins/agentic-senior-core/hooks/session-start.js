@@ -48,6 +48,20 @@ function emitForHost(stdinData) {
     return;
   }
 
+  const workspaceRoot = resolveWorkspaceRoot(stdinData);
+  const registry = scanComponentRegistry(workspaceRoot);
+  const resolved = resolveProjectProfile(workspaceRoot);
+  const extra = [];
+  if (resolved.profile === 'team-guest') {
+    extra.push('[ASC Profile: team-guest (zero-footprint)] Follow existing repository conventions and Clean as You Code; do not create .asc/ or .agents/ files in the project root.');
+  }
+  if (registry.formatted) {
+    extra.push(registry.formatted);
+  }
+  if (extra.length > 0) {
+    content = content.trimEnd() + '\n\n' + extra.join('\n\n');
+  }
+
   if (isCopilot) {
     process.stdout.write(JSON.stringify({ additionalContext: content }));
   } else if (isCodex) {

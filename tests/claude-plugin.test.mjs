@@ -1,0 +1,264 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const currentFilePath = fileURLToPath(import.meta.url);
+const repositoryRoot = path.resolve(path.dirname(currentFilePath), '..');
+const pluginRoot = path.join(repositoryRoot, '.agents', 'plugins', 'agentic-senior-core');
+
+describe('Claude Code Plugin, Marketplace & Hook Compliance', () => {
+  it('provides valid .claude-plugin/plugin.json and root .claude-plugin/marketplace.json', async () => {
+    const manifestPath = path.join(pluginRoot, '.claude-plugin', 'plugin.json');
+    const marketplacePath = path.join(repositoryRoot, '.claude-plugin', 'marketplace.json');
+
+    const manifest = JSON.parse(await fs.readFile(manifestPath, 'utf8'));
+    assert.equal(manifest.name, 'agentic-senior-core');
+    assert.ok(/^\d+\.\d+\.\d+/.test(manifest.version));
+    assert.ok(manifest.author && typeof manifest.author.name === 'string', 'author must be an object with name');
+
+    const marketplace = JSON.parse(await fs.readFile(marketplacePath, 'utf8'));
+    assert.equal(marketplace.name, 'agentic-senior-core');
+    assert.ok(marketplace.owner && typeof marketplace.owner.name === 'string');
+    assert.equal(marketplace.plugins[0].name, 'agentic-senior-core');
+    assert.equal(marketplace.plugins[0].source, './.agents/plugins/agentic-senior-core');
+    assert.equal(marketplace.plugins[0].version, manifest.version);
+  });
+
+  it('hooks/hooks.json strictly follows Claude Code schema without Codex fields or pipe-if', async () => {
+    const hooksPath = path.join(pluginRoot, 'hooks', 'hooks.json');
+    const parsed = JSON.parse(await fs.readFile(hooksPath, 'utf8'));
+
+    assert.ok(parsed.hooks && typeof parsed.hooks === 'object');
+    assert.ok(parsed.hooks.SessionStart[0].matcher.includes('fork'));
+    assert.ok(parsed.hooks.PreToolUse.some((g) => String(g.matcher).includes('PowerShell')));
+
+    for (const [eventName, groups] of Object.entries(parsed.hooks)) {
+      assert.ok(Array.isArray(groups), `${eventName} must be an array`);
+      for (const group of groups) {
+        assert.ok(Array.isArray(group.hooks) && group.hooks.length > 0, `${eventName} must wrap handlers in hooks[]`);
+        for (const handler of group.hooks) {
+          assert.equal(handler.type, 'command');
+          assert.ok(handler.command.includes('${CLAUDE_PLUGIN_ROOT}'), `${eventName} command must use \${CLAUDE_PLUGIN_ROOT}`);
+          assert.equal(handler.commandWindows, undefined, `${eventName} must not include commandWindows`);
+          if (typeof handler.if === 'string') {
+            assert.equal(handler.if.includes('|'), false, `${eventName} if field must not use pipe alternation`);
+          }
+        }
+      }
+    }
+  });
+
+  it('pre-tool-dependency-gate.js emits valid Claude Code deny and non-auto-approving advisory contracts', () => {
+    const gateScript = path.join(pluginRoot, 'hooks', 'pre-tool-dependency-gate.js');
+    const claudeEnv = { ...process.env, CLAUDE_PLUGIN_ROOT: pluginRoot };
+    delete claudeEnv.PLUGIN_DATA;
+    delete claudeEnv.CODEX_HOME;
+    delete claudeEnv.COPILOT_PLUGIN_DATA;
+
+    const denyRes = spawnSync(process.execPath, [gateScript], {
+      env: claudeEnv,
+      input: JSON.stringify({
+        session_id: 's1',
+        hook_event_name: 'PreToolUse',
+        tool_name: 'PowerShell',
+        tool_input: { command: 'git commit -m "auto"' },
+      }),
+      encoding: 'utf8',
+    });
+    assert.equal(denyRes.status, 0, 'Claude Code structured JSON denial must exit 0');
+    const denyOut = JSON.parse(denyRes.stdout.trim());
+    assert.equal(denyOut.allow_tool, undefined);
+    assert.equal(denyOut.deny_reason, undefined);
+    assert.equal(denyOut.hookSpecificOutput.hookEventName, 'PreToolUse');
+    assert.equal(denyOut.hookSpecificOutput.permissionDecision, 'deny');
+    assert.match(denyOut.hookSpecificOutput.permissionDecisionReason, /git commit\/push/i);
+
+    const reviewRes = spawnSync(process.execPath, [gateScript], {
+      env: claudeEnv,
+      input: JSON.stringify({
+        session_id: 's2',
+        hook_event_name: 'PreToolUse',
+        tool_name: 'Bash',
+        tool_input: { command: 'npm install lodash' },
+      }),
+      encoding: 'utf8',
+    });
+    assert.equal(reviewRes.status, 0);
+    const reviewOut = JSON.parse(reviewRes.stdout.trim());
+    assert.equal(reviewOut.allow_tool, undefined);
+    assert.equal(reviewOut.hookSpecificOutput.permissionDecision, undefined, 'Advisory must never auto-approve tool calls in Claude Code');
+    assert.match(reviewOut.hookSpecificOutput.additionalContext, /\[ASC Review\]/);
+  });
+
+  it('dedup-gate.js emits Claude Code top-level PostToolUse block decision with exit 0 when mode=block', async () => {
+    const dedupScript = path.join(pluginRoot, 'hooks', 'dedup-gate.js');
+    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'asc-claude-dedup-'));
+    const tmpCfgHome = await fs.mkdtemp(path.join(os.tmpdir(), 'asc-claude-cfg-'));
+
+    try {
+      await fs.mkdir(path.join(tmpDir, '.asc'), { recursive: true });
+      await fs.writeFile(
+        path.join(tmpDir, '.asc', 'dedup-config.json'),
+        JSON.stringify({ mode: 'block', minTokens: 20, NEW_FILE_LINE_THRESHOLD: 10 }),
+        'utf8'
+      );
+
+      const sample = [
+        'export function calculateQuarterlyInvoiceSettlement(rows, taxRate) {',
+        '  let subtotal = 0;',
+        '  let discount = 0;',
+        '  for (let i = 0; i < rows.length; i++) {',
+        '    const row = rows[i];',
+        '    if (!row || row.disabled) continue;',
+        '    subtotal += row.amount * row.quantity;',
+        '    if (row.vip) {',
+        '      discount += row.amount * 0.1;',
+        '    }',
+        '    if (row.adjustment) {',
+        '      subtotal += row.adjustment;',
+        '    }',
+        '  }',
+        '  const taxable = Math.max(0, subtotal - discount);',
+        '  const tax = Math.round(taxable * taxRate * 100) / 100;',
+        '  return { subtotal, discount, tax, total: taxable + tax };',
+        '}',
+      ].join('\n');
+
+      await fs.writeFile(path.join(tmpDir, 'original.js'), sample, 'utf8');
+      const dupPath = path.join(tmpDir, 'duplicate.js');
+      const duplicateSample = sample.replace('calculateQuarterlyInvoiceSettlement', 'calculateMonthlyInvoiceSettlement');
+      await fs.writeFile(dupPath, duplicateSample, 'utf8');
+
+      const claudeEnv = { ...process.env, CLAUDE_PLUGIN_ROOT: pluginRoot, ASC_CONFIG_HOME: tmpCfgHome };
+      delete claudeEnv.PLUGIN_DATA;
+      delete claudeEnv.CODEX_HOME;
+      delete claudeEnv.COPILOT_PLUGIN_DATA;
+
+      const res = spawnSync(process.execPath, [dedupScript], {
+        env: claudeEnv,
+        input: JSON.stringify({
+          session_id: 's3',
+          cwd: tmpDir,
+          hook_event_name: 'PostToolUse',
+          tool_name: 'Write',
+          tool_input: { file_path: dupPath, content: duplicateSample },
+        }),
+        encoding: 'utf8',
+      });
+      assert.equal(res.status, 0, 'Claude Code PostToolUse block must exit 0');
+      const out = JSON.parse(res.stdout.trim());
+      assert.equal(out.decision, 'block');
+      assert.match(out.reason, /\[ASC Dedup\]/);
+      assert.equal(out.hookSpecificOutput, undefined);
+    } finally {
+      await fs.rm(tmpDir, { recursive: true, force: true });
+      await fs.rm(tmpCfgHome, { recursive: true, force: true });
+    }
+  });
+
+  it('session-start.js under CLAUDE_PLUGIN_ROOT appends team-guest and component registry while preserving Antigravity isolation', async () => {
+    const sessionScript = path.join(pluginRoot, 'hooks', 'session-start.js');
+    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'asc-claude-sess-'));
+
+    try {
+      await fs.mkdir(path.join(tmpDir, '.github'), { recursive: true });
+      await fs.mkdir(path.join(tmpDir, 'src', 'components'), { recursive: true });
+      await fs.writeFile(path.join(tmpDir, '.github', 'CODEOWNERS'), '* @team\n', 'utf8');
+      await fs.writeFile(path.join(tmpDir, 'src', 'components', 'DataTable.tsx'), 'export function DataTable() {}\n', 'utf8');
+
+      const claudeEnv = { ...process.env, CLAUDE_PLUGIN_ROOT: pluginRoot };
+      delete claudeEnv.PLUGIN_DATA;
+      delete claudeEnv.CODEX_HOME;
+      delete claudeEnv.COPILOT_PLUGIN_DATA;
+      delete claudeEnv.ANTIGRAVITY_CLI;
+      delete claudeEnv.ANTIGRAVITY_LS_ADDRESS;
+      delete claudeEnv.ANTIGRAVITY_CSRF_TOKEN;
+
+      const res = spawnSync(process.execPath, [sessionScript], {
+        env: claudeEnv,
+        input: JSON.stringify({ session_id: 's4', cwd: tmpDir, hook_event_name: 'SessionStart' }),
+        encoding: 'utf8',
+      });
+      assert.equal(res.status, 0);
+      assert.match(res.stdout, /# Agentic Senior Core/);
+      assert.match(res.stdout, /team-guest/);
+      assert.match(res.stdout, /DataTable/);
+
+      const agyRootManifest = JSON.parse(await fs.readFile(path.join(pluginRoot, 'plugin.json'), 'utf8'));
+      const agyRootHooksRaw = await fs.readFile(path.join(pluginRoot, 'hooks.json'), 'utf8');
+      assert.equal(agyRootManifest.extensions, undefined, 'Root plugin.json must stay free of OpenAI extensions for agy validation');
+      assert.equal(agyRootHooksRaw.includes('CLAUDE_PLUGIN_ROOT'), false, 'Antigravity root hooks.json must stay untouched');
+    } finally {
+      await fs.rm(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('asc global isolates Antigravity, Claude Code, and Codex installs cleanly without cross-host leftovers', async () => {
+    const tmpHome = await fs.mkdtemp(path.join(os.tmpdir(), 'asc-global-iso-'));
+    const cliBin = path.join(repositoryRoot, 'bin', 'agentic-senior-core.js');
+    const exists = (p) => fs.access(p).then(() => true).catch(() => false);
+
+    try {
+      const res = spawnSync(process.execPath, [cliBin, 'global', '--antigravity', '--claude', '--codex'], {
+        cwd: repositoryRoot,
+        env: {
+          ...process.env,
+          HOME: tmpHome,
+          USERPROFILE: tmpHome,
+          PATH: path.dirname(process.execPath),
+        },
+        encoding: 'utf8',
+      });
+      assert.equal(res.status, 0, `asc global failed: ${res.stderr}`);
+
+      const agyDir = path.join(tmpHome, '.gemini', 'config', 'plugins', 'agentic-senior-core');
+      assert.equal(await exists(path.join(agyDir, 'hooks.json')), true);
+      assert.equal(await exists(path.join(agyDir, 'plugin.json')), true);
+      assert.equal(await exists(path.join(agyDir, '.claude-plugin')), false);
+      assert.equal(await exists(path.join(agyDir, '.codex-plugin')), false);
+      assert.equal(await exists(path.join(agyDir, 'commands')), false);
+      assert.equal(await exists(path.join(agyDir, 'hooks', 'hooks.json')), false);
+      assert.equal(await exists(path.join(agyDir, 'hooks', 'codex-hooks.json')), false);
+      assert.equal(await exists(path.join(agyDir, 'hooks', 'session-pulse.js')), false);
+
+      const agyCliDir = path.join(tmpHome, '.gemini', 'antigravity-cli', 'plugins', 'agentic-senior-core');
+      assert.equal(await exists(path.join(agyCliDir, 'commands')), false);
+      assert.equal(await exists(path.join(agyCliDir, 'hooks', 'hooks.json')), false);
+      const agyCliManifest = JSON.parse(await fs.readFile(path.join(agyCliDir, 'plugin.json'), 'utf8'));
+      const canonicalManifest = JSON.parse(await fs.readFile(path.join(pluginRoot, 'plugin.json'), 'utf8'));
+      assert.equal(agyCliManifest.displayName, 'Agentic Senior Core');
+      assert.equal(agyCliManifest.version, canonicalManifest.version);
+      assert.ok(Array.isArray(agyCliManifest.suggestedPrompts) && agyCliManifest.suggestedPrompts.length === 3);
+
+      const claudeDir = path.join(tmpHome, '.claude', 'skills', 'agentic-senior-core');
+      assert.equal(await exists(path.join(claudeDir, '.claude-plugin', 'plugin.json')), true);
+      assert.equal(await exists(path.join(claudeDir, 'hooks', 'hooks.json')), true);
+      assert.equal(await exists(path.join(claudeDir, '.codex-plugin')), false);
+      assert.equal(await exists(path.join(claudeDir, 'hooks.json')), false);
+      assert.equal(await exists(path.join(claudeDir, 'plugin.json')), false);
+      assert.equal(await exists(path.join(claudeDir, 'hooks', 'codex-hooks.json')), false);
+      assert.equal(await exists(path.join(claudeDir, 'hooks', 'ladder-pulse.js')), false);
+      assert.equal(await exists(path.join(claudeDir, 'hooks', 'stop-verify-gate.js')), false);
+      assert.equal(await exists(path.join(claudeDir, 'commands')), false);
+
+      const codexDir = path.join(tmpHome, '.codex', 'plugins', 'agentic-senior-core');
+      assert.equal(await exists(path.join(codexDir, '.codex-plugin', 'plugin.json')), true);
+      assert.equal(await exists(path.join(codexDir, 'hooks', 'codex-hooks.json')), true);
+      assert.equal(await exists(path.join(codexDir, '.claude-plugin')), false);
+      assert.equal(await exists(path.join(codexDir, 'hooks.json')), false);
+      assert.equal(await exists(path.join(codexDir, 'plugin.json')), false);
+      assert.equal(await exists(path.join(codexDir, 'hooks', 'hooks.json')), false);
+      assert.equal(await exists(path.join(codexDir, 'hooks', 'ladder-pulse.js')), false);
+      assert.equal(await exists(path.join(codexDir, 'hooks', 'stop-verify-gate.js')), false);
+
+      const codexGlobalHooks = await fs.readFile(path.join(tmpHome, '.codex', 'hooks.json'), 'utf8');
+      assert.ok(codexGlobalHooks.includes(codexDir.replace(/\\/g, '/')), '~/.codex/hooks.json must rewrite to absolute paths');
+    } finally {
+      await fs.rm(tmpHome, { recursive: true, force: true });
+    }
+  });
+});

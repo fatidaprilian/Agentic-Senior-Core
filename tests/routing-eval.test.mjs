@@ -42,8 +42,8 @@ describe('Routing Evaluation & Skill Trigger Disambiguation', () => {
       const skillFile = path.join(skillsDir, skill, 'SKILL.md');
       const content = await fs.readFile(skillFile, 'utf8');
 
-      // Extract frontmatter description
-      const descMatch = content.match(/description:\s*>([\s\S]*?)---/);
+      // Extract frontmatter description without capturing sibling YAML keys
+      const descMatch = content.match(/description:\s*>([\s\S]*?)(?:\r?\n[a-zA-Z0-9_-]+:|---)/);
       assert.ok(descMatch, `Skill ${skill} must have frontmatter description`);
 
       const descText = descMatch[1].trim().replace(/\s+/g, ' ');

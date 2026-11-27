@@ -18,21 +18,12 @@ try {
 }
 
 try {
-  if (isCodex) {
-    process.stdout.write(JSON.stringify({
-      hookSpecificOutput: {
-        hookEventName: 'SubagentStart',
-        additionalContext: content,
-      },
-    }));
-  } else {
-    process.stdout.write(JSON.stringify({
-      hookSpecificOutput: {
-        hookEventName: 'SubagentStart',
-        additionalContext: content,
-      },
-    }));
-  }
+  process.stdout.write(JSON.stringify({
+    hookSpecificOutput: {
+      hookEventName: 'SubagentStart',
+      additionalContext: content,
+    },
+  }));
 } catch (e) {
   // Silent fail
 }

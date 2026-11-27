@@ -1,5 +1,17 @@
 # Changelog
 
+## 6.26.1
+
+### Added, Fixed & Cleaned
+- **Claude Code & OpenAI Codex CLI Plugin/Hook Compliance (`.claude-plugin/marketplace.json`, `.agents/plugins/agentic-senior-core/.claude-plugin/plugin.json`, `hooks/hooks.json`, `hooks/codex-hooks.json`, `hooks/path-util.cjs`, `hooks/pre-tool-dependency-gate.js`, `hooks/dedup-gate.js`, `hooks/session-start.js`, `hooks/subagent-start.js`, `scripts/sync-check.mjs`, `tests/claude-plugin.test.mjs`, `tests/adapter.test.mjs`, `tests/codex-plugin.test.mjs`)**:
+  - Added official Claude Code plugin manifest and root marketplace catalog, split Claude Code `hooks/hooks.json` (`${CLAUDE_PLUGIN_ROOT}`, wrapped `PreCompact`, `PowerShell`/`fork` matchers, no Codex-only fields or pipe `if`) from OpenAI Codex `hooks/codex-hooks.json` (`commandWindows`), and preserved Antigravity root `hooks.json` and runtime branches untouched.
+  - Aligned Claude Code structured hook contracts (`exit 0` JSON denial and non-auto-approving advisories in `pre-tool-dependency-gate.js`, top-level `{ decision: 'block', reason }` and `cwd`-relative path resolution in `dedup-gate.js`, `team-guest` + component registry parity in `session-start.js`, and deduplicated `subagent-start.js`).
+- **Cross-Host Global Install Isolation & Antigravity Strict Manifest Parity (`lib/cli/commands/global.mjs`, `lib/cli/commands/status.mjs`, `.agents/plugins/agentic-senior-core/plugin.json`, `skills/asc-pentest/SKILL.md`, `docs/INSTALLATION.md`, `tests/routing-eval.test.mjs`)**:
+  - Added `asc global --claude`, rewrote `~/.codex/hooks.json` to absolute paths, and filtered cross-host leftovers across Antigravity (including excluding `commands/` so global installs pass `agy plugin validate --strict` with 0 errors and 0 warnings), Claude Code, and Codex CLI.
+  - Added `homepage` and 3 `suggestedPrompts` to Antigravity `plugin.json`, removed the 3-field `cliManifest` overwrite so `antigravity-cli` stays synced with the canonical manifest, and added `disable-model-invocation: true` to `skills/asc-pentest/SKILL.md` alongside a tightened frontmatter regex in `tests/routing-eval.test.mjs`.
+- **Repository Hygiene & Dead Code Removal (`package.json`, `.vscode/`, `scripts/inject-workflow*.mjs`, `lib/core/revert-detector.mjs`, `hooks/session-pulse.js`, `docs/templates/`)**:
+  - Removed broken `.vscode/mcp.json` (`./scripts/mcp-server.mjs`) and empty `.vscode/settings.json`, obsolete v4 migration scripts (`scripts/inject-workflow*.mjs`), unreferenced `lib/core/revert-detector.mjs`, orphaned `hooks/session-pulse.js`, retired `docs/templates/` Living Doc templates, and unused `".asc/"` from `package.json` `files`.
+
 ## 6.26.0
 
 ### Added, Split & Hardened

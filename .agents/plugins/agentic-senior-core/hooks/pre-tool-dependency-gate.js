@@ -9,6 +9,7 @@ const path = require('path');
 const {
   getProjectConfigDir,
   isAntigravityPayload,
+  isClaudeCodeContext,
   resolveWorkspaceRoot,
   normalizeEditToolCall,
 } = require('./path-util.cjs');
@@ -39,11 +40,23 @@ function emitAllow(isAntigravity) {
   process.exit(0);
 }
 
-function emitAdvisory(reason, isAntigravity) {
+function emitAdvisory(reason, isAntigravity, isClaude) {
   if (isAntigravity) {
     process.stdout.write(JSON.stringify({
       decision: 'allow',
       reason: reason,
+    }) + '\n');
+    process.exit(0);
+    return;
+  }
+
+  if (isClaude) {
+    // Claude Code: omit permissionDecision:'allow' so advisory notes never auto-approve user prompts.
+    process.stdout.write(JSON.stringify({
+      hookSpecificOutput: {
+        hookEventName: 'PreToolUse',
+        additionalContext: reason,
+      },
     }) + '\n');
     process.exit(0);
     return;
@@ -61,11 +74,24 @@ function emitAdvisory(reason, isAntigravity) {
   process.exit(0);
 }
 
-function emitGateDecision(antigravityDecision, reason, isAntigravity) {
+function emitGateDecision(antigravityDecision, reason, isAntigravity, isClaude) {
   if (isAntigravity) {
     process.stdout.write(JSON.stringify({
       decision: antigravityDecision,
       reason: reason,
+    }) + '\n');
+    process.exit(0);
+    return;
+  }
+
+  if (isClaude) {
+    // Claude Code contract: structured JSON denial on stdout must exit 0 (never mix stdout JSON with exit 2).
+    process.stdout.write(JSON.stringify({
+      hookSpecificOutput: {
+        hookEventName: 'PreToolUse',
+        permissionDecision: 'deny',
+        permissionDecisionReason: reason,
+      },
     }) + '\n');
     process.exit(0);
     return;
@@ -86,6 +112,7 @@ function emitGateDecision(antigravityDecision, reason, isAntigravity) {
 
 function handlePayload(data) {
   const isAntigravity = isAntigravityPayload(data);
+  const isClaude = isClaudeCodeContext(data);
   if (!data || typeof data !== 'object') {
     emitAllow(isAntigravity);
     return;
@@ -97,17 +124,17 @@ function handlePayload(data) {
   const toolInput = data.toolCall ? (data.toolCall.args || {}) : (data.tool_input || data.toolInput || {});
   let added = [];
 
-  const isTerminal = ['Bash', 'run_command', 'run_shell_command', 'terminal', 'execute_command'].includes(toolName);
+  const isTerminal = ['Bash', 'PowerShell', 'run_command', 'run_shell_command', 'terminal', 'execute_command'].includes(toolName);
   const normalizedEdit = !isTerminal ? normalizeEditToolCall(toolName, toolInput) : null;
 
   if (isTerminal) {
-    const command = toolInput.command || toolInput.CommandLine || toolInput.cmd || toolInput.commandLine || '';
+    const command = toolInput.command || toolInput.CommandLine || toolInput.cmd || toolInput.commandLine || toolInput.script || '';
 
     if (isGitCommitOrPush(command)) {
       const reason = isAntigravity
         ? '[ASC Gate] Confirm git commit/push was explicitly requested by the user this turn.'
         : '[ASC Hard-Block] git commit/push detected. Never run git commit, git push, or git push --force unless the user explicitly requests it this turn.';
-      emitGateDecision('force_ask', reason, isAntigravity);
+      emitGateDecision('force_ask', reason, isAntigravity, isClaude);
       return;
     }
 
@@ -115,7 +142,7 @@ function handlePayload(data) {
 
     const cloneCheck = checkGitClone(command, allowlist, allowlistHintPath);
     if (cloneCheck && cloneCheck.blocked) {
-      emitGateDecision('deny', cloneCheck.reason, isAntigravity);
+      emitGateDecision('deny', cloneCheck.reason, isAntigravity, isClaude);
       return;
     }
 
@@ -160,7 +187,7 @@ function handlePayload(data) {
     const reason = '[ASC Hard-Block] Dependency ' + blocked.map(function (d) { return "'" + d + "'"; }).join(', ')
       + ' duplicates standard library or native platform features. '
       + 'Ladder step 3: use stdlib/native features instead, or add to ' + allowlistHintPath + ' (or local .asc/dependency-allowlist.json) to override.';
-    emitGateDecision('deny', reason, isAntigravity);
+    emitGateDecision('deny', reason, isAntigravity, isClaude);
     return;
   }
 
@@ -171,7 +198,7 @@ function handlePayload(data) {
     const reason = '[ASC Review] Dependency ' + reviewOnly.join(', ')
       + ' may duplicate stdlib/native features. ' + reasons
       + ' Confirm the package-specific need or silence via ' + allowlistHintPath + ' (or local .asc/dependency-allowlist.json).';
-    emitAdvisory(reason, isAntigravity);
+    emitAdvisory(reason, isAntigravity, isClaude);
     return;
   }
 

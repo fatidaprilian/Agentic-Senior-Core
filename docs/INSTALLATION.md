@@ -53,6 +53,12 @@ claude plugin marketplace add fatidaprilian/Agentic-Senior-Core
 claude plugin install agentic-senior-core@agentic-senior-core
 ```
 
+Or install as an auto-loading skills-directory plugin (`~/.claude/skills/agentic-senior-core/`):
+
+```bash
+asc global --claude
+```
+
 After install, every Claude Code session injects the rules on startup -- including subagents.
 
 </details>

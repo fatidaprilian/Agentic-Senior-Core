@@ -16,6 +16,7 @@ const {
 } = require('./constants.cjs');
 const {
   isAntigravityPayload,
+  isClaudeCodeContext,
   resolveWorkspaceRoot,
   normalizeEditToolCall,
   makeSystemMessageStep,
@@ -179,9 +180,11 @@ function handleDedupPayload(data) {
     + finding.lines + ' lines). Ladder step 2: does the codebase already have this? '
     + 'Reuse it, or confirm this is intentional.';
 
+  const isClaude = isClaudeCodeContext(data);
+
   cleanup(tmpDir);
   if (config.mode === 'block') {
-    emitDeny(nudge, isAntigravity);
+    emitDeny(nudge, isAntigravity, isClaude);
   } else {
     emitAdvisory(nudge, isAntigravity);
   }
@@ -453,35 +456,37 @@ function checkForDuplicates(report, filePath, config, workspaceRoot) {
   var duplicates = report.duplicates || [];
   if (duplicates.length === 0) return null;
 
+  var cwd = workspaceRoot || process.cwd();
   var allowedDuplicates = config && config.allowedDuplicates;
-  var normalizedTarget = path.resolve(filePath).replace(/\\/g, '/').toLowerCase();
+  var normalizedTarget = path.resolve(cwd, filePath).replace(/\\/g, '/').toLowerCase();
   var targetBasename = path.basename(filePath);
 
   for (var i = 0; i < duplicates.length; i++) {
     var dup = duplicates[i];
-    var firstName = path.resolve(dup.firstFile.name).replace(/\\/g, '/').toLowerCase();
-    var secondName = path.resolve(dup.secondFile.name).replace(/\\/g, '/').toLowerCase();
+    var firstResolved = path.resolve(cwd, dup.firstFile.name);
+    var secondResolved = path.resolve(cwd, dup.secondFile.name);
+    var firstName = firstResolved.replace(/\\/g, '/').toLowerCase();
+    var secondName = secondResolved.replace(/\\/g, '/').toLowerCase();
 
     if (firstName === normalizedTarget || secondName === normalizedTarget) {
-      var otherRaw = firstName === normalizedTarget ? dup.secondFile.name : dup.firstFile.name;
-      var otherBasename = path.basename(otherRaw);
+      var otherResolved = firstName === normalizedTarget ? secondResolved : firstResolved;
+      var otherBasename = path.basename(otherResolved);
 
-      if (isAllowedDuplicate(filePath, otherRaw, allowedDuplicates)) {
+      if (isAllowedDuplicate(filePath, otherResolved, allowedDuplicates)) {
         continue;
       }
 
       if (isFrameworkConventional(targetBasename)
           && isFrameworkConventional(otherBasename)
-          && path.dirname(path.resolve(filePath)) !== path.dirname(path.resolve(otherRaw))) {
+          && path.dirname(path.resolve(cwd, filePath)) !== path.dirname(otherResolved)) {
         continue;
       }
 
-      var cwd = workspaceRoot || process.cwd();
-      var matchedFile = path.relative(cwd, path.resolve(otherRaw)).replace(/\\/g, '/');
+      var matchedFile = path.relative(cwd, otherResolved).replace(/\\/g, '/');
       var lines = dup.lines || 0;
       var totalFileLines = 1;
       try {
-        totalFileLines = fs.readFileSync(path.resolve(filePath), 'utf8').split('\n').length || 1;
+        totalFileLines = fs.readFileSync(path.resolve(cwd, filePath), 'utf8').split('\n').length || 1;
       } catch (_) {
         totalFileLines = dup.firstFile.lines || dup.secondFile.lines || lines || 1;
       }
@@ -517,11 +522,19 @@ function emitAdvisory(nudge, isAntigravity) {
   }
 }
 
-function emitDeny(reason, isAntigravity) {
+function emitDeny(reason, isAntigravity, isClaude) {
   if (isAntigravity) {
     process.stdout.write(JSON.stringify({
       injectSteps: [makeSystemMessageStep(reason, 'asc-dedup')],
       terminationBehavior: 'force_continue',
+    }) + '\n');
+    process.exit(0);
+    return;
+  }
+  if (isClaude) {
+    process.stdout.write(JSON.stringify({
+      decision: 'block',
+      reason: reason,
     }) + '\n');
     process.exit(0);
     return;

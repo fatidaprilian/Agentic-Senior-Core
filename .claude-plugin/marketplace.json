@@ -1,0 +1,14 @@
+{
+  "name": "agentic-senior-core",
+  "owner": {
+    "name": "fatidaprilian"
+  },
+  "plugins": [
+    {
+      "name": "agentic-senior-core",
+      "source": "./.agents/plugins/agentic-senior-core",
+      "description": "Universal AI coding rules, decision ladder, and deterministic engineering hooks.",
+      "version": "6.26.1"
+    }
+  ]
+}

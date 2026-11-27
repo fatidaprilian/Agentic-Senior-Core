@@ -45,7 +45,7 @@ describe('Universal Plugin Structure', () => {
 });
 
 describe('Hooks', () => {
-  it('hooks/hooks.json has correct Claude/Codex format', async () => {
+  it('hooks/hooks.json has strict Claude Code format using CLAUDE_PLUGIN_ROOT', async () => {
     const hooksPath = path.join(repositoryRoot, '.agents', 'plugins', 'agentic-senior-core', 'hooks', 'hooks.json');
     const content = await fs.readFile(hooksPath, 'utf8');
     const hooks = JSON.parse(content);
@@ -53,8 +53,14 @@ describe('Hooks', () => {
     assert.ok(hooks.hooks.SubagentStart, 'Must have SubagentStart event');
     assert.ok(Array.isArray(hooks.hooks.SessionStart), 'SessionStart must be an array');
     const sessionHook = hooks.hooks.SessionStart[0];
-    assert.ok(sessionHook.hooks[0].command, 'Hook must have command field');
-    assert.ok(sessionHook.hooks[0].commandWindows, 'Hook must have commandWindows field');
+    assert.ok(sessionHook.hooks[0].command.includes('${CLAUDE_PLUGIN_ROOT}'), 'Claude hook must use ${CLAUDE_PLUGIN_ROOT}');
+    assert.equal(sessionHook.hooks[0].commandWindows, undefined, 'Claude hook must not define commandWindows');
+  });
+
+  it('hooks/codex-hooks.json preserves Codex commandWindows format', async () => {
+    const codexHooksPath = path.join(repositoryRoot, '.agents', 'plugins', 'agentic-senior-core', 'hooks', 'codex-hooks.json');
+    const parsed = JSON.parse(await fs.readFile(codexHooksPath, 'utf8'));
+    assert.ok(parsed.hooks.SessionStart[0].hooks[0].commandWindows, 'Codex hook must keep commandWindows');
   });
 
   it('hooks.json at plugin root has strict Antigravity protojson format', async () => {

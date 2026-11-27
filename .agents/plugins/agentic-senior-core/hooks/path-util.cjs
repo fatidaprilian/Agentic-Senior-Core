@@ -143,6 +143,15 @@ function normalizeEditToolCall(toolName, rawArgs) {
   return null;
 }
 
+/**
+ * Detects whether a hook runs inside Claude Code (and not Antigravity/Codex/Copilot).
+ */
+function isClaudeCodeContext(data) {
+  if (isAntigravityPayload(data)) return false;
+  if (process.env.COPILOT_PLUGIN_DATA || process.env.PLUGIN_DATA || process.env.CODEX_HOME) return false;
+  return Boolean(process.env.CLAUDE_PLUGIN_ROOT || process.env.CLAUDE_PLUGIN_DATA || process.env.CLAUDE_PROJECT_DIR);
+}
+
 // Omit metadata: agy 1.5.18 utils.scrubMessage panics on string values inside systemMessage.metadata.
 function makeSystemMessageStep(text) {
   return {
@@ -158,6 +167,7 @@ module.exports = {
   getProjectConfigDir,
   getWorkflowGatePath,
   isAntigravityPayload,
+  isClaudeCodeContext,
   resolveWorkspaceRoot,
   normalizeEditToolCall,
   makeSystemMessageStep,
