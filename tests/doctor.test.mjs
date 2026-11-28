@@ -21,7 +21,7 @@ describe('ASC Doctor Hook & Config Diagnostics', () => {
     assert.ok(res.summary.totalHookLatencyMs >= 0);
 
     const hookChecks = res.checks.filter((c) => c.name.startsWith('hook:'));
-    assert.equal(hookChecks.length, 6);
+    assert.equal(hookChecks.length, 10);
     for (const check of hookChecks) {
       assert.equal(check.status, 'pass', `${check.name} should pass: ${check.detail}`);
       assert.ok(typeof check.latencyMs === 'number' && check.latencyMs >= 0);

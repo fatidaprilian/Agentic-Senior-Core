@@ -1,0 +1,113 @@
+// Host-agnostic SessionStart & SubagentStart context builder.
+
+const fs = require('fs');
+const path = require('path');
+const { scanComponentRegistry } = require('../component-registry.cjs');
+const { scanCodebaseProfile } = require('../codebase-profiler.cjs');
+const { resolveProjectProfile } = require('../project-profile.cjs');
+const {
+  evaluateTrack1AutoTuning,
+  buildFrozenPreferencesBlock,
+  buildLearningNudge,
+} = require('./evidence-store.cjs');
+
+function resolvePluginRoot() {
+  return process.env.PLUGIN_ROOT || process.env.CLAUDE_PLUGIN_ROOT || path.resolve(__dirname, '..', '..');
+}
+
+function readRulesText(pluginRoot) {
+  const root = pluginRoot || resolvePluginRoot();
+  try {
+    return fs.readFileSync(path.join(root, 'rules', 'agentic-senior-core.md'), 'utf8');
+  } catch (_) {
+    return '';
+  }
+}
+
+function trimBlocksToBudget(blocks, maxChars) {
+  if (!maxChars || maxChars <= 0) {
+    return blocks.join('\n\n');
+  }
+  const kept = blocks.slice();
+  let joined = kept.join('\n\n');
+  // Drop optional tail blocks (component registry, then codebase profile) before touching core rules.
+  while (joined.length > maxChars && kept.length > 1) {
+    kept.pop();
+    joined = kept.join('\n\n');
+  }
+  if (joined.length > maxChars) {
+    return joined.slice(0, maxChars);
+  }
+  return joined;
+}
+
+/**
+ * Builds deterministic startup context for a workspace without host formatting assumptions.
+ * @param {string} workspaceRoot
+ * @param {string} pluginRoot
+ * @param {{ includeRules?: boolean, maxChars?: number }} [options]
+ * @returns {{ text: string, hasContent: boolean }}
+ */
+function buildSessionContext(workspaceRoot, pluginRoot, options = {}) {
+  const includeRules = options.includeRules !== false;
+  const maxChars = typeof options.maxChars === 'number' ? options.maxChars : 0;
+
+  const blocks = [];
+  if (includeRules) {
+    const rulesText = readRulesText(pluginRoot).trimEnd();
+    if (!rulesText) {
+      return { text: '', hasContent: false };
+    }
+    blocks.push(rulesText);
+  }
+
+  const resolved = resolveProjectProfile(workspaceRoot);
+  if (resolved.profile === 'team-guest') {
+    blocks.push(
+      '[ASC Profile: team-guest (zero-footprint)] Follow existing repository conventions and Clean as You Code; do not create .asc/ or .agents/ files in the project root.'
+    );
+  }
+
+  let detectedLanguages = [];
+  const codebaseProfile = scanCodebaseProfile(workspaceRoot);
+  if (codebaseProfile.formatted) {
+    blocks.push(codebaseProfile.formatted);
+  }
+  if (Array.isArray(codebaseProfile.languages)) {
+    detectedLanguages = codebaseProfile.languages;
+  }
+
+  const registry = scanComponentRegistry(workspaceRoot);
+  if (registry.formatted) {
+    blocks.push(registry.formatted);
+  }
+
+  try {
+    evaluateTrack1AutoTuning(workspaceRoot);
+    const frozenPrefs = buildFrozenPreferencesBlock(workspaceRoot, detectedLanguages);
+    if (frozenPrefs.text) {
+      blocks.push(frozenPrefs.text);
+    }
+    const nudge = buildLearningNudge(workspaceRoot);
+    if (nudge) {
+      blocks.push(nudge);
+    }
+  } catch (err) {
+    if (process.env.ASC_DEBUG === '1') {
+      process.stderr.write('[asc-session] learning context failed: ' + err.message + '\n');
+    }
+  }
+
+  if (blocks.length === 0) {
+    return { text: '', hasContent: false };
+  }
+
+  const text = trimBlocksToBudget(blocks, maxChars);
+  return { text, hasContent: text.length > 0 };
+}
+
+module.exports = {
+  resolvePluginRoot,
+  readRulesText,
+  buildSessionContext,
+};

@@ -45,16 +45,28 @@ describe('Universal Plugin Structure', () => {
 });
 
 describe('Hooks', () => {
-  it('hooks/hooks.json has strict Claude Code format using CLAUDE_PLUGIN_ROOT', async () => {
+  it('hooks/hooks.json has strict Claude Code exec-form schema using CLAUDE_PLUGIN_ROOT', async () => {
     const hooksPath = path.join(repositoryRoot, '.agents', 'plugins', 'agentic-senior-core', 'hooks', 'hooks.json');
     const content = await fs.readFile(hooksPath, 'utf8');
     const hooks = JSON.parse(content);
     assert.ok(hooks.hooks.SessionStart, 'Must have SessionStart event');
     assert.ok(hooks.hooks.SubagentStart, 'Must have SubagentStart event');
     assert.ok(Array.isArray(hooks.hooks.SessionStart), 'SessionStart must be an array');
-    const sessionHook = hooks.hooks.SessionStart[0];
-    assert.ok(sessionHook.hooks[0].command.includes('${CLAUDE_PLUGIN_ROOT}'), 'Claude hook must use ${CLAUDE_PLUGIN_ROOT}');
-    assert.equal(sessionHook.hooks[0].commandWindows, undefined, 'Claude hook must not define commandWindows');
+    const sessionHandler = hooks.hooks.SessionStart[0].hooks[0];
+    assert.equal(sessionHandler.command, 'node', 'Claude hook must use exec form command: "node"');
+    assert.ok(Array.isArray(sessionHandler.args) && sessionHandler.args[0].includes('${CLAUDE_PLUGIN_ROOT}'), 'Claude hook args must use ${CLAUDE_PLUGIN_ROOT}');
+    assert.equal(sessionHandler.commandWindows, undefined, 'Claude hook must not define commandWindows');
+  });
+
+  it('separated hooks/core and hooks/hosts/{antigravity,claude,codex,cursor} directories exist', async () => {
+    const hooksDir = path.join(repositoryRoot, '.agents', 'plugins', 'agentic-senior-core', 'hooks');
+    await fs.access(path.join(hooksDir, 'core', 'pre-tool-eval.cjs'));
+    await fs.access(path.join(hooksDir, 'core', 'post-edit-eval.cjs'));
+    await fs.access(path.join(hooksDir, 'core', 'dedup-eval.cjs'));
+    await fs.access(path.join(hooksDir, 'hosts', 'antigravity', 'pre-tool.js'));
+    await fs.access(path.join(hooksDir, 'hosts', 'claude', 'pre-tool.js'));
+    await fs.access(path.join(hooksDir, 'hosts', 'codex', 'pre-tool.js'));
+    await fs.access(path.join(hooksDir, 'hosts', 'cursor', 'before-shell.js'));
   });
 
   it('hooks/codex-hooks.json preserves Codex commandWindows format', async () => {

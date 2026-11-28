@@ -34,6 +34,13 @@ Label every review finding explicitly so authors know immediately what blocks me
 - **Numbered Findings & Consequence:** Number findings sequentially (`1.`, `2.`, `3.`...) across severity groups and state what breaks if skipped so authors can act selectively (for example, *"fix 2 and 4"*).
 - **Mandatory `Not checked:` Footer:** Close every review with a `Not checked:` line naming unread modules or unexecuted runtime checks.
 
+### Human-Tone PR Review Comments
+
+Write review comments as a direct colleague rather than a template generator:
+- Skip ritual praise (`"Great job overall!"`, `"This is a solid PR that..."`) and generic AI filler (`"comprehensive"`, `"robust"`, `"seamless"`).
+- State the concrete failure scenario first, then give the smallest fix or alternative.
+- Ask concise questions when design trade-offs are genuinely ambiguous rather than dictating taste.
+
 ---
 
 ## 3. Language Purity & Human-by-Design Hygiene Audit

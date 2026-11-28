@@ -45,7 +45,7 @@ describe('Antigravity Hooks Schema & Runtime Contracts', () => {
             for (const hKey of Object.keys(handler)) {
               assert.ok(VALID_HANDLER_KEYS.has(hKey), `Invalid handler key "${hKey}" in ${eventKey}`);
             }
-            const scriptRel = handler.command.replace(/^node\s+/, '').trim();
+            const scriptRel = handler.command.replace(/^node\s+/, '').trim().split(/\s+/)[0];
             await fs.access(path.join(pluginRoot, scriptRel));
           }
         }
@@ -59,7 +59,7 @@ describe('Antigravity Hooks Schema & Runtime Contracts', () => {
               for (const hKey of Object.keys(handler)) {
                 assert.ok(VALID_HANDLER_KEYS.has(hKey), `Invalid handler key "${hKey}" in ${eventKey}`);
               }
-              const scriptRel = handler.command.replace(/^node\s+/, '').trim();
+              const scriptRel = handler.command.replace(/^node\s+/, '').trim().split(/\s+/)[0];
               await fs.access(path.join(pluginRoot, scriptRel));
             }
           }
@@ -391,7 +391,7 @@ describe('Antigravity Hooks Schema & Runtime Contracts', () => {
   });
 
   it('post-edit-enforce checkUniversalLinter uses execFileSync without shell interpolation', async () => {
-    const enforcePath = path.join(pluginRoot, 'hooks', 'post-edit-enforce.js');
+    const enforcePath = path.join(pluginRoot, 'hooks', 'core', 'post-edit-eval.cjs');
     const source = await fs.readFile(enforcePath, 'utf8');
     const fnStart = source.indexOf('function checkUniversalLinter');
     assert.ok(fnStart !== -1, 'checkUniversalLinter must exist');
@@ -1101,6 +1101,57 @@ describe('Antigravity Hooks Schema & Runtime Contracts', () => {
       const wideOut = JSON.parse(wideRes.stdout.trim());
       assert.equal(wideOut.decision, 'continue');
       assert.match(wideOut.reason, /10 files/);
+    } finally {
+      await fs.rm(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('hooks/hosts/antigravity/ladder-pulse.js enforces 12-step cooldown and scans UI keywords only in prompt head', async () => {
+    const pulseScript = path.join(pluginRoot, 'hooks', 'hosts', 'antigravity', 'ladder-pulse.js');
+    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'agy-pulse-cd-'));
+
+    try {
+      await fs.mkdir(path.join(tmpDir, 'src', 'components'), { recursive: true });
+      await fs.writeFile(path.join(tmpDir, 'src', 'components', 'DataTable.tsx'), 'export function DataTable() {}\n', 'utf8');
+
+      // Pulse injected recently (5 lines ago), followed by new USER_INPUT + edit -> still suppressed by 12-step cooldown
+      const transcriptPath = path.join(tmpDir, 'transcript.jsonl');
+      const steps = [
+        { step_index: 0, type: 'SYSTEM_MESSAGE', content: '**ASC LADDER PULSE**: earlier pulse' },
+        { step_index: 1, type: 'USER_INPUT', content: 'Fix auth bug' },
+        { step_index: 2, type: 'PLANNER_RESPONSE', tool_calls: [{ name: 'edit_file', args: { Path: path.join(tmpDir, 'a.js'), Target: 'a', Replacement: 'b' } }] },
+        { step_index: 3, type: 'TOOL_RESPONSE', content: 'ok' },
+      ];
+      await fs.writeFile(transcriptPath, steps.map((s) => JSON.stringify(s)).join('\n') + '\n', 'utf8');
+
+      const cooledRes = spawnSync(process.execPath, [pulseScript], {
+        cwd: pluginRoot,
+        input: JSON.stringify({
+          invocationNum: 3,
+          initialNumSteps: 4,
+          workspacePaths: [tmpDir],
+          transcriptPath,
+          lastUserInput: 'Fix auth bug',
+        }),
+        encoding: 'utf8',
+      });
+      assert.equal(cooledRes.status, 0);
+      assert.deepEqual(JSON.parse(cooledRes.stdout.trim()), {});
+
+      // Long pasted docs (> 500 chars) containing UI/table keywords only in the tail must NOT trigger UI registry injection
+      const longPastedPrompt = 'Refactor database retry backoff helper in lib/retry.js. '.repeat(12) + ' Reference table and UI layout docs pasted below.';
+      const tailRes = spawnSync(process.execPath, [pulseScript], {
+        cwd: pluginRoot,
+        input: JSON.stringify({
+          invocationNum: 1,
+          initialNumSteps: 0,
+          workspacePaths: [tmpDir],
+          lastUserInput: longPastedPrompt,
+        }),
+        encoding: 'utf8',
+      });
+      assert.equal(tailRes.status, 0);
+      assert.deepEqual(JSON.parse(tailRes.stdout.trim()), {});
     } finally {
       await fs.rm(tmpDir, { recursive: true, force: true });
     }

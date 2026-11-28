@@ -3,7 +3,7 @@
     "SessionStart": [
       {
         "type": "command",
-        "command": "node hooks/session-start.js",
+        "command": "node hooks/hosts/antigravity/session-start.js",
         "timeout": 5
       }
     ],
@@ -13,7 +13,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node hooks/pre-tool-dependency-gate.js",
+            "command": "node hooks/hosts/antigravity/pre-tool.js",
             "timeout": 5
           }
         ]
@@ -22,26 +22,26 @@
     "PreInvocation": [
       {
         "type": "command",
-        "command": "node hooks/ladder-pulse.js",
+        "command": "node hooks/hosts/antigravity/ladder-pulse.js",
         "timeout": 5
       }
     ],
     "PostInvocation": [
       {
         "type": "command",
-        "command": "node hooks/post-edit-enforce.js",
+        "command": "node hooks/hosts/antigravity/post-edit-enforce.js",
         "timeout": 15
       },
       {
         "type": "command",
-        "command": "node hooks/dedup-gate.js",
+        "command": "node hooks/hosts/antigravity/dedup-gate.js",
         "timeout": 15
       }
     ],
     "Stop": [
       {
         "type": "command",
-        "command": "node hooks/stop-verify-gate.js",
+        "command": "node hooks/hosts/antigravity/stop-verify-gate.js",
         "timeout": 5
       }
     ]

@@ -1,29 +1,19 @@
 #!/usr/bin/env node
-// Agentic Senior Core — SubagentStart hook
-// SessionStart context is parent-thread only and never reaches subagents.
-// This injects the same ruleset into each subagent.
+// Backwards-compatible SubagentStart shim — delegates to per-host adapters in hooks/hosts/.
 
 const fs = require('fs');
 const path = require('path');
+const { resolveExplicitHost } = require('./path-util.cjs');
+const { resolvePluginRoot, readRulesText } = require('./core/session-context.cjs');
 
-const pluginRoot = process.env.CLAUDE_PLUGIN_ROOT || path.resolve(__dirname, '..');
-const isCopilot = Boolean(process.env.COPILOT_PLUGIN_DATA);
-const isCodex = !isCopilot && Boolean(process.env.PLUGIN_DATA);
-
-let content;
-try {
-  content = fs.readFileSync(path.join(pluginRoot, 'rules', 'agentic-senior-core.md'), 'utf8');
-} catch (e) {
+const explicitHost = resolveExplicitHost();
+if (explicitHost === 'codex' || (!explicitHost && !process.env.COPILOT_PLUGIN_DATA && (process.env.PLUGIN_DATA || process.env.CODEX_HOME))) {
+  require('./hosts/codex/subagent-start.js').run();
+} else if (process.env.COPILOT_PLUGIN_DATA) {
+  const ruleFile = path.join(resolvePluginRoot(), 'rules', 'agentic-senior-core.md');
+  const content = fs.existsSync(ruleFile) ? readRulesText(resolvePluginRoot()) : '';
+  if (content) process.stdout.write(JSON.stringify({ additionalContext: content }));
   process.exit(0);
-}
-
-try {
-  process.stdout.write(JSON.stringify({
-    hookSpecificOutput: {
-      hookEventName: 'SubagentStart',
-      additionalContext: content,
-    },
-  }));
-} catch (e) {
-  // Silent fail
+} else {
+  require('./hosts/claude/subagent-start.js').run();
 }

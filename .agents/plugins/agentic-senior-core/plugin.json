@@ -1,4 +1,5 @@
 {
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "agentic-senior-core",
   "displayName": "Agentic Senior Core",
   "version": "6.26.2",

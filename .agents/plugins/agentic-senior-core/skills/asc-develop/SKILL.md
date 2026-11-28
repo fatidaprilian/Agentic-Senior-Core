@@ -70,3 +70,4 @@ Before drafting multi-step plans, asking clarifying questions, or dispatching su
 | Discovery, bite-sized plans, exact signatures & `Ruling:` execution | `references/execution-plans.md` |
 | Isolated subagent dispatch & 2-pass Spec/Quality review gate | `references/subagent-orchestration.md` |
 | Workspace isolation, Step 0 detection & clean merge/cleanup | `references/git-worktrees.md` |
+| Human-tone commit messages, PR descriptions & changelogs | `references/git-and-pr-writing.md` |

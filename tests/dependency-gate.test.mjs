@@ -213,5 +213,50 @@ describe('Polyglot Dependency Gate', () => {
     assert.equal(reqRes.status, 0);
     assert.match(reqRes.stdout, /\[ASC Review\] Dependency uuid/);
   });
+
+  it('blocks AI boilerplate, emojis, filler subjects, and >72-char subjects in commits/PRs via [ASC Writing Gate]', () => {
+    const blockedCommands = [
+      'git commit -m "feat: seamlessly leverage robust updates"',
+      'git commit -m "feat: add login 🚀"',
+      'git commit -m "update files"',
+      `git commit -m "${'a'.repeat(75)}"`,
+      'gh pr create --title "Update" --body "This PR introduces a comprehensive solution"',
+    ];
+
+    for (const command of blockedCommands) {
+      const res = spawnSync('node', [gateScript], {
+        input: JSON.stringify({ tool_name: 'run_command', tool_input: { command } }),
+        encoding: 'utf8',
+      });
+      assert.equal(res.status, 2, `Should block low-signal/AI writing: ${command}`);
+      assert.match(res.stdout, /\[ASC Writing Gate\]/, `Expected [ASC Writing Gate] for: ${command}`);
+    }
+
+    const cleanPrRes = spawnSync('node', [gateScript], {
+      input: JSON.stringify({
+        tool_name: 'run_command',
+        tool_input: {
+          command: 'gh pr create --title "Add pytest ascx adapter" --body "Compresses passing pytest logs while preserving tracebacks."',
+        },
+      }),
+      encoding: 'utf8',
+    });
+    assert.equal(cleanPrRes.status, 0, 'Clean human PR title/body must be allowed');
+
+    const agyPrDeny = spawnSync('node', [gateScript], {
+      input: JSON.stringify({
+        toolCall: {
+          name: 'run_command',
+          args: { CommandLine: 'gh pr create --title "Ship 🚀" --body "Fixes auth."' },
+        },
+        workspacePaths: [repositoryRoot],
+      }),
+      encoding: 'utf8',
+    });
+    assert.equal(agyPrDeny.status, 0);
+    const agyOut = JSON.parse(agyPrDeny.stdout.trim());
+    assert.equal(agyOut.decision, 'deny');
+    assert.match(agyOut.reason, /\[ASC Writing Gate\]/);
+  });
 });
 
