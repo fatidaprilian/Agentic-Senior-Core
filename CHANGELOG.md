@@ -1,5 +1,17 @@
 # Changelog
 
+## 6.27.0
+
+### Added, Split & Hardened
+- **5-Host Hook Architecture & Native Host Compliance (`hooks/core/`, `hooks/hosts/{antigravity,claude,codex,cursor}/`, `hooks/hooks.json`, `hooks/codex-hooks.json`, `lib/opencode-plugin/agentic-senior-core.js`)**:
+  - Separated host-agnostic evaluation engines (`pre-tool-eval.cjs`, `post-edit-eval.cjs`, `dedup-eval.cjs`, `session-context.cjs`, `pins.cjs`, `io.cjs`) from dedicated adapters for Antigravity, Claude Code (`exec` form, `MultiEdit`/`NotebookEdit`, plain-text `PreCompact`, `9500`-char stdout guard), OpenAI Codex CLI (`apply_patch` via `tool_input.command`, JSON exit `0` advisories, `SessionStart` `additionalContextLimit`), Cursor (`sessionStart`, `beforeShellExecution`, `preToolUse`, `postToolUse`), and OpenCode V2 (`setup(ctx)` hooks and `permission.evaluate`).
+- **Evidence-Backed Learning, 3-Outcome Tuning & Cross-Host Continuity (`hooks/core/evidence-store.cjs`, `hooks/path-util.cjs`, `lib/cli/commands/insights.mjs`, `lib/cli/commands/learn.mjs`, `lib/core/adaptive-preferences.mjs`)**:
+  - Added out-of-repo project-isolated `evidence.jsonl` (default ON, 2,000-line auto-cap) tracking `hook_hit`, `hook_outcome` (`confirmed_fix`, `explicit_override`, `unaddressed`), `git_revert`, and `explicit_correction`, with Tricorder-aligned auto-demotion (`>= 15%` block -> `advisory` at `n >= 10`), protected security rules (`pre-write-secret`, `shell-pipe-to-shell`, `git-clone-insecure`, `sec-*`), auto-allowlisting (`>= 3` overrides), `shadow` mode, and `ASC_LEARN_MODE=ephemeral|off`.
+  - Switched project hashing to a spawn-free Repo Identity Key (credential-stripped `remote.origin.url` -> `git-common-dir` -> workspace path), preserved POSIX case sensitivity and `XDG_CONFIG_HOME` on Linux/macOS, and prevented OS temp workspaces (`os.tmpdir()`, `/tmp`, `/var/tmp`) from creating orphan directories under `~/.config/agentic-senior-core/projects/`.
+  - Added `asc insights` and `asc learn` (`off`/`on`/`clear`/`record`/`shadow`/`promote`), blocking project context leaks from global promotion and requiring explicit `--approve` after `>= 2` distinct repos.
+- **Deterministic Codebase Profiler, Commit/PR Writing Gate, `asc doctor` & `Stop` Scope Drift (`hooks/codebase-profiler.cjs`, `lib/cli/commands/doctor.mjs`, `lib/cli/ascx/adapters/{pytest,go-test,cargo-test}.mjs`)**:
+  - Added spawn-free repository stack/layer/import/naming/test profiling with fingerprint caching injected at `SessionStart`, enforced human commit/PR writing gates in `PreToolUse` (plus `skills/asc-develop/references/git-and-pr-writing.md`), added polyglot `ascx` test adapters (`pytest`, `go test`, `cargo test`), live hook latency verification via `asc doctor`, and `Stop` Scope Drift checks for unrequested sensitive edits.
+
 ## 6.26.2
 
 ### Fixed & Hardened
