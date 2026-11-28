@@ -43,14 +43,15 @@ function evaluateStop(data) {
       return;
     }
 
-    // Only gate normal model completion, never system errors or step limits
-    if (data.terminationReason && data.terminationReason !== 'model_stop') {
+    // Only gate normal model completion (NO_TOOL_CALL / legacy model_stop), never system errors or step limits
+    const validStopReasons = new Set(['NO_TOOL_CALL', 'model_stop']);
+    if (data.terminationReason && !validStopReasons.has(data.terminationReason)) {
       allowStop();
       return;
     }
 
-    // Single-retry cap prevents infinite continuation loops
-    if (typeof data.executionNum === 'number' && data.executionNum >= 2) {
+    // Prevent continuation loops: bail out if Stop already kept the agent running or reached retry cap
+    if (data.continuationActive === true || (typeof data.executionNum === 'number' && data.executionNum >= 2)) {
       allowStop();
       return;
     }

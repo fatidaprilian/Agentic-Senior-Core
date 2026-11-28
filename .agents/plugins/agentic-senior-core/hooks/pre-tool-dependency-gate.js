@@ -13,6 +13,7 @@ const {
   resolveWorkspaceRoot,
   normalizeEditToolCall,
 } = require('./path-util.cjs');
+const { resolveProjectProfile } = require('./project-profile.cjs');
 
 let knownDuplicates = new Set();
 let reviewDuplicates = new Set();
@@ -138,6 +139,12 @@ function handlePayload(data) {
       return;
     }
 
+    const dangerCheck = checkDangerousShellCommand(command);
+    if (dangerCheck) {
+      emitGateDecision(dangerCheck.antigravityDecision, dangerCheck.reason, isAntigravity, isClaude);
+      return;
+    }
+
     const allowlist = loadAllowlist(workspaceRoot);
 
     const cloneCheck = checkGitClone(command, allowlist, allowlistHintPath);
@@ -149,6 +156,24 @@ function handlePayload(data) {
     added = extractCommandDeps(command);
   } else if (normalizedEdit) {
     const filePath = normalizedEdit.filePath || '';
+
+    const secretReason = detectPreWriteSecret(filePath, normalizedEdit.newContent);
+    if (secretReason) {
+      emitGateDecision('deny', secretReason, isAntigravity, isClaude);
+      return;
+    }
+
+    const footprintAsk = checkTeamGuestFootprint(filePath, normalizedEdit.canonicalTool, workspaceRoot);
+    if (footprintAsk) {
+      if (isAntigravity) {
+        process.stdout.write(JSON.stringify({ decision: 'ask', reason: footprintAsk }) + '\n');
+        process.exit(0);
+        return;
+      }
+      emitAdvisory(footprintAsk, false, isClaude);
+      return;
+    }
+
     const manifestFiles = ['package.json', 'requirements.txt', 'pyproject.toml', 'go.mod', 'Cargo.toml', 'Gemfile'];
     const isManifest = manifestFiles.some(function (m) { return filePath.endsWith(m); });
     if (!isManifest) {
@@ -156,9 +181,8 @@ function handlePayload(data) {
       return;
     }
 
-    const depPattern = /"([^"]+)"\s*:\s*"[~^>=<*]?\d/g;
-    const newDeps = extractDeps(normalizedEdit.newContent, depPattern);
-    const oldDeps = extractDeps(normalizedEdit.oldContent, depPattern);
+    const newDeps = extractManifestDeps(filePath, normalizedEdit.newContent);
+    const oldDeps = extractManifestDeps(filePath, normalizedEdit.oldContent);
 
     added = newDeps.filter(function (d) { return oldDeps.indexOf(d) === -1; });
   }
@@ -388,6 +412,140 @@ function checkGitClone(command, allowlist, allowlistHintPath) {
   }
 
   return null;
+}
+
+const NON_DEP_METADATA_KEYS = new Set(['version', 'node', 'npm', 'pnpm', 'yarn', 'bun', 'engines']);
+
+function checkDangerousShellCommand(command) {
+  if (!command || typeof command !== 'string') return null;
+  if (/(?:curl|wget)\b[^|;\r\n]*\|\s*(?:sudo\s+)?(?:sh|bash|zsh|dash)\b|(?:irm|iwr|invoke-restmethod|invoke-webrequest)\b[^|;\r\n]*\|\s*(?:iex|invoke-expression)\b/i.test(command)) {
+    return {
+      antigravityDecision: 'deny',
+      reason: '[ASC Hard-Block] Pipe-to-shell remote execution detected. Download and inspect the script before running.',
+    };
+  }
+  if (/\bgit\b[^;&\r\n]*\breset\b[^;&\r\n]*--hard\b|\bgit\b[^;&\r\n]*\bclean\b[^;&\r\n]*-(?:[a-z]*f|--force)\b|\bgit\b[^;&\r\n]*\bcheckout\s+--\s+\.(?:\s|$)|\brm\b[^;&\r\n]*-(?:[a-z]*r[a-z]*f|[a-z]*f[a-z]*r)\s+(?:\/(?:\s|$|\*)|~(?:\/|\s|$)|\*|\.\.(?:\/|\s|$))|\b(?:DROP\s+(?:TABLE|DATABASE|SCHEMA)|TRUNCATE\s+TABLE)\b/i.test(command)) {
+    return {
+      antigravityDecision: 'force_ask',
+      reason: '[ASC Gate] Destructive or irreversible shell command detected. Confirm explicit user intent before executing.',
+    };
+  }
+  if (isDangerousPowerShellRemove(command)) {
+    return {
+      antigravityDecision: 'force_ask',
+      reason: '[ASC Gate] Destructive recursive PowerShell Remove-Item target detected. Confirm explicit user intent before executing.',
+    };
+  }
+  return null;
+}
+
+function isDangerousPowerShellRemove(command) {
+  const segments = command.split(/[\r\n;&|]+/);
+  const dangerTargetRe = /^(?:[\/\\]|~(?:[\/\\].*)?|\$(?:env:)?(?:home|userprofile)|[a-z]:[\/\\]?|\.\.(?:[\/\\].*)?|\*|\.[\/\\]\*)$/i;
+  for (let i = 0; i < segments.length; i++) {
+    const seg = segments[i].trim();
+    if (!/\b(?:Remove-Item|ri|rd|rmdir)\b/i.test(seg)) continue;
+    const tokens = (seg.match(/(?:[^\s"']+|"[^"]*"|'[^']*')+/g) || [])
+      .map(function (t) { return t.replace(/^['"]|['"]$/g, ''); });
+    const hasRecurse = tokens.some(function (t) { return /^-(?:recurse|r)$/i.test(t) || /^\/s$/i.test(t); });
+    if (!hasRecurse) continue;
+    for (let j = 0; j < tokens.length; j++) {
+      const tok = tokens[j];
+      if (!tok || /^(?:Remove-Item|ri|rd|rmdir)$/i.test(tok) || /^[-/]/.test(tok)) continue;
+      if (dangerTargetRe.test(tok)) return true;
+    }
+  }
+  return false;
+}
+
+function detectPreWriteSecret(filePath, content) {
+  if (!content || typeof content !== 'string') return null;
+  if (/(?:\.test\.|\.spec\.|_test\.|__tests__[\/\\]|tests?[\/\\]|known-.*-patterns\.json)/i.test(filePath)) {
+    return null;
+  }
+  const secretChecks = [
+    /-----BEGIN\s+(?:RSA\s+|DSA\s+|EC\s+|OPENSSH\s+|PGP\s+)?PRIVATE\s+KEY-----/,
+    /\bAKIA[0-9A-Z]{16}\b/,
+    /\bgh[pousr]_[A-Za-z0-9_]{36,}\b/,
+    /\bgithub_pat_[A-Za-z0-9_]{22,}\b/,
+    /\bnpm_[A-Za-z0-9_]{36}\b/,
+    /\bxox[baprs]-[0-9]{10,}-[0-9]{10,}-[a-zA-Z0-9]{24,}\b/,
+  ];
+  for (let i = 0; i < secretChecks.length; i++) {
+    if (secretChecks[i].test(content)) {
+      return '[ASC Hard-Block] Hardcoded secret or private key detected before file write. Inject via environment variable or secrets manager instead.';
+    }
+  }
+  return null;
+}
+
+function checkTeamGuestFootprint(filePath, canonicalTool, workspaceRoot) {
+  if (!filePath || canonicalTool !== 'Write') return null;
+  const root = workspaceRoot || process.cwd();
+  const resolvedTarget = path.isAbsolute(filePath) ? path.resolve(filePath) : path.resolve(root, filePath);
+  const rel = path.relative(root, resolvedTarget).replace(/\\/g, '/').toLowerCase();
+  if (!rel.startsWith('.asc/') && !rel.startsWith('.agents/')) return null;
+  if (fs.existsSync(resolvedTarget)) return null;
+  if (resolveProjectProfile(root).profile !== 'team-guest') return null;
+  return '[ASC Zero-Footprint] Repository detected as team-guest. Confirm creating new repo-root ' + rel + ' instead of using out-of-repo config.';
+}
+
+function extractManifestDeps(filePath, content) {
+  if (!content || typeof content !== 'string') return [];
+  const base = path.basename(filePath);
+  if (base === 'package.json') {
+    try {
+      const parsed = JSON.parse(content);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        const out = [];
+        ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies'].forEach(function (sec) {
+          if (parsed[sec] && typeof parsed[sec] === 'object') {
+            Object.keys(parsed[sec]).forEach(function (k) { out.push(k); });
+          }
+        });
+        return out;
+      }
+    } catch (_) {}
+    return extractDeps(content, /"([^"]+)"\s*:\s*"[~^>=<*]?\d/g).filter(function (k) {
+      return !NON_DEP_METADATA_KEYS.has(k);
+    });
+  }
+  if (base === 'requirements.txt') {
+    const out = [];
+    const lines = content.split(/\r?\n/);
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i].trim();
+      if (!line || line.startsWith('#') || line.startsWith('-')) continue;
+      const m = line.match(/^([A-Za-z0-9_.-]+)/);
+      if (m) out.push(m[1].toLowerCase());
+    }
+    return out;
+  }
+  if (base === 'pyproject.toml') {
+    return extractDeps(content, /['"]([A-Za-z0-9_.-]+)\s*(?:[><=!~\[][^'"]*)?['"]/g).map(function (d) {
+      return d.toLowerCase();
+    });
+  }
+  if (base === 'go.mod') {
+    const out = [];
+    const lines = content.split(/\r?\n/);
+    for (let i = 0; i < lines.length; i++) {
+      const m = lines[i].match(/^\s*(?:require\s+)?([A-Za-z0-9_.-]+\/[^\s]+)\s+v\d/);
+      if (m) {
+        out.push(m[1]);
+        const segs = m[1].split('/');
+        out.push(segs[segs.length - 1]);
+      }
+    }
+    return out;
+  }
+  if (base === 'Cargo.toml') {
+    return extractDeps(content, /^\s*([A-Za-z0-9_-]+)\s*=\s*(?:["']|\{\s*version\b)/gm);
+  }
+  if (base === 'Gemfile') {
+    return extractDeps(content, /^\s*gem\s+['"]([A-Za-z0-9_.-]+)['"]/gm);
+  }
+  return [];
 }
 
 function extractDeps(text, pattern) {

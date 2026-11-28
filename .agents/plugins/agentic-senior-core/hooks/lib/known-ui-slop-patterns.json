@@ -99,8 +99,8 @@
     {
       "id": "ui-viewport-100vh-mobile",
       "category": "engineering",
-      "regex": "(?:\\bh-screen\\b|height:\\s*100vh\\b)(?!.*dvh)",
-      "message": "warning: '100vh' / 'h-screen' causes content clipping under mobile browser address bars. Use '100dvh' or 'min-h-dvh' instead."
+      "regex": "(?:\\b(?:min-)?h-screen\\b|(?:min-)?height:\\s*100vh\\b)(?!.*dvh)",
+      "message": "warning: '100vh' / 'h-screen' / 'min-h-screen' causes content clipping under mobile browser address bars. Use '100dvh' or 'min-h-dvh' instead."
     },
     {
       "id": "ui-fixed-button-width",
@@ -221,6 +221,60 @@
       "category": "engineering",
       "regex": "\\b(?:(?:While|Although)\\s+\\w+(?:\\s+\\w+){0,3},\\s+(?:this|that|it)\\s+does(?:n't|\\s+not)\\s+mean\\b|does(?:n't|\\s+not)\\s+come\\s+without\\s+a\\s+(?:cost|price)|Meskipun\\s+\\w+(?:\\s+\\w+){0,3},\\s+bukan\\s+berarti\\b|yang\\s+mana\\s+(?:hal\\s+(?:ini|tersebut)|sangat|dapat)|tidak\\s+datang\\s+tanpa\\s+(?:harga|biaya))\\b",
       "message": "note: anticipatory AI disclaimer or literal clausal calque detected. State the concrete technical trade-off directly."
+    },
+    {
+      "id": "ui-raw-hex-color",
+      "category": "engineering",
+      "regex": "\\b(?:bg|text|border)-\\[#[0-9a-fA-F]{3,8}\\]",
+      "message": "note: arbitrary Tailwind hex color detected (bg-[#...]). Use semantic theme tokens / CSS variables from the workspace instead."
+    },
+    {
+      "id": "ui-placeholder-slop",
+      "category": "engineering",
+      "regex": "\\b(?:lorem\\s+ipsum|john\\s+doe|jane\\s+doe|jane\\s+smith|acme\\s+corp|techcorp|foo@bar\\.com)\\b|(?:i\\.)?pravatar\\.cc|via\\.placeholder\\.com",
+      "message": "warning: placeholder slop ('Lorem ipsum', 'John Doe', 'Acme Corp', pravatar) detected in UI file. Use realistic domain copy or empty/test fixtures."
+    },
+    {
+      "id": "code-decorative-emoji",
+      "category": "engineering",
+      "regex": "(?:\\uD83C[\\uDF00-\\uDFFF]|\\uD83D[\\uDC00-\\uDE4F\\uDE80-\\uDEFF]|\\uD83E[\\uDD00-\\uDDFF]|[\\u2728\\u2705\\u274C\\u26A0\\u26A1])",
+      "message": "note: decorative emoji detected in code or operational UI. Use accessible SVG icons in UI and plain prose in code/comments."
+    },
+    {
+      "id": "ui-clickable-non-semantic",
+      "category": "engineering",
+      "regex": "<(?:div|span)\\b(?![^>]*(?:\\brole\\s*=|\\btabIndex\\b|\\btabindex\\b))[^>]*\\bonClick\\s*=",
+      "message": "warning: clickable <div> or <span> without role/tabIndex breaks keyboard accessibility (WCAG 2.1.1). Use <button> or add role and keyboard handlers."
+    },
+    {
+      "id": "ui-img-missing-alt",
+      "category": "engineering",
+      "regex": "<img\\b(?![^>]*\\balt\\s*=)[^>]*>",
+      "message": "warning: <img> element missing alt attribute (WCAG 1.1.1). Provide descriptive alt text or alt=\"\" for decorative images."
+    },
+    {
+      "id": "ui-reduced-motion-kill-hack",
+      "category": "engineering",
+      "regex": "animation-duration:\\s*0\\.01ms\\s*!important",
+      "message": "note: blanket 0.01ms !important animation kill breaks functional transitions and timers. Replace movement with opacity fades inside prefers-reduced-motion."
+    },
+    {
+      "id": "code-silent-catch",
+      "category": "engineering",
+      "regex": "\\bcatch\\s*(?:\\([^)]*\\))?\\s*\\{\\s*(?:return\\s+(?:null|undefined|\\[\\]|\\{\\}|false)\\s*;?\\s*)?\\}|\\bexcept(?:\\s+Exception)?\\s*:\\s*pass\\b",
+      "message": "warning: silent exception swallowing (CWE-390) detected in catch/except block. Propagate the error, log structured context, or degrade explicitly."
+    },
+    {
+      "id": "code-ts-any-escape",
+      "category": "engineering",
+      "regex": "\\bas\\s+any\\b|@ts-ignore\\b|@ts-nocheck\\b",
+      "message": "note: TypeScript boundary escape hatch (as any / @ts-ignore / @ts-nocheck) detected. Use explicit types or unknown with type narrowing."
+    },
+    {
+      "id": "code-leftover-debugger",
+      "category": "engineering",
+      "regex": "(?:^|[;\\s])debugger\\s*;",
+      "message": "warning: leftover debugger statement detected. Remove debug breakpoints from source files."
     }
   ]
 }

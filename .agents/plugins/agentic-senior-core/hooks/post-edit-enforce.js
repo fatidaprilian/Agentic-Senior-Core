@@ -270,12 +270,16 @@ function handleAntigravityPostInvocation(data) {
 
     if (findings.length > 0) {
       const injectSteps = findings.map(function (f) { return makeSystemMessageStep(f, 'asc-post-edit'); });
-      const hasBlockingUi = findings.some(function (f) {
-        return f.indexOf('[ASC Card Soup Alert]') !== -1 || f.indexOf('[ASC Shell Collision Alert]') !== -1;
+      const criticalSecurityRe = /\[ASC Security\].*(?:SQL injection|command injection|XSS risk|arbitrary code execution|arbitrary code injection|Hardcoded AWS access key|Private key material)/i;
+      const hasBlockingFinding = findings.some(function (f) {
+        return f.indexOf('[ASC Card Soup Alert]') !== -1
+          || f.indexOf('[ASC Shell Collision Alert]') !== -1
+          || f.indexOf('[ASC Test Integrity Alert]') !== -1
+          || criticalSecurityRe.test(f);
       });
       const invNum = typeof data.invocationNum === 'number' ? data.invocationNum : 0;
       const out = { injectSteps: injectSteps };
-      if (hasBlockingUi && invNum < 5) {
+      if (hasBlockingFinding && invNum < 5) {
         out.terminationBehavior = 'force_continue';
       }
       process.stdout.write(JSON.stringify(out) + '\n');
@@ -328,9 +332,9 @@ function processSingleEdit(toolName, toolInput, emitFn, workspaceRoot, skipSessi
   checkStubPatterns(toolName, toolInput, filePath, findings);
 
   if (isUiMarkupFile(filePath, ext)) {
-    checkUiSlopPatterns(toolName, toolInput, filePath, findings, root);
+    checkUiSlopPatterns(toolName, toolInput, filePath, ext, findings, root);
   } else if (isCodeOrDocFile(filePath, ext)) {
-    checkProseAndCommentPatterns(toolName, toolInput, filePath, findings);
+    checkProseAndCommentPatterns(toolName, toolInput, filePath, ext, findings);
   }
 
   checkUniversalLinter(filePath, ext, findings, root);
@@ -462,6 +466,7 @@ function logPatternCheck(checkType, patternId, isMatch) {
 }
 
 function checkSecurityPatterns(toolName, toolInput, filePath, findings) {
+  if (isTestOrCatalogFixture(filePath)) return;
   var target = toolName === 'Edit' ? (toolInput.new_string || toolInput.ReplacementContent || '') : (toolInput.content || toolInput.CodeContent || '');
   if (!target) return;
 
@@ -510,8 +515,24 @@ function isTestOrCatalogFixture(filePath) {
     /(?:^|[\/\\])(?:known-.*-patterns\.json|skills[\/\\]|rules[\/\\]|eval[\/\\]|benchmarks[\/\\]harness[\/\\])/i.test(filePath);
 }
 
+function isHistoricalDocFile(filePath) {
+  const base = path.basename(filePath).toUpperCase();
+  return base === 'CHANGELOG.MD' || base === 'HISTORY.MD' || base === 'RELEASES.MD';
+}
+
 function isCodeOrDocFile(filePath, ext) {
-  return !isTestOrCatalogFixture(filePath) && (SOURCE_EXTENSIONS.has(ext) || ext === 'md');
+  return !isTestOrCatalogFixture(filePath) && !isHistoricalDocFile(filePath) && (SOURCE_EXTENSIONS.has(ext) || ext === 'md');
+}
+
+function shouldApplyPatternToFile(patternId, ext) {
+  if (!patternId) return true;
+  if (patternId.startsWith('code-ts-')) {
+    return ext === 'ts' || ext === 'tsx';
+  }
+  if (patternId === 'code-silent-catch' || patternId === 'code-leftover-debugger') {
+    return SOURCE_EXTENSIONS.has(ext) || ext === 'vue' || ext === 'svelte';
+  }
+  return true;
 }
 
 function readInspectTarget(filePath, fallbackSnippet) {
@@ -526,13 +547,15 @@ function readInspectTarget(filePath, fallbackSnippet) {
   return fallbackSnippet || '';
 }
 
-function checkProseAndCommentPatterns(toolName, toolInput, filePath, findings) {
+function checkProseAndCommentPatterns(toolName, toolInput, filePath, ext, findings) {
   var snippet = toolName === 'Edit' ? (toolInput.new_string || toolInput.ReplacementContent || '') : (toolInput.content || toolInput.CodeContent || '');
-  var target = readInspectTarget(filePath, snippet);
+  // On Edit, scan only the newly written snippet so legacy prose lines never trigger false positives.
+  var target = (toolName === 'Edit' && snippet) ? snippet : readInspectTarget(filePath, snippet);
   if (!target || !UI_SLOP_PATTERNS.patterns) return;
 
   UI_SLOP_PATTERNS.patterns.forEach(function (p) {
     if (!p.id || (!p.id.startsWith('code-') && !p.id.startsWith('copy-'))) return;
+    if (!shouldApplyPatternToFile(p.id, ext)) return;
     try {
       var regex = new RegExp(p.regex, 'ig');
       var isMatch = regex.test(target);
@@ -571,19 +594,22 @@ function checkLayoutShellCollision(filePath, target, findings, workspaceRoot) {
   }
 }
 
-function checkUiSlopPatterns(toolName, toolInput, filePath, findings, workspaceRoot) {
+function checkUiSlopPatterns(toolName, toolInput, filePath, ext, findings, workspaceRoot) {
   var snippet = toolName === 'Edit' ? (toolInput.new_string || toolInput.ReplacementContent || '') : (toolInput.content || toolInput.CodeContent || '');
-  var target = readInspectTarget(filePath, snippet);
-  if (!target) return;
+  var fullTarget = readInspectTarget(filePath, snippet);
+  if (!fullTarget) return;
+  var regexTarget = (toolName === 'Edit' && snippet) ? snippet : fullTarget;
+  var fileExt = (ext || path.extname(filePath).slice(1)).toLowerCase();
 
   var uiConfig = resolveProjectProfile(workspaceRoot).ui || {};
 
   if (UI_SLOP_PATTERNS.patterns) {
     UI_SLOP_PATTERNS.patterns.forEach(function (p) {
       if (uiConfig.aestheticSlopChecks === false && p.category === 'aesthetic') return;
+      if (!shouldApplyPatternToFile(p.id, fileExt)) return;
       try {
         var regex = new RegExp(p.regex, 'ig');
-        var isMatch = regex.test(target);
+        var isMatch = regex.test(regexTarget);
         logPatternCheck('ui-slop', p.id || 'ui-pattern', isMatch);
         if (isMatch) {
           findings.push('[ASC UI Note] ' + p.message);
@@ -592,13 +618,13 @@ function checkUiSlopPatterns(toolName, toolInput, filePath, findings, workspaceR
     });
   }
 
-  checkLayoutShellCollision(filePath, target, findings, workspaceRoot);
+  checkLayoutShellCollision(filePath, fullTarget, findings, workspaceRoot);
 
   var cardGridsCount = 0;
   // Token-aware JSX/HTML tag scanner
   var tagRegex = /<(?:section|div|article)\b([^>]*?)>/gis;
   var tagMatch;
-  while ((tagMatch = tagRegex.exec(target)) !== null) {
+  while ((tagMatch = tagRegex.exec(fullTarget)) !== null) {
     var attrBlock = tagMatch[1] || '';
     var classMatch = attrBlock.match(/(?:className|class)\s*=\s*(?:["']([^"']*)["']|{`([^`]*)`}|{cn\(([^)]*)\)}|{clsx\(([^)]*)\)})/is);
     if (!classMatch) continue;
@@ -610,7 +636,7 @@ function checkUiSlopPatterns(toolName, toolInput, filePath, findings, workspaceR
     if (hasGrid && hasCard) {
       cardGridsCount++;
     } else if (hasGrid) {
-      var childSlice = target.slice(tagMatch.index, tagMatch.index + 500);
+      var childSlice = fullTarget.slice(tagMatch.index, tagMatch.index + 500);
       if (/\brounded-(?:xl|2xl|3xl|lg)\b[\s\S]{0,120}?\bborder\b/i.test(childSlice)) {
         cardGridsCount++;
       }
@@ -620,11 +646,11 @@ function checkUiSlopPatterns(toolName, toolInput, filePath, findings, workspaceR
   // Fallback to legacy regex if tag regex didn't catch
   if (cardGridsCount === 0) {
     var cardGridRe = /<(?:section|div)[^>]*\bgrid\b[\s\S]{0,260}?rounded-(?:xl|2xl)[^>]*\bborder\b/ig;
-    var legacyMatches = target.match(cardGridRe) || [];
+    var legacyMatches = fullTarget.match(cardGridRe) || [];
     cardGridsCount = legacyMatches.length;
   }
 
-  var hasSemanticTableOrList = /<(?:table|ol|thead|tbody)[\s>]|\bdivide-y\b/i.test(target);
+  var hasSemanticTableOrList = /<(?:table|ol|thead|tbody)[\s>]|\bdivide-y\b/i.test(fullTarget);
   if (cardGridsCount >= 2 && !hasSemanticTableOrList) {
     findings.push(
       '[ASC Card Soup Alert] ' + cardGridsCount + ' bordered card-grid sections detected in ' + path.basename(filePath)
@@ -632,12 +658,30 @@ function checkUiSlopPatterns(toolName, toolInput, filePath, findings, workspaceR
     );
   }
 
-  var ext = path.extname(filePath).slice(1).toLowerCase();
   var base = path.basename(filePath);
+  if (fileExt !== 'css') {
+    var neutralMatches = fullTarget.match(/\b(?:bg|text|border)-(slate|gray|zinc|neutral|stone)-\d{2,3}\b/g) || [];
+    var neutralFamilies = new Set(neutralMatches.map(function (tok) {
+      return tok.split('-')[1];
+    }));
+    if (neutralFamilies.size >= 2) {
+      findings.push(
+        '[ASC UI Note] warning: mixed neutral Tailwind families (' + Array.from(neutralFamilies).join(', ')
+        + ') detected in ' + base + '. Standardize on one neutral family or semantic tokens.'
+      );
+    }
+
+    if (/<table\b/i.test(fullTarget) && !/overflow-x-(?:auto|scroll)|overflow-auto/i.test(fullTarget)) {
+      findings.push(
+        '[ASC UI Note] note: <table> in ' + base + ' lacks an overflow-x-auto wrapper for narrow mobile viewports.'
+      );
+    }
+  }
+
   var isLayout = /^(?:_?layout|applayout|mainlayout|rootlayout|\+layout)\./i.test(base);
-  if (ext !== 'css' && !isLayout && typeof auditPageSource === 'function') {
+  if (fileExt !== 'css' && !isLayout && typeof auditPageSource === 'function') {
     try {
-      var copyAudit = auditPageSource(target);
+      var copyAudit = auditPageSource(fullTarget);
       if (copyAudit && copyAudit.totalViolations > 0) {
         var sample = copyAudit.violations.slice(0, 3).map(function (v) {
           return '[' + v.type + '] ' + v.detail;
@@ -649,6 +693,7 @@ function checkUiSlopPatterns(toolName, toolInput, filePath, findings, workspaceR
 }
 
 function checkStubPatterns(toolName, toolInput, filePath, findings) {
+  if (isTestOrCatalogFixture(filePath)) return;
   var target = toolName === 'Edit' ? (toolInput.new_string || toolInput.ReplacementContent || '') : (toolInput.content || toolInput.CodeContent || '');
   if (!target) return;
 

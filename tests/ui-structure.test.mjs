@@ -78,13 +78,13 @@ describe('UI Engineering Structure & Quality Floor', () => {
     );
   });
 
-  it('validates 37 slop regexes in known-ui-slop-patterns.json with positive and negative cases', async () => {
+  it('validates 46 slop regexes in known-ui-slop-patterns.json with positive and negative cases', async () => {
     const slopPath = path.join(pluginDir, 'hooks', 'lib', 'known-ui-slop-patterns.json');
     const raw = await fs.readFile(slopPath, 'utf8');
     const catalog = JSON.parse(raw);
 
     assert.ok(Array.isArray(catalog.patterns), 'patterns must be an array');
-    assert.strictEqual(catalog.patterns.length, 37, 'must have exactly 37 slop patterns');
+    assert.strictEqual(catalog.patterns.length, 46, 'must have exactly 46 slop patterns');
 
     const testCases = {
       'ui-gradient-purple-blue': {
@@ -234,6 +234,42 @@ describe('UI Engineering Structure & Quality Floor', () => {
       'copy-anticipatory-rebuttal-calque': {
         pos: "While fast, this doesn't mean the cache avoids memory spikes.",
         neg: 'While fast, this cache raises peak memory usage by 14%.'
+      },
+      'ui-raw-hex-color': {
+        pos: '<button className="bg-[#6366f1] text-white">Save</button>',
+        neg: '<button className="bg-primary text-primary-foreground">Save</button>'
+      },
+      'ui-placeholder-slop': {
+        pos: '<span>Created by John Doe at Acme Corp</span>',
+        neg: '<span>Created by Finance Operations</span>'
+      },
+      'code-decorative-emoji': {
+        pos: '// \uD83D\uDE80 Ship feature fast',
+        neg: '// Handle retry backoff cleanly'
+      },
+      'ui-clickable-non-semantic': {
+        pos: '<div className="cursor-pointer" onClick={handleOpen}>Open</div>',
+        neg: '<button type="button" onClick={handleOpen}>Open</button>'
+      },
+      'ui-img-missing-alt': {
+        pos: '<img src="/logo.png" className="h-8" />',
+        neg: '<img src="/logo.png" alt="Company logo" className="h-8" />'
+      },
+      'ui-reduced-motion-kill-hack': {
+        pos: '@media (prefers-reduced-motion: reduce) { * { animation-duration: 0.01ms !important; } }',
+        neg: '@media (prefers-reduced-motion: reduce) { .panel { transition-property: opacity; } }'
+      },
+      'code-silent-catch': {
+        pos: 'try { parse(raw); } catch (err) { return null; }',
+        neg: 'try { parse(raw); } catch (err) { log.error(err); throw err; }'
+      },
+      'code-ts-any-escape': {
+        pos: 'const payload = input as any;',
+        neg: 'const payload: unknown = input;'
+      },
+      'code-leftover-debugger': {
+        pos: 'function handle() { debugger; return ok; }',
+        neg: 'function handle() { return ok; }'
       }
     };
 
@@ -271,6 +307,13 @@ describe('UI Engineering Structure & Quality Floor', () => {
     assert.ok(byId['copy-anticipatory-rebuttal-calque'].test('Partisi tabel yang mana hal tersebut meningkatkan throughput.'));
     assert.ok(byId['copy-ai-buzzwords'].test('This crucial abstraction elevates throughput.'));
     assert.equal(byId['copy-ai-buzzwords'].test('This abstraction reduces p95 latency.'), false);
+    assert.ok(byId['ui-viewport-100vh-mobile'].test('<div className="min-h-screen flex">'));
+    assert.equal(byId['ui-viewport-100vh-mobile'].test('<div className="min-h-dvh flex">'), false);
+    assert.ok(byId['code-silent-catch'].test('except Exception: pass'));
+
+    const { auditPageSource } = requireCJS('../.agents/plugins/agentic-senior-core/hooks/page-copy-audit.cjs');
+    const ctaRes = auditPageSource('<div><button className="bg-blue-600">Save</button><button className="bg-blue-600">Export</button></div>');
+    assert.ok(ctaRes.violations.some((v) => v.type === 'MULTIPLE_PRIMARY_CTA'), 'Must catch repeated bg-blue-600 primary CTAs');
   });
 
   it('guarantees zero codebase contamination in UI references', async () => {

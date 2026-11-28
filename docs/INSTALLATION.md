@@ -8,11 +8,12 @@ Agentic Senior Core supports 23+ AI coding agents across two enforcement layers:
 
 | Host / AI Coding Tool | PreToolUse Real-Time Hard-Block | PostToolUse Advisory Nudge | Git Pre-Commit Deterministic Gate | Prompt-Level Rules |
 |---|:---:|:---:|:---:|:---:|
-| **Claude Code** | Active | Active | Active | Always-on |
-| **Google Antigravity (App, IDE, CLI)** | Active (`decision: deny` / `force_ask`) | Active (`PostInvocation` & `Stop` verification gate) | Active | Always-on |
-| **GitHub Copilot CLI** | Active | Active | Active | Always-on |
-| **Cursor** | Active (PreToolUse) | Advisory (post-edit) | Active | Always-on |
-| **Windsurf, Codex, Kiro, Cline, Zed, Roo, Continue, etc. (19+ Hosts)** | None (Host API limitation) | None | Active (Universal Git Hook) | Always-on (Adapter) |
+| **Claude Code** | Active | Active | Active (opt-in `--with-git-hook`) | Always-on |
+| **OpenAI Codex CLI** | Active | Active | Active (opt-in `--with-git-hook`) | Always-on |
+| **Google Antigravity (App, IDE, CLI)** | Active (`decision: deny` / `force_ask`) | Active (`PostInvocation` & `Stop` verification gate) | Active (opt-in `--with-git-hook`) | Always-on |
+| **GitHub Copilot CLI** | Active | Active | Active (opt-in `--with-git-hook`) | Always-on |
+| **Cursor** | Active (PreToolUse) | Advisory (post-edit) | Active (opt-in `--with-git-hook`) | Always-on |
+| **Windsurf, Kiro, Cline, Zed, Roo, Continue, etc. (18+ Hosts)** | None (Host API limitation) | None | Active (opt-in / `asc adapter`) | Always-on (Adapter) |
 
 ---
 

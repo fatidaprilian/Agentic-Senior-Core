@@ -9,14 +9,14 @@ Full plugin support: hooks inject rules on every session, skills and commands ar
 | Host | Plugin path | Hooks | Skills | Commands |
 |------|------------|-------|--------|----------|
 | Claude Code | `.claude-plugin/` | `hooks/hooks.json` | `skills/` | `commands/*.md` |
-| Codex CLI | `.codex-plugin/` | `hooks/hooks.json` | `skills/` | `commands/*.md` |
+| Codex CLI | `.codex-plugin/` | `hooks/codex-hooks.json` | `skills/` | `commands/*.md` |
 | Copilot CLI | `.github/plugin/` | `hooks/copilot-hooks.json` | `skills/` | `commands/*.md` |
 | Gemini CLI | `gemini-extension.json` | N/A (reads context file) | `skills/` | `commands/*.toml` |
 | Devin | `.devin-plugin/` | `hooks/hooks.json` | `skills/` | N/A |
 | Hermes | `plugin.yaml` | `__init__.py` (Python) | `skills/` | N/A |
 | OpenCode | `.opencode/plugins/` | Session hooks (V2 context/compaction & V1 transform) | `.opencode/skills/` | N/A |
 | OpenClaw | `.openclaw/skills/` | N/A | `.openclaw/skills/` | N/A |
-| Antigravity | `.agents/plugins/agentic-senior-core/` | `hooks.json` | `.agents/plugins/.../skills/` | `commands/*.md` & `*.toml` |
+| Antigravity | `.agents/plugins/agentic-senior-core/` | `hooks.json` | `.agents/plugins/.../skills/` | N/A (skills invoked via `/<skill>`) |
 
 ## Instruction-tier hosts
 
@@ -58,7 +58,7 @@ Which ASC features work on which host tier:
 |-------|------------|-----------|-------------|-------------------|
 | Session start | `SessionStart` | `SessionStart` | `sessionStart` | `SessionStart` (`injectSteps`) |
 | Subagent start | `SubagentStart` | `SubagentStart` | `subagentStart` | N/A |
-| Pre tool use | `PreToolUse` | `PreToolUse` | `preToolUse` | `PreToolUse` (`decision: deny/allow/ask`) |
+| Pre tool use | `PreToolUse` | `PreToolUse` | `preToolUse` | `PreToolUse` (`decision: allow/deny/ask/force_ask`) |
 | Post tool use | `PostToolUse` | `PostToolUse` | `postToolUse` | `PostToolUse` (outputs `{}`) |
 | Pre invocation | N/A | N/A | N/A | `PreInvocation` (`injectSteps` / `terminate`) |
 | Post invocation | N/A | N/A | N/A | `PostInvocation` (`injectSteps` + `force_continue`) |

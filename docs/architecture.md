@@ -21,14 +21,15 @@ Agentic Senior Core operates on a two-tier architecture:
 
 ### 2. Active Enforcement Layer (Deterministic Hooks)
 - **Google Antigravity Lifecycle Hooks (`<plugin_root>/hooks.json`)**:
-  - `SessionStart`: Injects the workspace UI Component Registry and layout shell inventory (`rules/` loads natively via plugin config).
-  - `PreToolUse`: Intercepts package manifest edits and terminal commands, blocking unvetted dependencies and unauthorized git commits/pushes.
-  - `PostInvocation`: Inspects full edited files via transcript diffs to flag UI Card Soup (`>= 2` bordered card grids without semantic tables/steppers), layout shell collisions, page copy defects, test-integrity tampering, and blind bug edits without prior reproduction commands.
-  - `Stop`: Blocks turn termination when source code was edited without a subsequent passing verification command or when edited UI files contain `page-copy-audit.cjs` defects.
-- **Claude Code, Codex CLI, Copilot CLI Hooks (`hooks/hooks.json`)**:
-  - Pre-tool dependency gates and post-tool advisory nudges for LOC deltas and duplicate code blocks (`jscpd`).
+  - `SessionStart`: Injects `team-guest` zero-footprint rules and the workspace UI Component Registry (`rules/` loads natively via plugin config).
+  - `PreInvocation`: Re-injects periodic ladder + security reminders (`ladder-pulse.js`) on coding turns and loads the UI Component Registry when switching to UI work mid-session.
+  - `PreToolUse`: Inspects polyglot manifest edits (`package.json`, `requirements.txt`, `pyproject.toml`, `go.mod`, `Cargo.toml`, `Gemfile`) and shell commands—blocking pipe-to-shell commands, pre-write hardcoded secrets, unvetted dependencies, and insecure/unverified `git clone` targets, while requiring explicit `force_ask`/`ask` confirmation for destructive POSIX/PowerShell commands, git `commit`/`push`, and new `.asc/`/`.agents/` files in `team-guest` repos.
+  - `PostInvocation`: Runs diff-scoped `Edit` and full `Write` enforcement covering 46 AI slop/accessibility/code-hygiene patterns, OWASP XSS/SQLi/command-injection/eval patterns, mixed neutral Tailwind families, unwrapped `<table>` elements, UI Card Soup, layout shell collisions, page copy defects, test-integrity tampering, blind bug edits without prior reproduction, and `jscpd` clone scanning (`dedup-gate.js`) with `force_continue` escalation for critical injection, test-integrity, and structural UI alerts.
+  - `Stop`: Blocks turn completion (`NO_TOOL_CALL` / `model_stop`) when source code was modified without a subsequent passing verification command or when edited UI files fail `page-copy-audit.cjs` in `block` mode, guarded by `continuationActive` and `executionNum` anti-loop caps.
+- **Claude Code (`hooks/hooks.json`), OpenAI Codex CLI (`hooks/codex-hooks.json`), & Copilot CLI (`hooks/copilot-hooks.json`)**:
+  - `SessionStart`, `SubagentStart`, `PreCompact`, `PreToolUse` gates, and `PostToolUse` enforcement + `jscpd` clone scanning (`mode: "block"` supported natively).
 - **Universal Git Pre-Commit Hook**:
-  - Installed via `asc global` or `asc adapter` (`~/.asc/global-hooks/pre-commit`), enforcing token-level clone checks and typed ESLint auto-fixes across all host environments.
+  - Opt-in globally via `asc global --with-git-hook` (`~/.asc/global-hooks/pre-commit`) or per-repo via `asc adapter`, checking secrets, merge conflicts, oversized files, untracked stubs, syntactic rules, and `jscpd` duplicates across all host environments.
 - **Cache-Safety Invariant**:
   - Injections are append-only and deterministic to preserve LLM prompt caches (PointFive, arXiv:2607.12161). Hooks never rewrite earlier conversation turns.
 

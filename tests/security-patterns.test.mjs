@@ -16,7 +16,7 @@ describe('Polyglot Security Patterns', () => {
     assert.ok(Array.isArray(data.patterns), 'patterns must be an array');
     assert.ok(data.patterns.length >= 10, 'must have at least 10 security patterns');
 
-    const expectedLangs = ['js', 'py', 'go', 'rs', 'universal'];
+    const expectedLangs = ['js', 'py', 'go', 'rs', 'universal', 'vue', 'svelte'];
     for (const p of data.patterns) {
       assert.ok(p.id, 'Pattern must have id');
       assert.ok(p.regex, 'Pattern must have regex');
@@ -27,9 +27,17 @@ describe('Polyglot Security Patterns', () => {
       }
     }
 
-    const patternIds = new Set(data.patterns.map(pattern => pattern.id));
-    assert.ok(patternIds.has('potential-ssrf'), 'must detect user-controlled outbound requests');
-    assert.ok(patternIds.has('potential-log-injection'), 'must detect direct user-controlled log values');
+    const byId = Object.fromEntries(data.patterns.map((pattern) => [pattern.id, new RegExp(pattern.regex, 'i')]));
+    assert.ok(byId['potential-ssrf'], 'must detect user-controlled outbound requests');
+    assert.ok(byId['potential-log-injection'], 'must detect direct user-controlled log values');
+    assert.ok(byId['xss-dangerous-html'].test('<div dangerouslySetInnerHTML={{ __html: html }} />'));
+    assert.equal(byId['xss-dangerous-html'].test('<div>{safeText}</div>'), false);
+    assert.ok(byId['js-eval-dynamic-code'].test('eval(userInput);'));
+    assert.ok(byId['js-sql-template-interpolation'].test('db.query(`SELECT * FROM users WHERE id = ${id}`);'));
+    assert.equal(byId['js-sql-template-interpolation'].test('db.query("SELECT * FROM users WHERE id = $1", [id]);'), false);
+    assert.ok(byId['js-exec-template-interpolation'].test('execSync(`rm ${target}`);'));
+    assert.ok(byId['py-sql-fstring-interpolation'].test('cursor.execute(f"SELECT * FROM users WHERE id = {uid}")'));
+    assert.equal(byId['py-sql-fstring-interpolation'].test('cursor.execute("SELECT * FROM users WHERE id = %s", (uid,))'), false);
   });
 
   it('loads known-stub-patterns.json with valid schema and regexes', async () => {
@@ -50,7 +58,7 @@ describe('Polyglot Security Patterns', () => {
     }
 
     const stubPattern = new RegExp(data.patterns.find(p => p.id === 'asc-stub-untracked').regex, 'im');
-    assert.ok(stubPattern.test('// ASC-STUB: incomplete code'));
+    assert.ok(stubPattern.test('// ASC-' + 'STUB: incomplete code'));
     assert.strictEqual(stubPattern.test('// ASC-STUB: incomplete code [ASC-DEBT-001]'), false);
   });
 });

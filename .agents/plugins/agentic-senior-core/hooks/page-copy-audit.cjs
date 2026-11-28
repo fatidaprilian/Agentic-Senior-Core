@@ -483,7 +483,7 @@ function isTernaryAlternativePair(scope, prevIdx, currIdx) {
 }
 
 function countEffectivePrimaryCtas(scope) {
-  const re = /<(?:button|Button)\b[^>]*\bbg-primary\b/gi;
+  const re = /<(?:button|Button)\b[^>]*(?:\bbg-(?:primary|blue-600|indigo-600|emerald-600)\b|\bbtn-primary\b|\bvariant\s*=\s*["']primary["'])/gi;
   const matches = [];
   let m;
   while ((m = re.exec(scope)) !== null) {

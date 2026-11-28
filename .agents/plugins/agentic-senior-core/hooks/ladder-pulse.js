@@ -107,7 +107,7 @@ function finish(payload) {
       shouldPulse = false;
     }
 
-    const shouldInjectRegistry = invNum === 0 && isUiTask && !(hasTranscript && turnInfo.hasRegistryInTranscript);
+    const shouldInjectRegistry = isUiTask && !(hasTranscript && turnInfo.hasRegistryInTranscript);
 
     if (shouldPulse || shouldInjectRegistry) {
       const parts = [];

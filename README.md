@@ -96,9 +96,9 @@ Validated input, parameterized query, hashed password, safe error response, auth
 
 ## Configuration & Overrides
 
-By default, ASC works perfectly out of the box with zero configuration. It enforces guardrails silently in the background. 
+By default, ASC operates out of the box with zero per-project files (`solo` vs `team-guest` context detected read-only).
 
-If you need to override these defaults (e.g., to whitelist a specific dependency or ignore specific folders for code-duplication scanning), you can create an `.asc/` folder in your project root.
+Overrides (such as project profiles, dependency/repository allowlists, or duplicate-code thresholds) are stored out-of-repo under `~/.config/agentic-senior-core/projects/<hash>/` via `asc profile`, or optionally inside `.asc/` for repositories that adopt ASC directly.
 
 **[Read the Configuration Guide](docs/CONFIGURATION.md)**
 

@@ -1,5 +1,18 @@
 # Changelog
 
+## 6.26.2
+
+### Fixed & Hardened
+- **Antigravity Lifecycle Hook Accuracy, Live `Stop` Compliance & Mid-Session UI Registry (`hooks/stop-verify-gate.js`, `hooks/post-edit-enforce.js`, `hooks/ladder-pulse.js`)**:
+  - Updated `stop-verify-gate.js` to match Antigravity's official `terminationReason: "NO_TOOL_CALL"` alongside `continuationActive` anti-loop protection (verified end-to-end against live `agy` CLI).
+  - Scoped `Edit` slop/prose/comment checks in `post-edit-enforce.js` strictly to newly added diff snippets while keeping full-file scans for structural UI checks, excluded `CHANGELOG.md`/history docs and test/catalog fixtures from security/stub/prose false alerts, gated `code-ts-*` rules to `.ts`/`.tsx`, escalated critical injection/XSS/secret and test-integrity alerts to `force_continue`, and allowed `ladder-pulse.js` to inject the Component Registry when switching to UI work mid-session.
+- **Expanded AI Slop & OWASP Detection (`hooks/lib/known-ui-slop-patterns.json`, `hooks/lib/known-security-patterns.json`, `hooks/page-copy-audit.cjs`)**:
+  - Expanded the AI slop catalog from 37 to 46 patterns covering `min-h-screen`, arbitrary Tailwind hex colors, placeholder slop, decorative emojis, non-semantic clickable `<div>`/`<span>`, missing `<img>` `alt`, blanket `0.01ms !important` reduced-motion resets, silent `catch`/`except` swallowing (CWE-390), TypeScript `as any`/`@ts-ignore`/`@ts-nocheck` escapes, and leftover `debugger;` statements, plus mixed neutral Tailwind palette and unwrapped `<table>` checks and broader primary CTA matching (`bg-blue-600`/`bg-indigo-600`/`btn-primary`).
+  - Added 5 OWASP security patterns for raw HTML XSS sinks (`dangerouslySetInnerHTML`, `innerHTML`, `v-html`, `{@html}`), JS `eval`/`new Function`, JS/Python template/f-string SQL injection, and JS interpolated shell `exec`/`execSync`.
+- **Proactive `PreToolUse` Guardrails & Fast `dedup-gate.js` (`hooks/pre-tool-dependency-gate.js`, `hooks/dedup-gate.js`)**:
+  - Blocked pipe-to-shell commands (`curl | bash`, `irm | iex`) and hardcoded secrets/private keys before disk writes, added `force_ask` guards for POSIX (`git reset --hard`, `git clean -f`, dangerous `rm -rf`, `DROP`/`TRUNCATE`) and PowerShell recursive root/wildcard `Remove-Item` targets, added `team-guest` zero-footprint prompts on new `.asc/`/`.agents/` writes, and extended manifest dependency parsing to `requirements.txt`, `pyproject.toml`, `go.mod`, `Cargo.toml`, and `Gemfile`.
+  - Switched `dedup-gate.js` to parameterized `execFileSync` with direct resolution of local or cached `_npx` `jscpd@5` binaries, honored out-of-repo `ASC_CONFIG_HOME` `dedup-config.json`, fixed `scanDir`-relative clone path resolution (`resolveCloneFile`), skipped intra-file self-clones, and respected `team-guest` UI advisory mode.
+
 ## 6.26.1
 
 ### Added, Fixed & Cleaned

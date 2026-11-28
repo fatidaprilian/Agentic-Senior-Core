@@ -49,14 +49,14 @@ Create `.asc/dedup-config.json`:
 }
 ```
 
-- **`mode`**: `advisory` (default) provides a soft nudge via an ephemeral message. `block` enforces a hard rejection, forcing the agent to stop and think before proceeding.
+- **`mode`**: `advisory` (default) injects a soft reminder (`systemMessage` in Antigravity, `additionalContext` in Claude/Codex). `block` enforces a blocking gate (`force_continue` in Antigravity, `{ decision: "block" }` in Claude Code, or deny in Codex/Copilot), forcing the agent to resolve duplication before proceeding.
 - **`minTokens`**: The minimum token match threshold for considering a block of code duplicated (default: 30).
 - **`ignoreDirs`**: Folders to skip during scanning to improve performance and avoid false positives.
 
 ### `dependency-allowlist.json`
 
 This file provides an escape hatch for the Dependency Gate and Git Clone Gate:
-1. **Dependencies**: By default, ASC hard-blocks agents from installing dependencies that unnecessarily duplicate standard library or platform features (e.g., `lodash`, `moment`, `uuid`).
+1. **Dependencies**: By default, ASC hard-blocks `block`-tier packages that duplicate standard library or platform features (`left-pad`, `is-odd`, `node-fetch`, `rimraf`) and issues contextual advisories for `review`-tier packages (`lodash`, `moment`, `uuid`). Allowlist justified packages here.
 2. **Repositories (HalluSquatting Mitigation)**: ASC hard-blocks `git clone` to unverified repositories. Whitelist trusted repositories here.
 
 Create `.asc/dependency-allowlist.json`:

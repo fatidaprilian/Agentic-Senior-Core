@@ -7,7 +7,7 @@
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
-const { execSync } = require('child_process');
+const { execFileSync } = require('child_process');
 
 const {
   SOURCE_EXTENSIONS,
@@ -15,12 +15,14 @@ const {
   NEW_FILE_LINE_THRESHOLD,
 } = require('./constants.cjs');
 const {
+  getProjectConfigDir,
   isAntigravityPayload,
   isClaudeCodeContext,
   resolveWorkspaceRoot,
   normalizeEditToolCall,
   makeSystemMessageStep,
 } = require('./path-util.cjs');
+const { resolveProjectProfile } = require('./project-profile.cjs');
 
 const JSCPD_TIMEOUT_MS = 10000;
 const UI_EXTENSIONS = new Set(['tsx', 'jsx', 'vue', 'svelte', 'html', 'css', 'razor', 'cshtml', 'php']);
@@ -153,13 +155,8 @@ function handleDedupPayload(data) {
 
   const scanDir = resolveScanDir(resolvedFile, config, workspaceRoot);
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'asc-dedup-'));
-
-  const ignoreFlags = (config.ignoreDirs || []).map(function (d) { return '--ignore "' + d + '"'; }).join(' ');
   const minTokens = config.minTokens || 30;
-  const scanCmd = ' "' + scanDir + '" --min-tokens ' + minTokens
-    + ' --reporters json --silent --output "' + tmpDir + '" ' + ignoreFlags;
-
-  const report = runJscpdScan(scanCmd, tmpDir, workspaceRoot);
+  const report = runJscpdScan(scanDir, minTokens, config.ignoreDirs, tmpDir, workspaceRoot);
   if (!report) {
     cleanup(tmpDir);
     if (isAntigravity) process.stdout.write('{}\n');
@@ -167,7 +164,7 @@ function handleDedupPayload(data) {
     return;
   }
 
-  const finding = checkForDuplicates(report, resolvedFile, config, workspaceRoot);
+  const finding = checkForDuplicates(report, resolvedFile, config, scanDir, workspaceRoot);
   if (!finding) {
     cleanup(tmpDir);
     if (isAntigravity) process.stdout.write('{}\n');
@@ -295,22 +292,21 @@ function handleAntigravityPostInvocationDedup(data) {
     var reportsByScanDir = Object.create(null);
     var findings = [];
     var shouldBlock = false;
-    var ignoreFlags = (config.ignoreDirs || []).map(function (d) { return '--ignore "' + d + '"'; }).join(' ');
     var minTokens = config.minTokens || 30;
+    var isTeamGuest = resolveProjectProfile(workspaceRoot).profile === 'team-guest';
 
     for (var k = 0; k < files.length; k++) {
       var entry = candidatesByFile[files[k]];
       var scanDir = resolveScanDir(entry.resolvedFile, config, workspaceRoot);
       if (!(scanDir in reportsByScanDir)) {
         var tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'asc-dedup-'));
-        var scanCmd = ' "' + scanDir + '" --min-tokens ' + minTokens + ' --reporters json --silent --output "' + tmpDir + '" ' + ignoreFlags;
-        reportsByScanDir[scanDir] = runJscpdScan(scanCmd, tmpDir, workspaceRoot);
+        reportsByScanDir[scanDir] = runJscpdScan(scanDir, minTokens, config.ignoreDirs, tmpDir, workspaceRoot);
         cleanup(tmpDir);
       }
       var report = reportsByScanDir[scanDir];
       if (!report) continue;
 
-      var dup = checkForDuplicates(report, entry.resolvedFile, config, workspaceRoot);
+      var dup = checkForDuplicates(report, entry.resolvedFile, config, scanDir, workspaceRoot);
       if (!dup) continue;
 
       findings.push(
@@ -318,7 +314,7 @@ function handleAntigravityPostInvocationDedup(data) {
         + dup.matchedFile + ' (' + dup.percent + '% overlap, ' + dup.lines + ' lines). '
         + 'Ladder step 2: reuse existing modules/components or consolidate instead of duplicating.'
       );
-      if (config.mode === 'block' || (config.uiMode !== 'advisory' && UI_EXTENSIONS.has(entry.ext))) {
+      if (config.mode === 'block' || config.uiMode === 'block' || (!isTeamGuest && config.uiMode !== 'advisory' && UI_EXTENSIONS.has(entry.ext))) {
         shouldBlock = true;
       }
     }
@@ -367,6 +363,7 @@ function resolveScanDir(filePath, config, workspaceRoot) {
 function loadDedupConfig(workspaceRoot) {
   var root = workspaceRoot || process.cwd();
   var candidates = [
+    path.join(getProjectConfigDir(root), 'dedup-config.json'),
     path.join(root, '.asc', 'dedup-config.json'),
     path.join(root, '.agents', 'dedup-config.json'),
   ];
@@ -388,14 +385,98 @@ function loadDedupConfig(workspaceRoot) {
   };
 }
 
-// minimal: attempt-then-fallback — try scan directly, fall back on failure.
-// No separate --version probes. Upgrade if jscpd provides a stable JS API.
-function runJscpdScan(scanCmd, tmpDir, workspaceRoot) {
-  var cwd = workspaceRoot || process.cwd();
-  var binaries = ['bunx jscpd', 'npx --yes jscpd@5', 'npx --yes jscpd'];
-  for (var i = 0; i < binaries.length; i++) {
+function resolveJscpdBinFromPkg(pkgDir) {
+  try {
+    var pkgJsonPath = path.join(pkgDir, 'package.json');
+    if (fs.existsSync(pkgJsonPath)) {
+      var pkg = JSON.parse(fs.readFileSync(pkgJsonPath, 'utf8'));
+      var binRel = typeof pkg.bin === 'string' ? pkg.bin : (pkg.bin && pkg.bin.jscpd);
+      if (binRel) {
+        var binAbs = path.resolve(pkgDir, binRel);
+        if (fs.existsSync(binAbs)) return binAbs;
+      }
+    }
+    var legacyBin = path.join(pkgDir, 'bin', 'jscpd');
+    if (fs.existsSync(legacyBin)) return legacyBin;
+  } catch (_) { /* unreadable package manifest falls back */ }
+  return null;
+}
+
+function findFastJscpdEntry(workspaceRoot) {
+  var dir = path.resolve(workspaceRoot || process.cwd());
+  while (true) {
+    var localBin = resolveJscpdBinFromPkg(path.join(dir, 'node_modules', 'jscpd'));
+    if (localBin) return localBin;
+    var parent = path.dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
+  }
+
+  var cacheRoots = [
+    process.env.npm_config_cache || '',
+    process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'npm-cache') : '',
+    path.join(os.homedir(), '.npm'),
+  ];
+  var bestEntry = null;
+  var bestMtime = -1;
+  for (var i = 0; i < cacheRoots.length; i++) {
+    if (!cacheRoots[i]) continue;
+    var npxDir = path.join(cacheRoots[i], '_npx');
     try {
-      execSync(binaries[i] + scanCmd, {
+      if (!fs.existsSync(npxDir)) continue;
+      var subdirs = fs.readdirSync(npxDir);
+      for (var j = 0; j < subdirs.length; j++) {
+        var pkgDir = path.join(npxDir, subdirs[j], 'node_modules', 'jscpd');
+        var binPath = resolveJscpdBinFromPkg(pkgDir);
+        if (!binPath) continue;
+        var mtime = fs.statSync(binPath).mtimeMs || 0;
+        if (mtime > bestMtime) {
+          bestMtime = mtime;
+          bestEntry = binPath;
+        }
+      }
+    } catch (_) { /* unreadable cache entry skipped */ }
+  }
+  return bestEntry;
+}
+
+function findNpxCliScript() {
+  var candidates = [
+    path.join(path.dirname(process.execPath), 'node_modules', 'npm', 'bin', 'npx-cli.js'),
+    path.resolve(path.dirname(process.execPath), '..', 'lib', 'node_modules', 'npm', 'bin', 'npx-cli.js'),
+  ];
+  for (var i = 0; i < candidates.length; i++) {
+    if (fs.existsSync(candidates[i])) return candidates[i];
+  }
+  return null;
+}
+
+// Parameterized execution without shell string interpolation.
+function runJscpdScan(scanDir, minTokens, ignoreDirs, tmpDir, workspaceRoot) {
+  var cwd = workspaceRoot || process.cwd();
+  var args = [scanDir, '--min-tokens', String(minTokens || 30), '--reporters', 'json', '--silent', '--output', tmpDir];
+  var dirs = Array.isArray(ignoreDirs) ? ignoreDirs : [];
+  for (var d = 0; d < dirs.length; d++) {
+    args.push('--ignore', dirs[d]);
+  }
+
+  var runners = [];
+  var fastJscpd = findFastJscpdEntry(cwd);
+  if (fastJscpd) {
+    runners.push({ cmd: process.execPath, argv: [fastJscpd].concat(args) });
+  }
+  var npxCli = findNpxCliScript();
+  if (npxCli) {
+    runners.push({ cmd: process.execPath, argv: [npxCli, '--yes', 'jscpd@5'].concat(args) });
+  }
+  runners.push({ cmd: 'bunx', argv: ['jscpd'].concat(args) });
+  if (process.platform !== 'win32') {
+    runners.push({ cmd: 'npx', argv: ['--yes', 'jscpd@5'].concat(args) });
+  }
+
+  for (var i = 0; i < runners.length; i++) {
+    try {
+      execFileSync(runners[i].cmd, runners[i].argv, {
         timeout: JSCPD_TIMEOUT_MS,
         stdio: 'pipe',
         cwd: cwd,
@@ -452,7 +533,16 @@ function isAllowedDuplicate(fileA, fileB, allowedDuplicates) {
   return false;
 }
 
-function checkForDuplicates(report, filePath, config, workspaceRoot) {
+function resolveCloneFile(rawName, scanDir, cwd) {
+  if (path.isAbsolute(rawName)) return path.resolve(rawName);
+  if (scanDir) {
+    var fromScan = path.resolve(scanDir, rawName);
+    if (fs.existsSync(fromScan)) return fromScan;
+  }
+  return path.resolve(cwd, rawName);
+}
+
+function checkForDuplicates(report, filePath, config, scanDir, workspaceRoot) {
   var duplicates = report.duplicates || [];
   if (duplicates.length === 0) return null;
 
@@ -463,13 +553,16 @@ function checkForDuplicates(report, filePath, config, workspaceRoot) {
 
   for (var i = 0; i < duplicates.length; i++) {
     var dup = duplicates[i];
-    var firstResolved = path.resolve(cwd, dup.firstFile.name);
-    var secondResolved = path.resolve(cwd, dup.secondFile.name);
+    var firstResolved = resolveCloneFile(dup.firstFile.name, scanDir, cwd);
+    var secondResolved = resolveCloneFile(dup.secondFile.name, scanDir, cwd);
     var firstName = firstResolved.replace(/\\/g, '/').toLowerCase();
     var secondName = secondResolved.replace(/\\/g, '/').toLowerCase();
 
     if (firstName === normalizedTarget || secondName === normalizedTarget) {
       var otherResolved = firstName === normalizedTarget ? secondResolved : firstResolved;
+      if (otherResolved.replace(/\\/g, '/').toLowerCase() === normalizedTarget) {
+        continue;
+      }
       var otherBasename = path.basename(otherResolved);
 
       if (isAllowedDuplicate(filePath, otherResolved, allowedDuplicates)) {

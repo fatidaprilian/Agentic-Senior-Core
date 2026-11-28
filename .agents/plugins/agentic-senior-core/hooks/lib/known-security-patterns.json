@@ -84,6 +84,36 @@
       "regex": "(password|secret|api_key|token|apikey|api_secret)\\s*=\\s*['\"][^'\"]{8,}['\"]",
       "message": "Possible hardcoded credential. Inject via environment variable or secrets manager instead.",
       "languages": ["universal"]
+    },
+    {
+      "id": "xss-dangerous-html",
+      "regex": "dangerouslySetInnerHTML|\\.innerHTML\\s*=|\\bv-html\\s*=|\\{@html\\b",
+      "message": "Unsafe raw HTML sink detected (XSS risk). Render structured JSX/templates or sanitize strictly with DOMPurify.",
+      "languages": ["js", "ts", "jsx", "tsx", "vue", "svelte"]
+    },
+    {
+      "id": "js-eval-dynamic-code",
+      "regex": "\\b(?:eval|new\\s+Function)\\s*\\(",
+      "message": "Dynamic code execution (eval / new Function) enables arbitrary code injection. Parse structured data with JSON.parse instead.",
+      "languages": ["js", "ts", "jsx", "tsx", "mjs", "cjs"]
+    },
+    {
+      "id": "js-sql-template-interpolation",
+      "regex": "(?:query|execute|raw)\\s*\\(\\s*`[^`]*(?:SELECT|INSERT|UPDATE|DELETE)\\b[^`]*\\$\\{",
+      "message": "Interpolated template literal inside SQL execution call risks SQL injection. Use parameterized bindings.",
+      "languages": ["js", "ts", "jsx", "tsx", "mjs", "cjs"]
+    },
+    {
+      "id": "js-exec-template-interpolation",
+      "regex": "\\b(?:exec|execSync)\\s*\\(\\s*`[^`]*\\$\\{",
+      "message": "Interpolated shell command string risks command injection. Use execFileSync with an argument array instead.",
+      "languages": ["js", "ts", "jsx", "tsx", "mjs", "cjs"]
+    },
+    {
+      "id": "py-sql-fstring-interpolation",
+      "regex": "\\.execute\\s*\\(\\s*f['\"][^'\"]*(?:SELECT|INSERT|UPDATE|DELETE)\\b[^'\"]*\\{",
+      "message": "Python SQL query built with an f-string is vulnerable to SQL injection. Pass parameters as tuple/dict bindings.",
+      "languages": ["py"]
     }
   ],
   "fileSpecific": {
