@@ -306,12 +306,15 @@ describe('Priority #5: Repo Identity Key, Evidence Log, 3-Outcome Tuning & Cross
     await runLearnCommand(['record', '--summary', 'Fix src/orders/service.ts lock', '--pattern', 'fix-orders-lock', '--json'], { cwd: repo2 });
 
     // Record generic context-free rule in both repos -> eligible after >= 2 projects
-    await runLearnCommand(['record', '--summary', 'Validate inputs with zod', '--pattern', 'zod-boundary', '--stack', 'ts,js', '--json'], { cwd: repo1 });
+    // Also exercise space-separated stackTags (PowerShell unquoted `ts,js` shim behavior)
+    const rec1 = await runLearnCommand(['record', '--summary', 'Validate inputs with zod', '--pattern', 'zod-boundary', '--stack', 'ts js', '--json'], { cwd: repo1 });
+    assert.deepEqual(rec1.rule.stackTags, ['ts', 'js']);
     await runLearnCommand(['record', '--summary', 'Validate inputs with zod', '--pattern', 'zod-boundary', '--stack', 'ts,js', '--json'], { cwd: repo2 });
 
     const candidates = evidenceStore.scanGlobalPromotionCandidates({ minProjects: 2 });
     assert.equal(candidates.length, 1);
     assert.equal(candidates[0].pattern, 'zod-boundary');
+    assert.deepEqual(candidates[0].stackTags, ['js', 'ts']);
     assert.equal(candidates[0].projectCount, 2);
 
     // Not auto-activated globally until approved
@@ -322,8 +325,11 @@ describe('Priority #5: Repo Identity Key, Evidence Log, 3-Outcome Tuning & Cross
     assert.equal(fs.existsSync(globalPath), true);
     const repo3 = path.join(tmpRoot, 'p3');
     makeGitRepo(repo3, 'https://github.com/acme/three.git');
+    fs.writeFileSync(path.join(repo3, 'a.js'), 'export const a = 1;\n', 'utf8');
+    fs.writeFileSync(path.join(repo3, 'b.js'), 'export const b = 2;\n', 'utf8');
+    fs.writeFileSync(path.join(repo3, 'c.js'), 'export const c = 3;\n', 'utf8');
 
-    // Trigger 2 git reverts in repo3 to surface SessionStart Jalur 2 nudge + global preference injection
+    // Trigger 2 git reverts in repo3 to surface SessionStart Jalur 2 nudge + stack-filtered global preference injection
     evidenceStore.recordEvidence(repo3, { kind: 'git_revert', target: 'checkout.ts', ext: 'ts' });
     evidenceStore.recordEvidence(repo3, { kind: 'git_revert', target: 'cart.ts', ext: 'ts' });
     const session = buildSessionContext(repo3, resolvePluginRoot(), { includeRules: false, maxChars: 4000 });

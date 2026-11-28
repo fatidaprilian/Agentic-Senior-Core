@@ -162,6 +162,18 @@ function sanitizeText(value, maxLen) {
     .slice(0, maxLen);
 }
 
+function normalizeStackTags(rawTags) {
+  if (!Array.isArray(rawTags)) return [];
+  const tags = new Set();
+  for (let i = 0; i < rawTags.length; i++) {
+    const parts = sanitizeText(rawTags[i], 64).toLowerCase().split(/[,\s]+/);
+    for (let j = 0; j < parts.length; j++) {
+      if (parts[j]) tags.add(parts[j]);
+    }
+  }
+  return Array.from(tags);
+}
+
 function buildSanitizedEvent(event) {
   const out = {
     ts: typeof event.ts === 'string' && event.ts ? event.ts : new Date().toISOString(),
@@ -181,7 +193,8 @@ function buildSanitizedEvent(event) {
   if (event.pattern) out.pattern = sanitizeText(event.pattern, 160);
   if (event.ruleType) out.ruleType = event.ruleType === 'syntactic' ? 'syntactic' : 'taste';
   if (Array.isArray(event.stackTags) && event.stackTags.length > 0) {
-    out.stackTags = event.stackTags.map((t) => sanitizeText(t, 24).toLowerCase()).filter(Boolean);
+    const normalizedTags = normalizeStackTags(event.stackTags);
+    if (normalizedTags.length > 0) out.stackTags = normalizedTags;
   }
   return out;
 }
@@ -602,9 +615,7 @@ function scanGlobalPromotionCandidates({ minProjects = 2 } = {}) {
       }
       const entry = grouped.get(key);
       entry.projects.add(projHash);
-      if (Array.isArray(stackTags)) {
-        stackTags.forEach((t) => entry.stackTags.add(String(t).trim().toLowerCase()));
-      }
+      normalizeStackTags(stackTags).forEach((t) => entry.stackTags.add(t));
     };
 
     const evs = readEvidenceFromFile(path.join(projDir, 'evidence.jsonl'), { windowDays: 0 });
@@ -661,7 +672,7 @@ function promoteCandidateToGlobal(candidate) {
     createdAt: new Date().toISOString(),
   };
   if (Array.isArray(candidate.stackTags) && candidate.stackTags.length > 0) {
-    nextRule.stackTags = candidate.stackTags.map((t) => String(t).trim().toLowerCase()).filter(Boolean);
+    nextRule.stackTags = normalizeStackTags(candidate.stackTags);
   }
 
   const existingIdx = prefs.rules.findIndex((r) => String(r.pattern || '').trim().toLowerCase() === normKey);
@@ -680,8 +691,9 @@ function buildFrozenPreferencesBlock(workspaceRoot, detectedLanguages = []) {
 
   const globalRules = (Array.isArray(globalPrefs.rules) ? globalPrefs.rules : []).filter((r) => {
     if (!r || r.contextFree === false) return false;
-    if (!Array.isArray(r.stackTags) || r.stackTags.length === 0 || langs.length === 0) return true;
-    return r.stackTags.some((t) => langs.includes(String(t).toLowerCase()));
+    const ruleTags = normalizeStackTags(r.stackTags);
+    if (ruleTags.length === 0 || langs.length === 0) return true;
+    return ruleTags.some((t) => langs.includes(t));
   });
   const projectRules = Array.isArray(projectPrefs.rules) ? projectPrefs.rules : [];
 
