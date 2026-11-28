@@ -26,6 +26,11 @@ describe('Git Hook Generator & Hardening', () => {
     assert.ok(runnerContent.includes('checkSecrets'), 'Runner script contains secret detection');
     assert.ok(runnerContent.includes('checkMergeConflictMarkers'), 'Runner script contains merge conflict check');
     assert.ok(runnerContent.includes('checkLargeFiles'), 'Runner script contains large file check');
+    assert.ok(runnerContent.includes('execFileSync'), 'Runner script uses parameterized execFileSync');
+    assert.equal(runnerContent.includes('execSync'), false, 'Runner script must not use shell execSync');
+    assert.ok(runnerContent.includes('findFastJscpdEntry'), 'Runner script supports fast cached jscpd resolution');
+    assert.ok(runnerContent.includes('resolveCloneFile'), 'Runner script resolves relative clone paths safely');
+    assert.ok(runnerContent.includes("'models.py'") && runnerContent.includes("'main.go'") && runnerContent.includes("'mod.rs'"), 'Runner script includes polyglot conventional filenames');
     assert.ok(!runnerContent.includes('runEslintAutoFix'), 'Runner script does NOT contain ESLint auto-fix');
 
     await fs.rm(tmpDir, { recursive: true, force: true });

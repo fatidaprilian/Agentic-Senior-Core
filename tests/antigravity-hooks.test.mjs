@@ -978,5 +978,132 @@ describe('Antigravity Hooks Schema & Runtime Contracts', () => {
       await fs.rm(tmpDir, { recursive: true, force: true });
     }
   });
+
+  it('Antigravity Stop hook flags unrequested sensitive files and wide blast radius via ASC Scope Drift', async () => {
+    const stopScript = path.join(pluginRoot, 'hooks', 'stop-verify-gate.js');
+    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'agy-scope-drift-'));
+
+    try {
+      const transcriptPath = path.join(tmpDir, 'transcript.jsonl');
+      const ciFile = path.join(tmpDir, '.github', 'workflows', 'ci.yml');
+
+      // 1. Unrequested workflow edit -> continue with [ASC Scope Drift]
+      const unrequestedTranscript = [
+        { step_index: 0, type: 'USER_INPUT', content: 'Fix typo in button handler' },
+        { step_index: 1, type: 'PLANNER_RESPONSE', tool_calls: [{ name: 'edit_file', args: { Path: ciFile, Target: 'a', Replacement: 'b' } }] },
+      ];
+      await fs.writeFile(transcriptPath, unrequestedTranscript.map(s => JSON.stringify(s)).join('\n') + '\n', 'utf8');
+
+      const warnRes = spawnSync(process.execPath, [stopScript], {
+        cwd: pluginRoot,
+        input: JSON.stringify({
+          executionNum: 1,
+          terminationReason: 'NO_TOOL_CALL',
+          fullyIdle: true,
+          workspacePaths: [tmpDir],
+          transcriptPath,
+        }),
+        encoding: 'utf8',
+      });
+      const warnOut = JSON.parse(warnRes.stdout.trim());
+      assert.equal(warnOut.decision, 'continue');
+      assert.match(warnOut.reason, /\[ASC Scope Drift\]/);
+      assert.match(warnOut.reason, /CI\/CD workflow/);
+
+      // 2. When continuationActive is true OR [ASC Scope Drift] already appeared in turn transcript -> allow (loop guard)
+      const contRes = spawnSync(process.execPath, [stopScript], {
+        cwd: pluginRoot,
+        input: JSON.stringify({
+          executionNum: 1,
+          continuationActive: true,
+          terminationReason: 'NO_TOOL_CALL',
+          fullyIdle: true,
+          workspacePaths: [tmpDir],
+          transcriptPath,
+        }),
+        encoding: 'utf8',
+      });
+      assert.equal(JSON.parse(contRes.stdout.trim()).decision, 'allow');
+
+      const dedupTranscriptPath = path.join(tmpDir, 'transcript-warned.jsonl');
+      await fs.writeFile(dedupTranscriptPath, [
+        ...unrequestedTranscript,
+        { step_index: 2, type: 'SYSTEM_MESSAGE', content: 'Stop hook blocked termination: [ASC Scope Drift] Detected unrequested sensitive edits' },
+      ].map(s => JSON.stringify(s)).join('\n') + '\n', 'utf8');
+      const onceRes = spawnSync(process.execPath, [stopScript], {
+        cwd: pluginRoot,
+        input: JSON.stringify({
+          executionNum: 1,
+          terminationReason: 'NO_TOOL_CALL',
+          fullyIdle: true,
+          workspacePaths: [tmpDir],
+          transcriptPath: dedupTranscriptPath,
+        }),
+        encoding: 'utf8',
+      });
+      assert.equal(JSON.parse(onceRes.stdout.trim()).decision, 'allow');
+
+      // 3. When ASC_SCOPE_DRIFT_MODE=off -> allow
+      const offRes = spawnSync(process.execPath, [stopScript], {
+        cwd: pluginRoot,
+        env: { ...process.env, ASC_SCOPE_DRIFT_MODE: 'off' },
+        input: JSON.stringify({
+          executionNum: 1,
+          terminationReason: 'NO_TOOL_CALL',
+          fullyIdle: true,
+          workspacePaths: [tmpDir],
+          transcriptPath,
+        }),
+        encoding: 'utf8',
+      });
+      assert.equal(JSON.parse(offRes.stdout.trim()).decision, 'allow');
+
+      // 4. Requested workflow prompt -> allow
+      const requestedTranscript = [
+        { step_index: 0, type: 'USER_INPUT', content: 'Update GitHub Actions CI workflow' },
+        { step_index: 1, type: 'PLANNER_RESPONSE', tool_calls: [{ name: 'edit_file', args: { Path: ciFile, Target: 'a', Replacement: 'b' } }] },
+      ];
+      await fs.writeFile(transcriptPath, requestedTranscript.map(s => JSON.stringify(s)).join('\n') + '\n', 'utf8');
+      const allowedRes = spawnSync(process.execPath, [stopScript], {
+        cwd: pluginRoot,
+        input: JSON.stringify({
+          executionNum: 1,
+          terminationReason: 'NO_TOOL_CALL',
+          fullyIdle: true,
+          workspacePaths: [tmpDir],
+          transcriptPath,
+        }),
+        encoding: 'utf8',
+      });
+      assert.equal(JSON.parse(allowedRes.stdout.trim()).decision, 'allow');
+
+      // 5. >= 10 edits without refactor/bulk intent -> continue with [ASC Scope Drift]
+      const bulkCalls = Array.from({ length: 10 }, (_, i) => ({
+        name: 'write_file',
+        args: { Path: path.join(tmpDir, 'docs', `note-${i}.md`), Content: 'ok' },
+      }));
+      const wideTranscript = [
+        { step_index: 0, type: 'USER_INPUT', content: 'Fix login bug' },
+        { step_index: 1, type: 'PLANNER_RESPONSE', tool_calls: bulkCalls },
+      ];
+      await fs.writeFile(transcriptPath, wideTranscript.map(s => JSON.stringify(s)).join('\n') + '\n', 'utf8');
+      const wideRes = spawnSync(process.execPath, [stopScript], {
+        cwd: pluginRoot,
+        input: JSON.stringify({
+          executionNum: 1,
+          terminationReason: 'NO_TOOL_CALL',
+          fullyIdle: true,
+          workspacePaths: [tmpDir],
+          transcriptPath,
+        }),
+        encoding: 'utf8',
+      });
+      const wideOut = JSON.parse(wideRes.stdout.trim());
+      assert.equal(wideOut.decision, 'continue');
+      assert.match(wideOut.reason, /10 files/);
+    } finally {
+      await fs.rm(tmpDir, { recursive: true, force: true });
+    }
+  });
 });
 

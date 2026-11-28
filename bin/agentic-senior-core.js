@@ -34,6 +34,7 @@ function printUsage() {
   console.log('  global            Auto-detect and install rules to user-level (global) locations');
   console.log('  adapter           Generate instruction-tier adapter files');
   console.log('  status            Show detected IDEs and install hints');
+  console.log('  doctor            Run live hook dry-runs, measure latency, and verify config health');
   console.log('  dedup             Scan codebase for duplicate code blocks (Rule of Three)');
   console.log('  profile           Inspect or configure zero-footprint out-of-repo project profile');
   console.log('  bootstrap         List or seed anti-slop preference rules');
@@ -92,6 +93,12 @@ async function main() {
   if (commandArgument === 'status') {
     const { runStatusCommand } = await import('../lib/cli/commands/status.mjs');
     await runStatusCommand();
+    return;
+  }
+
+  if (commandArgument === 'doctor') {
+    const { runDoctorCommand } = await import('../lib/cli/commands/doctor.mjs');
+    await runDoctorCommand(commandArguments);
     return;
   }
 

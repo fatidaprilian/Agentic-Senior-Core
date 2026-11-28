@@ -14,6 +14,76 @@ function isCopyAuditBlocking(workspaceRoot) {
   return resolveProjectProfile(workspaceRoot).ui.copyAudit === 'block';
 }
 
+const SENSITIVE_SCOPE_RULES = [
+  {
+    label: 'lockfile',
+    matchPath: (rel) => /(?:^|\/)(?:package-lock\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?|poetry\.lock|Cargo\.lock|go\.sum|composer\.lock)$/i.test(rel),
+    allowPrompt: /(?:lockfile|package-lock|pnpm-lock|yarn\.lock|bun\.lock|poetry\.lock|cargo\.lock|go\.sum|composer\.lock|\binstall\b|upgrade|update dep|dependency|dependencies|bump|npm\s+i)/i,
+  },
+  {
+    label: 'CI/CD workflow',
+    matchPath: (rel) => /(?:^|\/)(?:\.github\/workflows\/[^/]+|\.gitlab-ci\.yml)$/i.test(rel),
+    allowPrompt: /(?:workflow|ci\/cd|\bci\b|github action|pipeline|publish|release|\.gitlab-ci)/i,
+  },
+  {
+    label: 'DB migration/schema',
+    matchPath: (rel) => /(?:^|\/)(?:migrations?\/|prisma\/schema\.prisma$)/i.test(rel),
+    allowPrompt: /(?:migrat|schema|database|\bdb\b|prisma|table|column)/i,
+  },
+  {
+    label: 'environment file',
+    matchPath: (rel) => /(?:^|\/)\.env(?:\.[^/]+)?$/i.test(rel) && !/\.(?:example|sample|template)$/i.test(rel),
+    allowPrompt: /(?:\.env\b|\benv(?:ironment)?\b)/i,
+  },
+];
+
+const WIDE_EDIT_FILE_THRESHOLD = 10;
+const WIDE_EDIT_PROMPT_ALLOW = /(?:refactor|migrat|rename|across|multiple|bulk|batch|\ball\b|repo|project|codebase|semua|seluruh)/i;
+
+function detectScopeDrift(editedFiles, workspaceRoot, userPrompt) {
+  if (!editedFiles || editedFiles.size === 0) return null;
+  const prompt = String(userPrompt || '');
+  const root = workspaceRoot ? path.resolve(workspaceRoot) : '';
+  const flaggedSensitive = [];
+
+  editedFiles.forEach(function (filePath) {
+    const rel = root
+      ? path.relative(root, filePath).replace(/\\/g, '/')
+      : filePath.replace(/\\/g, '/');
+    const lowerRel = rel.toLowerCase();
+    const baseName = path.basename(lowerRel);
+
+    for (let i = 0; i < SENSITIVE_SCOPE_RULES.length; i++) {
+      const rule = SENSITIVE_SCOPE_RULES[i];
+      if (!rule.matchPath(rel)) continue;
+      if (prompt.toLowerCase().includes(baseName) || rule.allowPrompt.test(prompt)) {
+        break;
+      }
+      flaggedSensitive.push(rel + ' (' + rule.label + ')');
+      break;
+    }
+  });
+
+  const wideEditCount = editedFiles.size >= WIDE_EDIT_FILE_THRESHOLD && !WIDE_EDIT_PROMPT_ALLOW.test(prompt)
+    ? editedFiles.size
+    : 0;
+
+  if (flaggedSensitive.length === 0 && wideEditCount === 0) {
+    return null;
+  }
+
+  const parts = [];
+  if (flaggedSensitive.length > 0) {
+    const shown = flaggedSensitive.slice(0, 5).join(', ');
+    const extra = flaggedSensitive.length > 5 ? ' (+' + (flaggedSensitive.length - 5) + ' more)' : '';
+    parts.push('unrequested sensitive edits: ' + shown + extra);
+  }
+  if (wideEditCount > 0) {
+    parts.push('wide change across ' + wideEditCount + ' files without a multi-file refactor/migration prompt');
+  }
+  return parts.join('; ');
+}
+
 function allowStop() {
   process.stdout.write(JSON.stringify({ decision: 'allow' }) + '\n');
   process.exit(0);
@@ -92,11 +162,17 @@ function evaluateStop(data) {
     let lastUiEditIdx = -1;
     let lastVerifyCmdIdx = -1;
     let lastCmdCommandLine = '';
+    let alreadyWarnedScopeDrift = false;
+    const editedFiles = new Set();
     const editedUiFiles = new Set();
 
     for (let i = startIdx; i < steps.length; i++) {
       const step = steps[i];
-      if (!step || step.type !== 'PLANNER_RESPONSE' || !Array.isArray(step.tool_calls)) continue;
+      if (!step) continue;
+      if (step.type === 'SYSTEM_MESSAGE' && typeof step.content === 'string' && step.content.includes('[ASC Scope Drift]')) {
+        alreadyWarnedScopeDrift = true;
+      }
+      if (step.type !== 'PLANNER_RESPONSE' || !Array.isArray(step.tool_calls)) continue;
 
       for (let j = 0; j < step.tool_calls.length; j++) {
         const tc = step.tool_calls[j];
@@ -124,6 +200,7 @@ function evaluateStop(data) {
           if (resolvedEdit.startsWith(artifactDir)) continue;
         }
 
+        editedFiles.add(resolvedPath);
         const ext = path.extname(resolvedPath).slice(1).toLowerCase();
         if (SOURCE_EXTENSIONS.has(ext) || UI_EXTENSIONS.has(ext)) {
           lastSourceEditIdx = i;
@@ -234,6 +311,22 @@ function evaluateStop(data) {
           decision: 'continue',
           reason: '[ASC Page Copy Audit] Detected ' + uiFindings.length + ' UI copy/redundancy defect(s) in edited page files:\n- ' + uiFindings.slice(0, 6).join('\n- ') + '\nFix mixed languages, remove system-centered narration or leaked calculation instructions, assign each field to one region, and re-run verification.',
         }) + '\n');
+        process.exit(0);
+        return;
+      }
+    }
+
+    const scopeDriftMode = resolveProjectProfile(primaryWorkspace).hooks.scopeDrift;
+    if (scopeDriftMode !== 'off' && !alreadyWarnedScopeDrift) {
+      const driftSummary = detectScopeDrift(editedFiles, primaryWorkspace, lastUserPrompt);
+      if (driftSummary) {
+        const driftReason = '[ASC Scope Drift] Detected ' + driftSummary
+          + '. Confirm these edits were intentional and disclose them in your final summary (or revert unintended changes).';
+        if (scopeDriftMode === 'advisory') {
+          process.stdout.write(JSON.stringify({ decision: 'allow', reason: driftReason }) + '\n');
+        } else {
+          process.stdout.write(JSON.stringify({ decision: 'continue', reason: driftReason }) + '\n');
+        }
         process.exit(0);
         return;
       }

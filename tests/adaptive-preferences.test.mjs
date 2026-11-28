@@ -9,6 +9,7 @@ import {
   addRule,
   resolveActiveRules,
   getPreferencesFilePath,
+  getUserConfigDir,
   DEFAULT_RULE_CAP
 } from '../lib/core/adaptive-preferences.mjs';
 
@@ -110,5 +111,13 @@ describe('Adaptive Preferences Core Module', () => {
     assert.equal(active.taste.length, 1);
     assert.equal(active.syntactic[0].pattern, 'bg-purple-500');
     assert.equal(active.taste[0].pattern, 'minimal-borders');
+  });
+
+  it('unifies user config scope under canonical ASC_CONFIG_HOME', () => {
+    assert.equal(getUserConfigDir(), configHome);
+    const userPrefPath = getPreferencesFilePath({ cwd: tempDir, scope: 'user' });
+    assert.ok(userPrefPath.startsWith(configHome), 'User preferences must use unified ASC_CONFIG_HOME');
+    const emptyUser = loadPreferences({ cwd: tempDir, scope: 'user' });
+    assert.deepEqual(emptyUser.rules, []);
   });
 });

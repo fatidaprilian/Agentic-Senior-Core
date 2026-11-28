@@ -11,6 +11,8 @@ const { execFileSync } = require('child_process');
 
 const {
   SOURCE_EXTENSIONS,
+  FRAMEWORK_CONVENTIONAL_BASENAMES,
+  FRAMEWORK_CONVENTIONAL_SUFFIXES,
   LOC_DELTA_THRESHOLD,
   NEW_FILE_LINE_THRESHOLD,
 } = require('./constants.cjs');
@@ -29,52 +31,6 @@ const UI_EXTENSIONS = new Set(['tsx', 'jsx', 'vue', 'svelte', 'html', 'css', 'ra
 
 // Recognized source root directories — scan scope walks up to the first match
 const SOURCE_ROOTS = ['src', 'lib', 'app'];
-
-// Framework-conventional filenames that MUST be identical across directories by design.
-// Matches where both files share one of these basenames in different dirs are not duplication.
-const FRAMEWORK_CONVENTIONAL_BASENAMES = new Set([
-  // Next.js App Router
-  'page.tsx', 'page.jsx', 'page.ts', 'page.js',
-  'layout.tsx', 'layout.jsx', 'layout.ts', 'layout.js',
-  'loading.tsx', 'loading.jsx', 'loading.ts', 'loading.js',
-  'error.tsx', 'error.jsx', 'error.ts', 'error.js',
-  'not-found.tsx', 'not-found.jsx', 'not-found.ts', 'not-found.js',
-  'template.tsx', 'template.jsx', 'template.ts', 'template.js',
-  'route.tsx', 'route.ts', 'route.js',
-  'default.tsx', 'default.jsx', 'default.ts', 'default.js',
-  // Remix
-  'root.tsx', 'root.jsx', 'root.ts', 'root.js',
-  'entry.server.tsx', 'entry.server.ts', 'entry.client.tsx', 'entry.client.ts',
-  // Expo Router
-  '_layout.tsx', '_layout.jsx', '_layout.ts', '_layout.js',
-  // Nuxt
-  'index.vue', 'app.vue',
-  // SvelteKit
-  '+page.svelte', '+layout.svelte', '+page.server.ts', '+page.server.js',
-  '+error.svelte', '+layout.server.ts', '+layout.server.js',
-  // Common convention / barrel files
-  'index.ts', 'index.js', 'index.tsx', 'index.jsx',
-  'types.ts', 'types.d.ts',
-  // Config files (declarative, structurally similar across projects)
-  'tailwind.config.ts', 'tailwind.config.js', 'tailwind.config.mjs',
-  'postcss.config.js', 'postcss.config.mjs', 'postcss.config.cjs',
-  'next.config.ts', 'next.config.js', 'next.config.mjs',
-  'vite.config.ts', 'vite.config.js', 'vite.config.mjs',
-  'tsconfig.json', 'jest.config.ts', 'jest.config.js', 'vitest.config.ts',
-]);
-
-// Suffix patterns for frameworks that mandate a naming convention (e.g. Angular).
-// Files matching the same suffix in different dirs are structural, not copy-paste.
-const FRAMEWORK_CONVENTIONAL_SUFFIXES = [
-  // Angular (*.component.ts, *.module.ts, *.service.ts, *.pipe.ts, *.directive.ts)
-  '.component.ts', '.component.js', '.module.ts', '.service.ts',
-  '.pipe.ts', '.directive.ts', '.guard.ts', '.resolver.ts',
-  // Storybook
-  '.stories.tsx', '.stories.jsx', '.stories.ts', '.stories.js',
-  // Test / spec (structurally similar boilerplate across suites)
-  '.spec.ts', '.spec.tsx', '.spec.js', '.spec.jsx',
-  '.test.ts', '.test.tsx', '.test.js', '.test.jsx',
-];
 
 function hasConventionalSuffix(basename) {
   for (var i = 0; i < FRAMEWORK_CONVENTIONAL_SUFFIXES.length; i++) {

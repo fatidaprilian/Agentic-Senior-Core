@@ -131,9 +131,14 @@ function resolveProjectProfile(workspaceRoot) {
   );
 
   const hooks = Object.assign(
-    { gitHookMode: 'off', ladderPulseOnlyOnEdit: true },
+    { gitHookMode: 'off', ladderPulseOnlyOnEdit: true, scopeDrift: 'warn' },
     cfg.hooks && typeof cfg.hooks === 'object' ? cfg.hooks : {}
   );
+
+  const envScopeDrift = process.env.ASC_SCOPE_DRIFT_MODE;
+  if (envScopeDrift === 'warn' || envScopeDrift === 'advisory' || envScopeDrift === 'off') {
+    hooks.scopeDrift = envScopeDrift;
+  }
 
   return {
     profile: effectiveProfile,
