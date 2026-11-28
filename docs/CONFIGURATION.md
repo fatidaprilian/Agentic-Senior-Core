@@ -10,14 +10,19 @@ You only need to configure `.asc/` if you want to **override** the default behav
 
 ## Zero-Footprint Out-of-Repo Configuration (Default)
 
-To avoid adding ASC-specific files into shared or team repositories, per-project profiles, dependency allowlists, and `bootstrap` preferences are stored outside the repository at:
+To avoid adding ASC-specific files into shared or team repositories, per-project profiles, codebase caches, dependency allowlists, `bootstrap` preferences, and evidence logs are stored outside the repository under `$ASC_CONFIG_HOME` (or `$XDG_CONFIG_HOME/agentic-senior-core` on Linux/macOS, defaulting to `~/.config/agentic-senior-core`):
 
 ```text
 ~/.config/agentic-senior-core/projects/<projectHash>/
 ├── config.json
+├── codebase-profile.json
 ├── dependency-allowlist.json
-└── adaptive_preferences.json
+├── adaptive_preferences.json
+├── evidence.jsonl
+└── learning-state.json
 ```
+
+**Repo Identity Key & Temp-Folder Guard:** `<projectHash>` is resolved deterministically without spawning `git` via normalized `remote.origin.url` (with embedded `user:pass@` credentials stripped) → fallback `git-common-dir` (so `git worktree` checkouts and multi-IDE switches share history directly) → fallback workspace path (case-sensitive on Linux, case-insensitive on Windows). Workspaces under OS temp directories (`os.tmpdir()`, `/tmp`, `/var/tmp`, `%LOCALAPPDATA%\Temp`) never persist orphan project folders unless `ASC_CONFIG_HOME` is explicitly set.
 
 ASC automatically inspects repository signals read-only (`CODEOWNERS`, `.husky/`, `lefthook.yml`, `components.json`, multi-author git history) to switch between `solo` and `team-guest` defaults (`team-guest` disables subjective aesthetic UI slop notes while preserving security, engineering, and accessibility checks).
 
@@ -25,11 +30,29 @@ Use `asc profile` to inspect or override settings without touching the repositor
 
 ```bash
 asc profile                          # Show detected context and out-of-repo store path
+asc profile --scan                   # Scan conventions and cache codebase-profile.json
 asc profile --set team-guest         # Force team-guest zero-footprint mode
 asc profile --ui-aesthetic on|off    # Toggle subjective aesthetic slop notes
 asc profile --copy-audit advisory    # Set Stop copy audit mode (advisory | block | off)
 asc profile --allow-dep uuid         # Allow a dependency in out-of-repo allowlist
 asc profile --reset                  # Return to automatic read-only detection
+```
+
+## Evidence Learning & Privacy Controls (`asc insights` / `asc learn`)
+
+Evidence-backed learning is **ON by default** and strictly isolated per repository:
+
+- **3-Outcome Metrics & Auto-Tuning:** `evidence.jsonl` (auto-capped at 2,000 lines) records `hook_hit`, `hook_outcome` (`confirmed_fix`, `explicit_override`, `unaddressed`), `git_revert`, and `explicit_correction`. Rules with `>= 10` confirmed outcomes auto-demote noisy `block` gates at `>= 15%` override rate and flag `advisory` rules at `>= 30%`; protected security rules (`pre-write-secret`, `shell-pipe-to-shell`, `git-clone-insecure`, `sec-*`) never auto-demote.
+- **Cross-Project Privacy & Explicit Promotion:** Project-specific paths, database schemas, and incident notes stay locked in `<projectHash>`. Only context-free rules (`contextFree: true`) verified across `>= 2` distinct repos appear as candidates for explicit approval via `asc learn promote --approve`.
+
+```bash
+asc insights                         # View 3-outcome precision, git reverts, and active tuning
+asc learn status                     # Show learning mode and active shadow rules
+asc learn record --summary "..."     # Save a preference with context-leak checking
+asc learn shadow <ruleId> [--off]    # Test a rule silently in shadow mode
+asc learn promote [--approve <n>]    # Review or explicitly approve context-free global rules
+asc learn off|on [--global]          # Disable or re-enable learning per repo or globally
+asc learn clear [--all]              # Wipe project (or all) evidence logs in one command
 ```
 
 ## Optional In-Repo `.asc/` Folder (Opt-In for Solo / ASC-Adopted Repos)
@@ -86,9 +109,11 @@ With `ASC_CACHE_SAFE=1`, `ascx` switches to near-passthrough mode: raw command o
 ```bash
 # PowerShell
 $env:ASC_CACHE_SAFE = "1"
+$env:ASC_LEARN_MODE = "ephemeral"   # or "off"
 
-# cmd
-set ASC_CACHE_SAFE=1
+# POSIX shell (Linux/macOS)
+export ASC_CACHE_SAFE=1
+export ASC_LEARN_MODE=ephemeral     # keeps session signals in tmp only
 ```
 
 ---

@@ -60,9 +60,9 @@ Prompt instructions fade across long coding sessions and never physically stop a
 
 | Stage | Trigger | Enforced Guardrails |
 |---|---|---|
-| **Pre-Tool (`PreToolUse`)** | Shell commands & file edits/writes | Hard-blocks pipe-to-shell (`curl \| bash`, `irm \| iex`), hardcoded secrets/private keys before disk writes, unverified `git clone` (HalluSquatting), and redundant dependencies across `package.json`, `requirements.txt`, `pyproject.toml`, `go.mod`, `Cargo.toml`, and `Gemfile`. Requires explicit user confirmation (`force_ask` / `ask`) for `git commit`/`push`, destructive POSIX/PowerShell commands (`git reset --hard`, root/wildcard `rm -rf` or `Remove-Item`, `DROP`/`TRUNCATE`), and creating `.asc/` or `.agents/` files in `team-guest` repos. |
+| **Pre-Tool (`PreToolUse`)** | Shell commands & file edits/writes | Hard-blocks pipe-to-shell (`curl \| bash`, `irm \| iex`), hardcoded secrets/private keys before disk writes, unverified `git clone` (HalluSquatting), AI commit/PR writing boilerplate/emojis/vague subjects, and redundant dependencies across `package.json`, `requirements.txt`, `pyproject.toml`, `go.mod`, `Cargo.toml`, and `Gemfile`. Requires explicit user confirmation (`force_ask` / `ask`) for `git commit`/`push`, destructive POSIX/PowerShell commands (`git reset --hard`, root/wildcard `rm -rf` or `Remove-Item`, `DROP`/`TRUNCATE`), and creating `.asc/` or `.agents/` files in `team-guest` repos. |
 | **Post-Edit (`PostInvocation` / `PostToolUse`)** | Diff-scoped `Edit` & full `Write` | Checks 46 AI slop, accessibility, and code-hygiene patterns (`catch {}` swallowing / CWE-390, TypeScript `as any` / `@ts-ignore`, `min-h-screen`, raw hex colors, mixed neutral Tailwind palettes, unwrapped `<table>` elements, missing `<img>` `alt`, clickable `<div>`), OWASP XSS/SQLi/command-injection/eval sinks, UI Card Soup (`>= 2` bordered card grids), layout shell collisions, test-integrity tampering, blind bug edits without reproduction, and `jscpd` clone detection. Forces continuation on critical security, test-integrity, and structural UI findings. |
-| **Turn Completion (`Stop`)** | Normal agent finish (`NO_TOOL_CALL` / `model_stop`) | Blocks turn completion if source code was modified without running a fresh passing verification command afterward, or if the last test/build failed (`Self-Healing Gate`), guarded by `continuationActive` and retry caps. |
+| **Turn Completion (`Stop`)** | Normal agent finish (`NO_TOOL_CALL` / `model_stop`) | Blocks turn completion if source code was modified without running a fresh passing verification command afterward, if the last test/build failed (`Self-Healing Gate`), or when unrequested sensitive files (`lockfile`, CI workflows, migrations, `.env`) or wide blast radius trigger the `Scope Drift` gate, guarded by `continuationActive` and retry caps. |
 | **Git Pre-Commit (Opt-In)** | `asc global --with-git-hook` or `asc adapter` | Blocks staged secrets, `.env` files, merge conflict markers, oversized files (`> 500 KB`), untracked `ASC-STUB:`/`TODO` markers, and duplicated source blocks (`jscpd`). |
 
 ---
@@ -136,14 +136,15 @@ Measured against baseline without rules/hooks on `claude-opus-4-6` (`n=1–2` pe
 
 ASC runs with zero repository files by default. On startup, it inspects repository context read-only (`CODEOWNERS`, hook managers, existing agent rules, design system packages, multi-author Git history) to select `solo` or `team-guest` defaults (`team-guest` silences subjective aesthetic UI notes while keeping security, engineering, and accessibility checks active).
 
-Per-project overrides live outside the repository under `~/.config/agentic-senior-core/projects/<hash>/` via `asc profile`:
+Per-project overrides, codebase fingerprints, and evidence learning logs live outside the repository under `~/.config/agentic-senior-core/projects/<repoHash>/` (respecting `$XDG_CONFIG_HOME` on Linux/macOS and keyed by Repo Identity `remote.origin.url` / `git-common-dir` so worktrees, clones, and cross-IDE switches stay in sync while excluding OS temp folders):
 
 ```bash
-asc profile                          # Show detected profile and out-of-repo config path
+asc doctor                           # Verify manifests, run live hook dry-runs, and measure latency
+asc profile --scan                   # Fingerprint stack, layers, import flow, and test conventions
 asc profile --set team-guest         # Force team-guest zero-footprint mode
-asc profile --ui-aesthetic off       # Disable subjective aesthetic slop notes
-asc profile --copy-audit block       # Enforce strict Stop page-copy checks (advisory | block | off)
-asc profile --allow-dep uuid         # Allowlist a dependency out-of-repo
+asc insights                         # Inspect 3-outcome gate precision, git reverts, and learning state
+asc learn off|on|clear               # Toggle or wipe per-repo evidence learning
+asc learn promote                    # Review context-free rules eligible across >= 2 repos
 ```
 
 Repositories that explicitly adopt ASC can optionally commit `.asc/dedup-config.json` or `.asc/dependency-allowlist.json` in the project root. **[Configuration Guide](docs/CONFIGURATION.md)**
@@ -167,9 +168,11 @@ ASC ships 8 orthogonal workflows (7 active by default + `/asc-pentest` opt-in wi
 
 ### Lifecycle Hook Manifests by Host
 
-- **Google Antigravity (App, CLI, IDE)**: Root [hooks.json](.agents/plugins/agentic-senior-core/hooks.json) (`SessionStart`, `PreInvocation`, `PreToolUse`, `PostInvocation`, `Stop`).
-- **Claude Code**: `.claude-plugin/plugin.json` + [hooks/hooks.json](.agents/plugins/agentic-senior-core/hooks/hooks.json) (`SessionStart`, `SubagentStart`, `PreToolUse`, `PostToolUse`, `PreCompact`).
-- **OpenAI Codex CLI**: `.codex-plugin/plugin.json` + [hooks/codex-hooks.json](.agents/plugins/agentic-senior-core/hooks/codex-hooks.json) (with `commandWindows` support).
+- **Google Antigravity (App, CLI, IDE)**: Root [hooks.json](.agents/plugins/agentic-senior-core/hooks.json) + `hooks/hosts/antigravity/` (`SessionStart`, `PreInvocation`, `PreToolUse`, `PostInvocation`, `Stop`).
+- **Claude Code**: `.claude-plugin/plugin.json` + [hooks/hooks.json](.agents/plugins/agentic-senior-core/hooks/hooks.json) + `hooks/hosts/claude/` (`SessionStart`, `SubagentStart`, `PreToolUse`, `PostToolUse`, `PreCompact`).
+- **OpenAI Codex CLI**: `.codex-plugin/plugin.json` + [hooks/codex-hooks.json](.agents/plugins/agentic-senior-core/hooks/codex-hooks.json) + `hooks/hosts/codex/` (with `commandWindows` support).
+- **Cursor**: `hooks/hosts/cursor/` (`sessionStart`, `beforeShellExecution`, `preToolUse`, `postToolUse`).
+- **OpenCode**: [lib/opencode-plugin/agentic-senior-core.js](lib/opencode-plugin/agentic-senior-core.js) (V2 `setup(ctx)` + legacy V1 `server` plugin lifecycle).
 - **GitHub Copilot CLI**: `hooks/copilot-hooks.json`.
 
 ---
