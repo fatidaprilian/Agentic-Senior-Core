@@ -4,7 +4,7 @@
 
 <div align="center">
 
-[![CI](https://github.com/fatidaprilian/Agentic-Senior-Core/actions/workflows/asc-quality-gate.yml/badge.svg)](https://github.com/fatidaprilian/Agentic-Senior-Core/actions/workflows/asc-quality-gate.yml)
+[![Tests](https://github.com/fatidaprilian/Agentic-Senior-Core/actions/workflows/publish.yml/badge.svg)](https://github.com/fatidaprilian/Agentic-Senior-Core/actions/workflows/publish.yml)
 [![npm version](https://img.shields.io/npm/v/%40ryuenn3123%2Fagentic-senior-core.svg)](https://www.npmjs.com/package/@ryuenn3123/agentic-senior-core)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
@@ -14,21 +14,6 @@
 *Runtime hooks and practical engineering rules for Claude Code, Google Antigravity, OpenAI Codex CLI, GitHub Copilot CLI, Cursor, Windsurf, Gemini CLI, and more.*
 
 </div>
-
----
-
-## Why Hooks Instead of Prompts Alone
-
-Prompt instructions fade across long coding sessions and never physically stop an agent from running a bad command. ASC pairs concise engineering rules with deterministic Node.js lifecycle hooks that intercept tool calls before execution, inspect actual file edits afterward, and hold turn completion until changes are verified.
-
-### What Mechanical Hooks Catch
-
-| Stage | Trigger | Enforced Guardrails |
-|---|---|---|
-| **Pre-Tool (`PreToolUse`)** | Shell commands & file edits/writes | Hard-blocks pipe-to-shell (`curl \| bash`, `irm \| iex`), hardcoded secrets/private keys before disk writes, unverified `git clone` (HalluSquatting), and redundant dependencies across `package.json`, `requirements.txt`, `pyproject.toml`, `go.mod`, `Cargo.toml`, and `Gemfile`. Requires explicit user confirmation (`force_ask` / `ask`) for `git commit`/`push`, destructive POSIX/PowerShell commands (`git reset --hard`, root/wildcard `rm -rf` or `Remove-Item`, `DROP`/`TRUNCATE`), and creating `.asc/` or `.agents/` files in `team-guest` repos. |
-| **Post-Edit (`PostInvocation` / `PostToolUse`)** | Diff-scoped `Edit` & full `Write` | Checks 46 AI slop, accessibility, and code-hygiene patterns (`catch {}` swallowing / CWE-390, TypeScript `as any` / `@ts-ignore`, `min-h-screen`, raw hex colors, mixed neutral Tailwind palettes, unwrapped `<table>` elements, missing `<img>` `alt`, clickable `<div>`), OWASP XSS/SQLi/command-injection/eval sinks, UI Card Soup (`>= 2` bordered card grids), layout shell collisions, test-integrity tampering, blind bug edits without reproduction, and `jscpd` clone detection. Forces continuation on critical security, test-integrity, and structural UI findings. |
-| **Turn Completion (`Stop`)** | Normal agent finish (`NO_TOOL_CALL` / `model_stop`) | Blocks turn completion if source code was modified without running a fresh passing verification command afterward, or if the last test/build failed (`Self-Healing Gate`), guarded by `continuationActive` and retry caps. |
-| **Git Pre-Commit (Opt-In)** | `asc global --with-git-hook` or `asc adapter` | Blocks staged secrets, `.env` files, merge conflict markers, oversized files (`> 500 KB`), untracked `ASC-STUB:`/`TODO` markers, and duplicated source blocks (`jscpd`). |
 
 ---
 
@@ -64,6 +49,21 @@ asc global --with-git-hook   # opt-in global pre-commit hook (~/.asc/global-hook
 ```
 
 **[Full Installation Guide](docs/INSTALLATION.md)** for Windows, macOS/Linux, Trust Review in Codex CLI, and per-host details.
+
+---
+
+## Why Hooks Instead of Prompts Alone
+
+Prompt instructions fade across long coding sessions and never physically stop an agent from running a bad command. ASC pairs concise engineering rules with deterministic Node.js lifecycle hooks that intercept tool calls before execution, inspect actual file edits afterward, and hold turn completion until changes are verified.
+
+### What Mechanical Hooks Catch
+
+| Stage | Trigger | Enforced Guardrails |
+|---|---|---|
+| **Pre-Tool (`PreToolUse`)** | Shell commands & file edits/writes | Hard-blocks pipe-to-shell (`curl \| bash`, `irm \| iex`), hardcoded secrets/private keys before disk writes, unverified `git clone` (HalluSquatting), and redundant dependencies across `package.json`, `requirements.txt`, `pyproject.toml`, `go.mod`, `Cargo.toml`, and `Gemfile`. Requires explicit user confirmation (`force_ask` / `ask`) for `git commit`/`push`, destructive POSIX/PowerShell commands (`git reset --hard`, root/wildcard `rm -rf` or `Remove-Item`, `DROP`/`TRUNCATE`), and creating `.asc/` or `.agents/` files in `team-guest` repos. |
+| **Post-Edit (`PostInvocation` / `PostToolUse`)** | Diff-scoped `Edit` & full `Write` | Checks 46 AI slop, accessibility, and code-hygiene patterns (`catch {}` swallowing / CWE-390, TypeScript `as any` / `@ts-ignore`, `min-h-screen`, raw hex colors, mixed neutral Tailwind palettes, unwrapped `<table>` elements, missing `<img>` `alt`, clickable `<div>`), OWASP XSS/SQLi/command-injection/eval sinks, UI Card Soup (`>= 2` bordered card grids), layout shell collisions, test-integrity tampering, blind bug edits without reproduction, and `jscpd` clone detection. Forces continuation on critical security, test-integrity, and structural UI findings. |
+| **Turn Completion (`Stop`)** | Normal agent finish (`NO_TOOL_CALL` / `model_stop`) | Blocks turn completion if source code was modified without running a fresh passing verification command afterward, or if the last test/build failed (`Self-Healing Gate`), guarded by `continuationActive` and retry caps. |
+| **Git Pre-Commit (Opt-In)** | `asc global --with-git-hook` or `asc adapter` | Blocks staged secrets, `.env` files, merge conflict markers, oversized files (`> 500 KB`), untracked `ASC-STUB:`/`TODO` markers, and duplicated source blocks (`jscpd`). |
 
 ---
 
