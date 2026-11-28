@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { runAdapterCommand } from '../lib/cli/commands/adapter.mjs';
 import { runGlobalCommand } from '../lib/cli/commands/global.mjs';
 import { runUninstallCommand } from '../lib/cli/commands/uninstall.mjs';
+import { getProjectHash } from '../lib/core/adaptive-preferences.mjs';
 import opencodePlugin, { inspectBeforeToolExecute } from '../lib/opencode-plugin/agentic-senior-core.js';
 
 const currentFilePath = fileURLToPath(import.meta.url);
@@ -157,9 +158,7 @@ describe('OpenCode Native Plugin, Rules & Skills Integration', () => {
 
     try {
       process.env.ASC_CONFIG_HOME = tmpCfg;
-      const crypto = await import('node:crypto');
-      const normRoot = path.resolve(tmpDir).replace(/\\/g, '/').toLowerCase().replace(/\/$/, '');
-      const hash = crypto.createHash('sha256').update(normRoot).digest('hex').slice(0, 16);
+      const hash = getProjectHash(tmpDir);
       const cacheDir = path.join(tmpCfg, 'projects', hash);
       await fs.mkdir(cacheDir, { recursive: true });
       await fs.writeFile(
