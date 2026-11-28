@@ -38,6 +38,8 @@ function printUsage() {
   console.log('  dedup             Scan codebase for duplicate code blocks (Rule of Three)');
   console.log('  profile           Inspect or configure zero-footprint out-of-repo project profile');
   console.log('  bootstrap         List or seed anti-slop preference rules');
+  console.log('  insights          Inspect 3-outcome gate metrics, reverts, and learning status');
+  console.log('  learn             Control evidence learning (off/on/clear/record/shadow/promote)');
   console.log('  install-git-hook  Install Git pre-commit hook for duplicate code enforcement');
   console.log('  uninstall         Remove ASC adapter files and git hooks from this project');
   console.log('  clean             Remove v4 per-project artifacts');
@@ -117,6 +119,18 @@ async function main() {
   if (commandArgument === 'bootstrap') {
     const { runBootstrapCommand } = await import('../lib/cli/commands/bootstrap.mjs');
     await runBootstrapCommand(commandArguments);
+    return;
+  }
+
+  if (commandArgument === 'insights') {
+    const { runInsightsCommand } = await import('../lib/cli/commands/insights.mjs');
+    await runInsightsCommand(commandArguments);
+    return;
+  }
+
+  if (commandArgument === 'learn') {
+    const { runLearnCommand } = await import('../lib/cli/commands/learn.mjs');
+    await runLearnCommand(commandArguments);
     return;
   }
 

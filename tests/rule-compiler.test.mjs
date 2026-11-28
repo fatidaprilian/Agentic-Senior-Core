@@ -9,14 +9,24 @@ import { installGitPreCommitHook } from '../lib/cli/commands/git-hook-generator.
 
 describe('Rule Compiler & Git Hook Generator Module', () => {
   let tempDir;
+  let cfgHome;
+  let prevCfgHome;
 
   beforeEach(() => {
     tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'asc-compiler-test-'));
+    cfgHome = fs.mkdtempSync(path.join(os.tmpdir(), 'asc-compiler-cfg-'));
+    prevCfgHome = process.env.ASC_CONFIG_HOME;
+    process.env.ASC_CONFIG_HOME = cfgHome;
   });
 
   afterEach(() => {
+    if (prevCfgHome === undefined) delete process.env.ASC_CONFIG_HOME;
+    else process.env.ASC_CONFIG_HOME = prevCfgHome;
     if (fs.existsSync(tempDir)) {
       fs.rmSync(tempDir, { recursive: true, force: true });
+    }
+    if (fs.existsSync(cfgHome)) {
+      fs.rmSync(cfgHome, { recursive: true, force: true });
     }
   });
 

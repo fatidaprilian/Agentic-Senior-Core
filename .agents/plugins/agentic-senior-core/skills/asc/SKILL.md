@@ -45,8 +45,8 @@ Customize AI coding behavior and design preferences dynamically without pollutin
 
 ### Workflow
 - **Elicit Baseline Preferences**: Use `asc bootstrap` to store project slop-pattern bans out-of-repo (`~/.config/agentic-senior-core/projects/<projectHash>/adaptive_preferences.json`, or `--local` when explicitly requested for solo repos).
-- **Learn from Corrections**: When a user corrects a styling or architectural choice (e.g. *"never use modals for multi-step flows"*, *"always use date-fns"*), log the rule via `addRule()` (stored out-of-repo under `scope: 'project'` by default).
-- **Enforcement**: Project preferences are consulted during code generation and compiled when local validation is enabled.
+- **Learn from Corrections**: Automatic 2-track learning is ON by default per repo identity key (`remote.origin.url` / `git-common-dir`): Track 1 deterministically tunes/demotes noisy gates at 3-outcome thresholds; Track 2 surfaces proactive capture nudges (`asc learn record --summary "..."` or `/asc learn`). Project-specific context never leaks globally; context-free rules proven across `>= 2` repos require explicit user approval (`asc learn promote --approve`).
+- **Privacy Controls**: Inspect with `asc insights`; toggle or wipe with `asc learn off`, `asc learn on`, `asc learn clear [--all]`, or `ASC_LEARN_MODE=ephemeral`.
 
 ---
 
@@ -80,6 +80,8 @@ asc adapter --all   # Generate workspace adapters for all detected IDEs
 asc dedup           # Scan codebase for Rule-of-Three structural/token clones
 asc profile         # Inspect or configure zero-footprint out-of-repo project profile
 asc bootstrap       # Configure out-of-repo project UI/architecture baseline bans (use --local for in-repo .agents/)
+asc insights        # Inspect 3-outcome gate precision, git reverts, and learning status
+asc learn           # Manage evidence learning (off/on/clear/record/shadow/promote)
 asc preview <html/> # Open static HTML mockup or capture headless browser screenshot
 asc uninstall       # Clean up adapter files and hooks
 ```
