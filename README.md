@@ -1,47 +1,79 @@
+<p align="center">
+  <img src="docs/assets/banner.jpg" alt="ASC — No slop anymore." width="100%" />
+</p>
+
 <div align="center">
 
-# Agentic-Senior-Core
-
-### Engineering rules and enforcement hooks for AI coding agents. Because your AI writes code like it gets paid by the line.
-
+[![CI](https://github.com/fatidaprilian/Agentic-Senior-Core/actions/workflows/asc-quality-gate.yml/badge.svg)](https://github.com/fatidaprilian/Agentic-Senior-Core/actions/workflows/asc-quality-gate.yml)
+[![npm version](https://img.shields.io/npm/v/%40ryuenn3123%2Fagentic-senior-core.svg)](https://www.npmjs.com/package/@ryuenn3123/agentic-senior-core)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
 
-**Installs global rules, 7 default domain skills (+1 opt-in security skill), and runtime hooks across 9 plugin-capable hosts and 14 instruction-tier editors.**
+### Keep your AI coding agent from writing slop, leaking secrets, or skipping tests.
+
+*Runtime hooks and practical engineering rules for Claude Code, Google Antigravity, OpenAI Codex CLI, GitHub Copilot CLI, Cursor, Windsurf, Gemini CLI, and more.*
 
 </div>
 
-## Quick Start
+---
 
-### 1. Install or update the package
-Run npm to install or update to the latest release:
+## Why Hooks Instead of Prompts Alone
 
-```bash
-npm install -g @ryuenn3123/agentic-senior-core@latest
-```
+Prompt instructions fade across long coding sessions and never physically stop an agent from running a bad command. ASC pairs concise engineering rules with deterministic Node.js lifecycle hooks that intercept tool calls before execution, inspect actual file edits afterward, and hold turn completion until changes are verified.
 
-### 2. Set up globally (Recommended)
-To automatically configure all supported IDEs and Agents at once across your entire system, run:
+### What Mechanical Hooks Catch
 
-```bash
-asc global --all
-```
-
-**[See the full Installation Guide](docs/INSTALLATION.md)** for per-project (local) setups or specific tool instructions.
+| Stage | Trigger | Enforced Guardrails |
+|---|---|---|
+| **Pre-Tool (`PreToolUse`)** | Shell commands & file edits/writes | Hard-blocks pipe-to-shell (`curl \| bash`, `irm \| iex`), hardcoded secrets/private keys before disk writes, unverified `git clone` (HalluSquatting), and redundant dependencies across `package.json`, `requirements.txt`, `pyproject.toml`, `go.mod`, `Cargo.toml`, and `Gemfile`. Requires explicit user confirmation (`force_ask` / `ask`) for `git commit`/`push`, destructive POSIX/PowerShell commands (`git reset --hard`, root/wildcard `rm -rf` or `Remove-Item`, `DROP`/`TRUNCATE`), and creating `.asc/` or `.agents/` files in `team-guest` repos. |
+| **Post-Edit (`PostInvocation` / `PostToolUse`)** | Diff-scoped `Edit` & full `Write` | Checks 46 AI slop, accessibility, and code-hygiene patterns (`catch {}` swallowing / CWE-390, TypeScript `as any` / `@ts-ignore`, `min-h-screen`, raw hex colors, mixed neutral Tailwind palettes, unwrapped `<table>` elements, missing `<img>` `alt`, clickable `<div>`), OWASP XSS/SQLi/command-injection/eval sinks, UI Card Soup (`>= 2` bordered card grids), layout shell collisions, test-integrity tampering, blind bug edits without reproduction, and `jscpd` clone detection. Forces continuation on critical security, test-integrity, and structural UI findings. |
+| **Turn Completion (`Stop`)** | Normal agent finish (`NO_TOOL_CALL` / `model_stop`) | Blocks turn completion if source code was modified without running a fresh passing verification command afterward, or if the last test/build failed (`Self-Healing Gate`), guarded by `continuationActive` and retry caps. |
+| **Git Pre-Commit (Opt-In)** | `asc global --with-git-hook` or `asc adapter` | Blocks staged secrets, `.env` files, merge conflict markers, oversized files (`> 500 KB`), untracked `ASC-STUB:`/`TODO` markers, and duplicated source blocks (`jscpd`). |
 
 ---
 
-## What It Does
+## Quick Start
 
-AI coding agents over-build by default. Ask for a date picker, the agent installs a library, writes a wrapper component, adds a stylesheet, and opens a timezone discussion. Worse — they silently skip input validation, concatenate SQL strings, commit secrets, and return stack traces to clients.
+Start with a single native plugin install or single-host setup—no global multi-editor writes required unless you ask for them:
 
-Code reduction plugins solve the first problem. ASC solves both.
+### Claude Code (Native Plugin Marketplace)
 
-This plugin loads universal engineering rules on every session. Before writing any code, the agent runs a decision ladder:
+```text
+/plugin marketplace add fatidaprilian/Agentic-Senior-Core
+/plugin install agentic-senior-core@agentic-senior-core
+```
+
+### Single Host CLI or Single Project
+
+```bash
+# Install CLI globally
+npm install -g @ryuenn3123/agentic-senior-core@latest
+
+# Configure one host (zero per-project files)
+asc global --antigravity   # or --claude, --codex, --copilot, --opencode, --roo
+
+# Or generate project-local rules for an instruction-tier editor in one repo
+npx @ryuenn3123/agentic-senior-core adapter --cursor   # or --windsurf, --cline, --zed, --roo
+```
+
+### Configure All Supported Hosts + Optional Git Hook
+
+```bash
+asc global --all
+asc global --with-git-hook   # opt-in global pre-commit hook (~/.asc/global-hooks/pre-commit)
+```
+
+**[Full Installation Guide](docs/INSTALLATION.md)** for Windows, macOS/Linux, Trust Review in Codex CLI, and per-host details.
+
+---
+
+## The Decision Ladder
+
+Every active session loads the universal rule file and applies a 6-step filter before writing new code:
 
 1. Does this need to be built at all?
-2. Does the codebase already have this?
-3. Does the stdlib or a native platform feature cover it?
+2. Does the codebase already have this? Reuse it.
+3. Does the stdlib or native platform cover it? Use it—unless a house component already exists.
 4. Does an already-installed dependency solve it?
 5. Can this be one straightforward function?
 6. Only then: write the minimum code that works.
@@ -49,31 +81,27 @@ This plugin loads universal engineering rules on every session. Before writing a
 ### Before / After
 
 <details>
-<summary><b>Without ASC</b> — AI-generated endpoint (common output)</summary>
+<summary><b>Without ASC</b> — common AI-generated endpoint</summary>
 
 ```javascript
 app.post('/users', (req, res) => {
   const { name, email, password } = req.body;
-  // No input validation
-  // SQL injection via string concatenation
+  // Missing input validation, SQL injection, plaintext password, stack leak
   const query = `INSERT INTO users (name, email, password)
                  VALUES ('${name}', '${email}', '${password}')`;
   db.run(query, (err) => {
     if (err) {
-      // Stack trace leaked to client
       res.status(500).json({ error: err.message, stack: err.stack });
     } else {
-      // Password returned in response
       res.json({ name, email, password, message: 'User created' });
     }
   });
 });
 ```
-Issues: no input validation, SQL injection, plaintext password stored and returned, internal error details leaked, no auth check.
 </details>
 
 <details>
-<summary><b>With ASC</b> — same prompt, rules active</summary>
+<summary><b>With ASC</b> — same prompt, rules + hooks active</summary>
 
 ```javascript
 app.post('/users', authenticate, async (req, res) => {
@@ -89,61 +117,74 @@ app.post('/users', authenticate, async (req, res) => {
   res.status(201).json({ name, email });
 });
 ```
-Validated input, parameterized query, hashed password, safe error response, auth middleware, no sensitive data in response.
 </details>
 
 ---
 
-## Configuration & Overrides
+## Benchmarks (Indicative)
 
-By default, ASC operates out of the box with zero per-project files (`solo` vs `team-guest` context detected read-only).
+Measured against baseline without rules/hooks on `claude-opus-4-6` (`n=1–2` per task; see [benchmarks/RESULTS.md](benchmarks/RESULTS.md) for raw logs, limitations, and headless Antigravity CLI `copyAuditViolations=0` verification):
 
-Overrides (such as project profiles, dependency/repository allowlists, or duplicate-code thresholds) are stored out-of-repo under `~/.config/agentic-senior-core/projects/<hash>/` via `asc profile`, or optionally inside `.asc/` for repositories that adopt ASC directly.
-
-**[Read the Configuration Guide](docs/CONFIGURATION.md)**
+| Task Category | LOC Delta | Tokens | Duration |
+|---|---|---|---|
+| Simple tasks (`greenfield-api`, `refactor-bloat`) | `0%` | `-3%` to `-8%` | `-2%` to `-13%` |
+| Complex tasks (`auth-endpoint`, `crud-refactor`) | **`-18%`** | **`-12%` to `-30%`** | **`-18%`** |
 
 ---
 
-## Commands & CLI
+## Zero-Footprint Configuration
 
-ASC provides 8 orthogonal meta-commands (7 active by default + `/asc-pentest` opt-in):
+ASC runs with zero repository files by default. On startup, it inspects repository context read-only (`CODEOWNERS`, hook managers, existing agent rules, design system packages, multi-author Git history) to select `solo` or `team-guest` defaults (`team-guest` silences subjective aesthetic UI notes while keeping security, engineering, and accessibility checks active).
+
+Per-project overrides live outside the repository under `~/.config/agentic-senior-core/projects/<hash>/` via `asc profile`:
+
+```bash
+asc profile                          # Show detected profile and out-of-repo config path
+asc profile --set team-guest         # Force team-guest zero-footprint mode
+asc profile --ui-aesthetic off       # Disable subjective aesthetic slop notes
+asc profile --copy-audit block       # Enforce strict Stop page-copy checks (advisory | block | off)
+asc profile --allow-dep uuid         # Allowlist a dependency out-of-repo
+```
+
+Repositories that explicitly adopt ASC can optionally commit `.asc/dedup-config.json` or `.asc/dependency-allowlist.json` in the project root. **[Configuration Guide](docs/CONFIGURATION.md)**
+
+---
+
+## Commands & Skills
+
+ASC ships 8 orthogonal workflows (7 active by default + `/asc-pentest` opt-in with `disable-model-invocation: true`):
 
 | Command | Domain Focus | Operational Mechanism |
 |---|---|---|
-| `/asc` | Architecture & Meta | Codebase fingerprinting, adaptive preferences, debt ledger, and skill authoring pressure-testing. |
-| `/asc-develop` | Lifecycle & Planning | Greenfield scaffolding, brownfield features, 1-hop execution plans (`Ruling:` execution), subagent dispatch, and refactoring. |
-| `/asc-review` | Quality & Security | Production PR reviews, deep vulnerability audits (OWASP / ASI), and token-level clone deduplication. |
-| `/asc-test` | Testing & Debugging | 4-phase systematic root-cause debugging, Iron Law of TDD, verification gates, and regression proofs. |
-| `/asc-backend` | Backend Architecture | REST/GraphQL APIs, RFC 9457 contracts, database indexing/transactions/migrations, and service resilience. |
-| `/asc-deploy` | Deployment & Infra | Multi-stage Docker, CI/CD pipelines, Kubernetes probes, Vercel/Edge, Coolify/VPS, and cPanel hosting targets. |
-| `/asc-ui` | Frontend Engineering | Anti-card-soup data-to-structure mapping (`<ol>`, `<table>`, `divide-y`), token reuse, 4 data states, and WCAG AA accessibility. |
-| `/asc-pentest` | Security Verification (Opt-In) | Dynamic application security testing (DAST), authorization scope gates, Pentest Task Trees, and OWASP API Top 10 stateful fuzzing. |
+| `/asc` | Architecture & Meta | Codebase fingerprinting, adaptive preferences, debt scanning, and skill pressure-testing. |
+| `/asc-develop` | Lifecycle & Planning | Greenfield scaffolding, brownfield features, 1-hop execution plans, subagent dispatch, and refactoring. |
+| `/asc-review` | Quality & Security | PR reviews, OWASP / ASI security audits, cross-caller safety, and clone deduplication. |
+| `/asc-test` | Testing & Debugging | 4-phase root-cause debugging, TDD cycle, verification gates, and regression proofs. |
+| `/asc-backend` | Backend Architecture | REST/GraphQL APIs, RFC 9457 error envelopes, database indexing/transactions/migrations, and resilience. |
+| `/asc-deploy` | Deployment & Infra | Multi-stage Docker, CI/CD pipelines, Kubernetes probes, Vercel/Edge, VPS, and cPanel hosting targets. |
+| `/asc-ui` | Frontend Engineering | Anti-card-soup mapping (`<ol>`, `<table>`, `divide-y`), token reuse, 4 data states, and WCAG 2.2 AA. |
+| `/asc-pentest` | Security Verification (Opt-In) | Explicit `/asc-pentest` invocation only: DAST, authorization scope gates, BOLA/IDOR matrices, and API fuzzing. |
 
-### Mechanical Enforcement & Lifecycle Hooks
+### Lifecycle Hook Manifests by Host
 
-ASC enforces quality through deterministic hooks rather than relying on prompt compliance alone:
-
-- **Google Antigravity (App, CLI, IDE)**: Native protojson lifecycle hooks (`<plugin_root>/hooks.json`):
-  - `PreToolUse`: Intercepts unvetted dependencies and blocks unauthorized git commits/pushes.
-  - `PostInvocation`: Flags UI Card Soup ($\ge 3$ consecutive card grids without semantic tables/steppers) and warns on production edits during bug investigations prior to reproduction commands.
-  - `Stop`: Blocks turn completion when source code was modified without a subsequent verification command.
-- **Claude Code, Codex CLI, Copilot CLI**: Plugin lifecycle hooks (`hooks/hooks.json`) executing pre-tool dependency checks, duplicate code scans, and advisory pulse reminders.
-- **Universal Git Pre-Commit Hook**: Automatically installed via `asc global` or `asc adapter` (`~/.asc/global-hooks/pre-commit`), enforcing token-level clone checks (`jscpd`) and typed ESLint auto-fixes across all IDEs (Cursor, Windsurf, Zed, Cline, Kilo Code, Roo Code).
-
-**[See all available CLI Options and Agent Commands](docs/INSTALLATION.md#commands--cli)**
+- **Google Antigravity (App, CLI, IDE)**: Root [hooks.json](.agents/plugins/agentic-senior-core/hooks.json) (`SessionStart`, `PreInvocation`, `PreToolUse`, `PostInvocation`, `Stop`).
+- **Claude Code**: `.claude-plugin/plugin.json` + [hooks/hooks.json](.agents/plugins/agentic-senior-core/hooks/hooks.json) (`SessionStart`, `SubagentStart`, `PreToolUse`, `PostToolUse`, `PreCompact`).
+- **OpenAI Codex CLI**: `.codex-plugin/plugin.json` + [hooks/codex-hooks.json](.agents/plugins/agentic-senior-core/hooks/codex-hooks.json) (with `commandWindows` support).
+- **GitHub Copilot CLI**: `hooks/copilot-hooks.json`.
 
 ---
 
 ## Documentation Index
 
-- **[Installation & Supported Hosts](docs/INSTALLATION.md)** - Setup instructions for Google Antigravity, Claude Code, Codex, Copilot, Cursor, OpenCode, Roo, and 17+ others.
-- **[Configuration Overrides](docs/CONFIGURATION.md)** - How to configure `.asc/dedup-config.json` and `.asc/dependency-allowlist.json`.
-- **[Architecture & Philosophy](docs/architecture.md)** - Two-tier multi-host design, hook specifications, grounding standards, and cache-safety invariants.
-- **[Benchmarks](benchmarks/RESULTS.md)** - Empirical performance and token reduction measurements.
-- **[Grounding](docs/GROUNDING.md)** - Formal verified citations behind every rule (OWASP, Google Engineering Practices, USENIX).
+- **[Installation & Supported Hosts](docs/INSTALLATION.md)** — Setup for Claude Code, Antigravity, Codex, Copilot, Cursor, OpenCode, Roo Code, and 18+ editors.
+- **[Configuration Overrides](docs/CONFIGURATION.md)** — Out-of-repo profiles, `ASC_CACHE_SAFE=1`, optional `.asc/dedup-config.json`, and dependency/repository allowlists.
+- **[Architecture & Philosophy](docs/architecture.md)** — Two-tier design, lifecycle hook contracts, prompt-cache safety, and standard citations.
+- **[Agent Portability](docs/agent-portability.md)** — Host capability matrix across plugin-tier and instruction-tier tools.
+- **[Benchmarks](benchmarks/RESULTS.md)** — Token, LOC, and UI audit measurements with methodology notes.
+- **[Grounding](docs/GROUNDING.md)** — Empirical references behind every rule (OWASP, Google Engineering Practices, USENIX).
 
 ---
 
 ## Works With Other Plugins
 
-ASC covers security boundaries, architectural layering, testing discipline, API design, database integrity, accessibility, infrastructure, and resilience. Minimalism plugins reduce output volume; ASC enforces engineering safety on what remains. Use them together without conflict.
+ASC focuses on security boundaries, architectural layering, testing discipline, API/database contracts, accessibility, infrastructure, and resilience. Pair it with minimal style or token-tuning plugins without conflict.
