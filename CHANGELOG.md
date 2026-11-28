@@ -1,5 +1,13 @@
 # Changelog
 
+## 6.27.1
+
+### Fixed
+- **PowerShell `--stack` Delimiter Parsing (`lib/cli/commands/learn.mjs`, `lib/core/adaptive-preferences.mjs`, `hooks/core/evidence-store.cjs`, `lib/opencode-plugin/agentic-senior-core.js`)**:
+  - Normalized `stackTags` splitting on `/[,\s]+/` with deduplication so unquoted comma-separated values passed through PowerShell and Windows `.cmd` shims (`--stack ts,js` arriving as `"ts js"`) match repository stack languages accurately during `SessionStart`.
+- **Linux POSIX Test Hash Parity (`tests/opencode.test.mjs`)**:
+  - Switched `OpenCode V2 setup(ctx)` from manual `.toLowerCase()` path hashing to canonical `getProjectHash(tmpDir)` so mixed-case temp directories on Linux runners match `resolveRepoHash()`.
+
 ## 6.27.0
 
 ### Added, Split & Hardened
