@@ -57,10 +57,10 @@ Never accept claims of correctness or test coverage without fresh execution evid
 1. **Mode 1 — Production PR Review (Clean as You Code):**
    - Inspect `git diff --stat`, grep callers of any changed signature/return contract outside the diff, and verify tests updated alongside changed logic.
    - Run linter and test suite fresh (`ascx npm test`, `pytest`, `dotnet test`).
-   - Audit new/changed lines and impacted callers in priority order: Design -> Functionality & Concurrency -> Complexity -> Tests -> Naming/Comments/Copy. Require a concrete failing input or broken caller for every finding.
+   - Audit new/changed lines and impacted callers in priority order: Design -> Functionality & Concurrency -> Complexity -> Tests -> Naming/Comments/Copy. On large diffs (`> 400 LOC`), triage by risk tier instead of reading linearly; inspect AI-authored diffs for auth-without-authz (`A01:2025`), unverified new dependencies (`A03:2025`), mock-only tests, and copy-paste drift. Require a concrete failing input or broken caller for every finding.
 2. **Mode 2 — Security & Trust-Boundary Audit:**
    - Run dependency vulnerability scanners (`npm audit`, `pip-audit`, `cargo audit`, `dotnet list package --vulnerable`).
-   - Audit trust boundaries: DTO allowlists (CWE-915), parameterized queries, resource-level authz, SSRF URL checks, and OWASP Agentic risks (ASI01–ASI06).
+   - Audit trust boundaries: DTO allowlists (CWE-915), parameterized queries, resource-level authz, SSRF URL checks, and OWASP Agentic risks (ASI01–ASI10).
    - Scan for hardcoded secrets, untracked stub markers (`ASC-STUB:` missing `[ASC-DEBT-xxx]`), and unsafe sinks (`eval`, `shell=True`, `pickle.load`).
 3. **Mode 3 — Clone, Smell & Language Hygiene Audit:**
    - Run `asc dedup` / `jscpd` for Rule-of-Three clones and inspect for God Services, Feature Envy, Primitive Obsession, dead exports, and mixed-language prose/comments.

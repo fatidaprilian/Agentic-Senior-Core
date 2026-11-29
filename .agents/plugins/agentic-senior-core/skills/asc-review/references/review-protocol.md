@@ -14,6 +14,8 @@ Operational workflow for conducting fast, objective code reviews grounded in Goo
    4. **Tests:** Meaningful happy-path and failure-mode assertions matching changed behavior (no mocked units under test or relaxed assertions).
    5. **Naming, Comments & Copy:** Clear identifiers, rationale-only comments, and single-language purity.
 3. **Clean as You Code (New-Diff & Caller Focus):** Apply strict blocking gates to added/modified lines and any untouched caller broken by a changed signature, return value, or contract (grep callers before approval). Pre-existing debt untouched by the PR should be logged separately (or tagged when deferred) rather than blocking unrelated bug fixes or features.
+4. **Large-Diff Triage (`> 400 LOC`):** Defect detection drops sharply past ~400 changed lines. When reviewing large diffs, triage by risk tier (DB migrations & schemas -> auth/DTO boundaries -> concurrency & transactions -> domain logic -> UI/wiring) rather than inspecting line-by-line from top to bottom or flooding output with minor style nitpicks.
+5. **AI-Authored Diff Blind Spots:** Treat high-velocity AI-generated diffs as unverified drafts that frequently compile and pass happy-path tests while hiding defects: check explicitly for *auth-without-authz* (authenticated routes missing object/tenant ownership checks, `A01:2025`), unverified new packages (slopsquatting, `A03:2025`), tests that assert only mock interactions instead of real contracts, and copied helper blocks accumulating across files.
 
 ---
 

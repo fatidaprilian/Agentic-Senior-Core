@@ -38,4 +38,5 @@ Every asynchronous view, table, or list must explicitly handle all four states:
    - Icon-only buttons require `aria-label` describing the action (`aria-label="Close panel"`), with inner SVG marked `aria-hidden="true"`.
 4. **Reduced Motion:** Under `@media (prefers-reduced-motion: reduce)`, replace travel/parallax motion with instant or cross-fade state changes rather than applying a global `0.01ms` duration kill that strips loading, focus, or error feedback.
 5. **Touch Gesture Safety:** Custom sliders, drag surfaces, and scrollable control strips must declare explicit `touch-action` and clear active drag state on `pointercancel`, lost pointer capture, and `blur`.
+6. **Focus Not Obscured (`SC 2.4.11`):** On layouts with sticky headers, side banners, or fixed bars, apply `scroll-padding-top` (and `scroll-margin-top` on anchors) so keyboard-focused elements are never hidden behind fixed chrome.
 
