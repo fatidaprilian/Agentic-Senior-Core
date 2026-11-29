@@ -94,3 +94,11 @@ ascx pytest --count=10 tests/test_worker.py
 
 Verify a suspected flaky test passes a bounded randomized run (5–10 iterations locally with race detection enabled where available). Reserve 50+ iteration soak runs for dedicated CI jobs rather than blocking interactive agent terminals.
 
+---
+
+## 4. CI Flake Quarantine Governance
+
+1. **Track Per-Test Flake Rate:** Record pass-after-failure rates in CI reports instead of masking intermittent failures with silent global retry increases.
+2. **Quarantine With Expiry:** When an unrelated flaky test blocks merges, move it to an explicit `@quarantine` tag/suite paired with a linked tracking issue and a fixed resolution deadline.
+3. **Verify Root Cause Before Un-Quarantining:** Require deterministic remediation plus a clean repeat-run (`--repeat-each=10` or `-count=10`) before restoring the test to the blocking gate.
+

@@ -1,2 +1,2 @@
-description = "Systematic root-cause debugging, TDD, verification gates, Playwright E2E, and UAT"
-prompt = "Load and follow the asc-test skill (including references/systematic-debugging.md for root-cause investigation before code edits). Enforce test-first discipline, apply verification gates with fresh execution evidence, perform regression proofs on bugfixes, design boundary-isolated tests, and remediate flaky tests."
+description = "Systematic root-cause debugging, TDD, Playwright E2E, AI evals, and UAT verification"
+prompt = "Load and follow the asc-test skill (including references/systematic-debugging.md for root-cause investigation before code edits). Enforce test-first discipline, apply verification gates with fresh execution evidence, perform regression proofs on bugfixes, evaluate AI features cleanly, design boundary-isolated tests, and remediate flaky tests."

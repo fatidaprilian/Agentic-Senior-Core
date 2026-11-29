@@ -31,6 +31,9 @@ Prefer real implementations or stateful test doubles over fragile call-count moc
 3. **Boundary Stubs:** Fixed responses for external third-party HTTP endpoints (e.g., Stripe API, GitHub OAuth).
 4. **Spy/Call Mocks (Use with caution):** Asserting `expect(spy).toHaveBeenCalledWith(...)` couples tests to internal call order. Use only when the side-effect *is* the contract (e.g., verifying an audit log event was dispatched).
 
+### 2.3 Ephemeral Real Dependencies (`Testcontainers`)
+Do not replace production engines with incompatible in-memory substitutes (such as SQLite in-memory in place of PostgreSQL) when testing database or cache semantics. Run ephemeral real service containers (`Testcontainers` or isolated Docker services for PostgreSQL and Valkey/Redis) at the integration boundary to verify Row-Level Security (`RLS`), unique/exclusion constraints, row locking (`FOR UPDATE`), schema migrations, and Transactional Outbox atomicity.
+
 ---
 
 ## 3. Test Isolation & Hermetic State

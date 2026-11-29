@@ -1,7 +1,7 @@
 ---
 name: asc-test
 description: >
-  Trigger this skill when the user is: debugging errors or crashes, investigating bugs, writing unit/integration/E2E tests, UAT checklists, or fixing flaky tests. Also trigger when the user says: "write a test", "TDD", "fix this bug", "why is this failing", "error 500", "flaky test", "E2E test", "playwright", "UAT", "regression test", "bikin tes", "benerin bug", "kok error", "kenapa gagal", "tes gagal terus". Also trigger on files matching: `*.test.*`, `*.spec.*`, `tests/*`, `__tests__/*`, or `e2e/*`.
+  Trigger this skill when the user is: debugging errors or crashes, investigating bugs, writing unit/integration/E2E tests, UAT checklists, AI evals, or fixing flaky tests. Also trigger when the user says: "write a test", "TDD", "fix this bug", "why is this failing", "error 500", "flaky test", "E2E test", "playwright", "AI eval", "LLM eval", "UAT", "regression test", "bikin tes", "benerin bug", "kok error", "kenapa gagal", "tes gagal terus". Also trigger on files matching: `*.test.*`, `*.spec.*`, `tests/*`, `__tests__/*`, or `e2e/*`.
 ---
 
 # Testing, TDD & Verification (`asc-test`)
@@ -51,6 +51,7 @@ Before writing tests, running suites, or claiming verification:
 | Playwright E2E, `@axe-core/playwright` a11y & multi-user contexts | `references/e2e-playwright.md` |
 | Acceptance criteria, UAT checklists & edge case quads | `references/uat.md` |
 | Flaky tests, timing race conditions & bounded repeat stress checks | `references/flaky-tests.md` |
+| AI / LLM feature evaluations, golden datasets, `pass^k` & judge calibration | `references/ai-evals.md` |
 
 *Do NOT write test assertions or declare claims until the matching reference is loaded.*
 

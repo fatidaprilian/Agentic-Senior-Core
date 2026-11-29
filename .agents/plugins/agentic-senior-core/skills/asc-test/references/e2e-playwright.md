@@ -13,11 +13,11 @@ Never write browser test steps by guessing selectors or UI timing.
 │ 1. RECONNAISSANCE│ ───► │  2. VERIFY DOM   │ ───► │   3. EXECUTE     │
 └──────────────────┘      └──────────────────┘      └──────────────────┘
 Navigate to route         Capture rendered DOM      Target resilient
-Wait for networkidle      or test snapshot          user-facing locator
+Web-first assertion       or test snapshot          user-facing locator
 ```
 
 ### 1.1 The Inspection Protocol
-1. **Navigate and Settle:** Navigate to the target URL and wait for asynchronous network activity to stabilize (`networkidle` or specific locator hydration).
+1. **Navigate and Assert Readiness:** Navigate to the target URL and wait for specific UI readiness using web-first assertions (`await expect(locator).toBeVisible()`) or `page.waitForResponse(...)`. Avoid `waitUntil: 'networkidle'`—Playwright discourages it because SSE, WebSocket streams, analytics beacons, and AI streaming endpoints cause hangs or flaky timeouts.
 2. **Inspect Rendered State:** Extract the accessibility tree or screenshot to inspect the actual DOM elements currently visible to users.
 3. **Select Resilient Locators:** Use Playwright's user-facing locator hierarchy:
    - Priority 1: `page.getByRole('button', { name: 'Deploy' })`
@@ -80,16 +80,18 @@ When running tests in parallel or in multi-branch environments, avoid hardcoded 
 
 ---
 
-## 4. Test State Setup: API Seeding Over UI Form Clicking
+## 4. Test State Setup: API Seeding, `storageState` & Clock Control
 
-Do not use browser UI steps to set up prerequisite data for every test.
+Do not use browser UI steps to set up prerequisite data or login flows for every test.
 
 - **Slow & Brittle:** Logging in via UI form $\to$ clicking through 5 wizards $\to$ creating a project $\to$ finally testing the billing page.
 - **Fast & Resilient:** Seed prerequisite users, workspaces, or API keys directly via database fixtures or HTTP API calls (`request.post('/api/test/seed')`), then navigate straight to the billing page.
+- **Reuse Auth State (`storageState`):** Authenticate once in a setup project (`auth.setup.ts`), save session cookies and localStorage with `page.context().storageState({ path })`, and attach `storageState` to worker projects so specs start authenticated.
+- **Deterministic Browser Time (`page.clock.install()`):** For timers, debounced searches, countdowns, or token-expiration UI, freeze and advance time using Playwright's Clock API (`await page.clock.install()`, `await page.clock.fastForward(...)`) instead of waiting in real time.
 
 ---
 
-## 5. Enterprise E2E Gates: Accessibility, Multi-User Contexts & Visual Stability
+## 5. Enterprise E2E Gates: Accessibility, Multi-User Contexts, Visual Stability & CI Sharding
 
 1. **Automated Accessibility Gate (`@axe-core/playwright`)**:
    If `@axe-core/playwright` is installed in the project, run automated WCAG 2.2 AA scans on primary rendered views and fail on `critical` or `serious` violations:
@@ -105,5 +107,7 @@ Do not use browser UI steps to set up prerequisite data for every test.
 2. **Multi-User Isolation & RBAC Contexts**:
    Verify authorization boundaries across distinct browser contexts (`const ctxA = await browser.newContext(); const ctxB = await browser.newContext();`) rather than logging out and back in within one page. Assert User B cannot view or mutate User A's active resources in live UI sessions.
 3. **Visual Snapshot Stability**:
-   Before asserting `toHaveScreenshot()`, mask volatile nodes (timestamps, dynamic UUIDs, relative timers) via `mask: [page.getByTestId('timestamp')]` and wait for fonts/animations (`animations: 'disabled'`) to prevent false-positive pixel diffs.
+   Before asserting `toHaveScreenshot()`, mask volatile nodes (timestamps, dynamic UUIDs, relative timers) via `mask: [page.getByTestId('timestamp')]` and disable CSS animations (`animations: 'disabled'`) to prevent false-positive pixel diffs.
+4. **CI Sharding & Trace Artifacts**:
+   Shard long browser suites across CI workers (`npx playwright test --shard=1/4 --reporter=blob`), combine shards with `npx playwright merge-reports`, and keep `trace: 'on-first-retry'` enabled so failed CI runs retain DOM snapshots, console errors, and network logs.
 
