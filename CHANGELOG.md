@@ -1,5 +1,23 @@
 # Changelog
 
+## 6.27.2
+
+### Added & Refined
+- **System Design Reference & Routing (`skills/asc-backend/references/system-design.md`, `rules/agentic-senior-core.md`, `skills/asc-backend/SKILL.md`, `skills/asc-develop/SKILL.md`, `commands/asc-backend.*`, `eval/routing-eval.json`)**:
+  - Added 2025–2026 empirical System Design guidance covering 7 operational pillars (modular monolith default, bounded fan-out and hedged reads, backoff with jitter and cell isolation, fencing tokens and Transactional Outbox with Kafka KRaft, Valkey/Memcache leases, PostgreSQL 17/18 PgBouncer `max_prepared_statements` and `SET LOCAL` RLS, W3C Trace Context/OpenTelemetry, and AI token/recursion caps) plus a 6-step lightweight ADR checklist.
+  - Added explicit non-trivial System Design delegation to `/asc-backend` inside always-on `rules/agentic-senior-core.md`, `skills/asc/SKILL.md`, `asc-develop`, slash commands, and `54`-case routing evaluation coverage.
+- **2025–2026 Upgrades Across Testing, Pentesting, Code Review & UI Skills (`skills/asc-test/`, `skills/asc-pentest/`, `skills/asc-review/`, `skills/asc-ui/`, `docs/GROUNDING.md`)**:
+  - `asc-test` (`12 -> 13` references): replaced `networkidle` with web-first assertions and added `storageState` auth reuse, `page.clock.install()`, and CI `blob`/trace sharding in `e2e-playwright.md`; added ephemeral `Testcontainers` integration guidance in `test-design.md`, CI flake quarantine governance in `flaky-tests.md`, and new `references/ai-evals.md` (`pass@k` vs `pass^k` and calibrated LLM-as-judge rules).
+  - `asc-pentest` (`8 -> 9` references): added `references/ai-agentic-security.md` (OWASP LLM Top 10:2025 & Agentic `ASI01–ASI10`), OAuth 2.1 strict removals and WebAuthn/Passkey checks in `auth-session-client.md`, `COOP`/`CORP`/`Sec-Fetch-Site` and `CSWSH` in `dast-baseline.md`, and GraphQL batching plus HTTP/2 desync baseline checks in `fuzzing-dsl.md`.
+  - `asc-review` & `asc-ui`: added Large-Diff Triage (`> 400 LOC`), AI-Authored Diff Blind Spots, Outbox dual-write, and pooled `SET LOCAL` checks inside the 4 existing `asc-review` references (`ASI01–ASI10`), plus Tailwind v4 `@theme`, Core Web Vitals `INP <= 200ms`, and WCAG 2.2 `SC 2.4.11` (`scroll-padding-top`) in `asc-ui`.
+
+### Fixed & Calibrated
+- **Learning Loop Signal Wiring, Disk Reconciliation & Behavioral Calibration (`hooks/core/evidence-store.cjs`, `hooks/core/pre-tool-eval.cjs`, `hooks/core/post-edit-eval.cjs`, `hooks/core/session-context.cjs`, `lib/cli/commands/{profile,learn,insights}.mjs`)**:
+  - Wired `explicit_override` from `asc profile --allow-dep` and repeated `dep-duplicate-review` installs, excluded delta-only (`loc-delta`, `new-file-size`) and `git-commit-push-gate` events from polluting precision stats, and added disk-state re-checking (`inspectFileActiveRules()`) on `Stop` and stale `SessionStart` across hosts.
+  - Recalibrated `MIN_CONFIRMED_SAMPLE` to `5` (`60`-day default window) with a `3`-consecutive-override fast-path demote for non-security blocks, moved `frozenPrefs` (`900`-char line-safe cap) and nudges ahead of optional repo scans, added `24h` nudge cooldown and `asc learn dismiss [--all]` (`14d`), fixed backtick `snake_case` leak false positives, and added token-overlap clustering for cross-repo promotion candidates.
+- **Hook Accuracy, Profile Bot Filtering & Test Isolation (`hooks/hosts/antigravity/stop-verify-gate.js`, `hooks/lib/known-security-patterns.json`, `hooks/project-profile.cjs`, `tests/*.test.mjs`)**:
+  - Added background `run_command` task completion tracking in `Stop` Verification Gate, plan-aware wide-edit handling in `Scope Drift` (while still blocking unrequested sensitive files), tightened `timing-unsafe-compare` to avoid non-secret `.key`/`cacheKey` false positives, filtered bot and same-author GitHub noreply commits with mtime/ref-aware caching in `project-profile.cjs`, isolated hook tests under temp `ASC_CONFIG_HOME`, and synchronized `README.md`, `docs/CONFIGURATION.md`, and slash commands.
+
 ## 6.27.1
 
 ### Fixed

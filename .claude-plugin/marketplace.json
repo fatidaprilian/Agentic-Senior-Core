@@ -8,7 +8,7 @@
       "name": "agentic-senior-core",
       "source": "./.agents/plugins/agentic-senior-core",
       "description": "Universal AI coding rules, decision ladder, and deterministic engineering hooks.",
-      "version": "6.27.1"
+      "version": "6.27.2"
     }
   ]
 }
