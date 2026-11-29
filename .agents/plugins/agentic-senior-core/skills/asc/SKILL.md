@@ -18,7 +18,7 @@ Agentic Senior Core organizes operational guidance into focused, non-overlapping
 2. **`/asc-develop`**: Greenfield scaffolding, brownfield feature execution (`Ruling:` protocol), subagent orchestration, and structured refactoring.
 3. **`/asc-review`**: Clean code review, complexity/resource/DTO enforcement, Conventional Comments PR evaluation, OWASP audits, and clone checks.
 4. **`/asc-test`**: Systematic root-cause debugging, TDD, verification gates, Playwright E2E, UAT checklists, regression proofs, and flaky test remediation.
-5. **`/asc-backend`**: Backend engineering for REST/GraphQL APIs, SQL indexing/transactions/migrations, and network resilience.
+5. **`/asc-backend`**: System design (6-step ADR, modular monolith default, Outbox/fencing) and backend engineering for REST/GraphQL APIs, SQL indexing/transactions/migrations, and network resilience.
 6. **`/asc-deploy`**: Deployment and infrastructure standards for Docker, CI/CD, Kubernetes, Vercel/Edge, Coolify/VPS, and cPanel hosting.
 7. **`/asc-ui`**: Semantic frontend engineering, layout shell/action boundaries, token/primitive reuse, 4-state data contracts, mobile touch targets, and WCAG 2.2 accessibility.
 8. **`/asc-pentest` (Opt-In)**: Authorized dynamic security verification: scope gates, Pentest Task Trees, multi-principal BOLA/IDOR matrices, and OWASP API Top 10 stateful fuzzing.
@@ -46,7 +46,8 @@ Customize AI coding behavior and design preferences dynamically without pollutin
 ### Workflow
 - **Elicit Baseline Preferences**: Use `asc bootstrap` to store project slop-pattern bans out-of-repo (`~/.config/agentic-senior-core/projects/<projectHash>/adaptive_preferences.json`, or `--local` when explicitly requested for solo repos).
 - **Learn from Corrections**: Automatic 2-track learning is ON by default per repo identity key (`remote.origin.url` / `git-common-dir`): Track 1 deterministically tunes/demotes noisy gates at 3-outcome thresholds; Track 2 surfaces proactive capture nudges (`asc learn record --summary "..."` or `/asc learn`). Project-specific context never leaks globally; context-free rules proven across `>= 2` repos require explicit user approval (`asc learn promote --approve`).
-- **Privacy Controls**: Inspect with `asc insights`; toggle or wipe with `asc learn off`, `asc learn on`, `asc learn clear [--all]`, or `ASC_LEARN_MODE=ephemeral`.
+- **Chat-Native Capture**: When a user states a reusable preference or corrects a repeated habit directly in conversation (e.g., *"never create barrel files here"*), propose a one-line rule summary and execute `asc learn record --summary "..."` once confirmed—do not force the user to type CLI flags manually.
+- **Privacy Controls**: Inspect with `asc insights`; toggle, dismiss active nudges (`14d` cooldown), or wipe with `asc learn off`, `asc learn on`, `asc learn dismiss`, `asc learn clear [--all]`, or `ASC_LEARN_MODE=ephemeral`.
 
 ---
 
@@ -81,7 +82,7 @@ asc dedup           # Scan codebase for Rule-of-Three structural/token clones
 asc profile         # Inspect or configure zero-footprint out-of-repo project profile
 asc bootstrap       # Configure out-of-repo project UI/architecture baseline bans (use --local for in-repo .agents/)
 asc insights        # Inspect 3-outcome gate precision, git reverts, and learning status
-asc learn           # Manage evidence learning (off/on/clear/record/shadow/promote)
+asc learn           # Manage evidence learning (off/on/clear/record/shadow/promote/dismiss)
 asc preview <html/> # Open static HTML mockup or capture headless browser screenshot
 asc uninstall       # Clean up adapter files and hooks
 ```

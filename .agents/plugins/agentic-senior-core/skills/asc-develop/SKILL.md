@@ -31,7 +31,8 @@ Before drafting multi-step plans, asking clarifying questions, or dispatching su
 
 ### Step 2: Architecture & Implementation Hierarchy
 1. Apply the 1–6 Decision Ladder to every module (needed $\rightarrow$ reuse $\rightarrow$ stdlib $\rightarrow$ installed dep $\rightarrow$ single function $\rightarrow$ minimal code).
-2. Implement core domain models and services before transport controllers.
+2. For system-level architecture choices (monolith vs services, caching, async queues/outbox, multi-tenancy, scaling), consult `/asc-backend` (`references/system-design.md`) and draft a 6-step Lightweight ADR first.
+3. Implement core domain models and services before transport controllers.
 3. For frontend views, follow `/asc-ui` and honor enclosing layout shell boundaries (zero duplicate navbars, headers, or root wrappers). Keep UI text concise and single-language.
 4. Add an automated quality gate workflow (lint, type-check, test).
 

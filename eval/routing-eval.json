@@ -1,5 +1,5 @@
 {
-  "description": "Routing evaluation dataset: 51 diverse prompts (English + Indonesian) mapped to all 8 Meta-Skills",
+  "description": "Routing evaluation dataset: 54 diverse prompts (English + Indonesian) mapped to all 8 Meta-Skills",
   "cases": [
     {
       "id": "ui-01",
@@ -101,6 +101,21 @@
     {
       "id": "be-06",
       "prompt": "Add an Idempotency-Key guard and integer minor units for our payment webhook endpoint.",
+      "expected_skill": "asc-backend"
+    },
+    {
+      "id": "be-07",
+      "prompt": "System design: should we start as a modular monolith or split microservices, and how do we stop cache stampedes on hot keys?",
+      "expected_skill": "asc-backend"
+    },
+    {
+      "id": "be-08",
+      "prompt": "Prevent dual-write data loss between PostgreSQL and our message queue using Transactional Outbox and idempotent consumers.",
+      "expected_skill": "asc-backend"
+    },
+    {
+      "id": "be-09",
+      "prompt": "Desain sistem multi-tenant pakai PostgreSQL RLS di belakang PgBouncer dan token-bucket rate limit supaya tenant lain tidak kena imbas.",
       "expected_skill": "asc-backend"
     },
 

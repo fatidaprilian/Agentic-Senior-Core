@@ -1,7 +1,7 @@
 ---
 name: asc-backend
 description: >
-  Trigger this skill when working on: REST APIs, GraphQL APIs, SQL queries, database indexing, transactions, migrations, or service resilience. Also trigger when the user says: "design this API", "optimize query", "database transaction", "add retry logic", "add pagination", "handle errors", "kok lambat banget". Also trigger when editing files matching: `*.sql` or database migration files.
+  Trigger this skill when working on: system design, REST or GraphQL APIs, SQL queries, caching, message queues, multi-tenancy, database indexing, transactions, migrations, or service resilience. Also trigger when the user says: "system design", "architecture", "design this API", "optimize query", "database transaction", "add retry logic", "add pagination", "rate limit", "outbox", "scaling", "handle errors", "desain sistem", "arsitektur", "kok lambat banget". Also trigger when editing files matching: `*.sql` or database migration files.
 ---
 
 # Backend API, Database & Resilience (`asc-backend`)
@@ -39,6 +39,7 @@ Before modifying database schemas, writing API contracts, or writing retry logic
 
 | Domain | Scope & Trigger | Mandatory Reference Path |
 |---|---|---|
+| **System Design** | Modular monolith vs services, caching/stampede, outbox/durable execution, multi-tenancy, load shedding, 6-step ADR | `references/system-design.md` |
 | **API Design** | REST semantics, cursor pagination, RFC 9457 problem details, GraphQL DataLoader | `references/api.md` |
 | **Database** | B-Tree indexing, N+1 prevention, row locking (`FOR UPDATE`), expand-and-contract migrations | `references/database.md` |
 | **Resilience** | Outbound timeouts, full jitter backoff, circuit breakers, hard vs soft dependencies | `references/resilience.md` |

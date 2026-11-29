@@ -36,6 +36,7 @@ Before writing code, stop at the lowest step that holds:
 - Match existing structure and analogous modules before creating new folders; confirm scope/contract changes first.
 - Wrap atomic writes in transactions; flag shared mutable state.
 - Boundary typing & DTO isolation: ban unsafe boundary escape hatches and never bind persistence entities directly to API I/O; use explicit DTOs and allowlists (CWE-915).
+- Non-trivial system design (scale, consistency, queues, multi-service): load `/asc-backend` before writing code (6-step ADR, modular monolith default, Outbox/fencing).
 - Frontend & UI work: load `/asc-ui` before writing markup or styles (enforces token and component reuse, layout shell and action boundaries, zero data echoing, 4-state data contracts, pending mutation feedback, and WCAG 2.2 AA).
 
 ## Error Handling & Observability
@@ -56,7 +57,7 @@ Before writing code, stop at the lowest step that holds:
 ## Domain References & Skills (On-Demand)
 Execute diagnostic/audit skills (`/asc-test`, `/asc-review`, `/asc-pentest`) before implementation skills (`/asc-develop`, `/asc-ui`, `/asc-backend`, `/asc-deploy`):
 - **Testing, TDD & Verification** → `/asc-test`
-- **API Design, Database & Resilience** → `/asc-backend`
+- **System Design, API Design, Database & Resilience** → `/asc-backend`
 - **Infrastructure, Containers, CI/CD & Deployment** → `/asc-deploy`
 - **Frontend UI/UX Engineering** → `/asc-ui`
 - **Engineering Lifecycle & Features** → `/asc-develop`

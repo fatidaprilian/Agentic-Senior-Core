@@ -18,7 +18,7 @@ describe('Routing Evaluation & Skill Trigger Disambiguation', () => {
     const data = JSON.parse(raw);
 
     assert.ok(Array.isArray(data.cases), 'eval dataset must contain cases array');
-    assert.strictEqual(data.cases.length, 51, 'must contain exactly 51 evaluation cases');
+    assert.strictEqual(data.cases.length, 54, 'must contain exactly 54 evaluation cases');
 
     const counts = {};
     for (const c of data.cases) {
@@ -28,13 +28,19 @@ describe('Routing Evaluation & Skill Trigger Disambiguation', () => {
       counts[c.expected_skill] = (counts[c.expected_skill] || 0) + 1;
     }
 
-    // Verify all 7 skills are adequately represented
+    // Verify all 8 skills are adequately represented
     for (const skill of allSkills) {
       assert.ok(
         (counts[skill] || 0) >= 6,
         `Skill ${skill} must have at least 6 test cases in eval dataset`
       );
     }
+
+    // Verify system-design.md exists and is linked from asc-backend/SKILL.md
+    const backendSkill = await fs.readFile(path.join(skillsDir, 'asc-backend', 'SKILL.md'), 'utf8');
+    const systemDesignRef = await fs.stat(path.join(skillsDir, 'asc-backend', 'references', 'system-design.md')).catch(() => null);
+    assert.ok(systemDesignRef && systemDesignRef.size > 500, 'asc-backend/references/system-design.md must exist');
+    assert.ok(backendSkill.includes('references/system-design.md'), 'asc-backend/SKILL.md must route to references/system-design.md');
   });
 
   it('verifies skill descriptions adhere to trigger-only discipline', async () => {

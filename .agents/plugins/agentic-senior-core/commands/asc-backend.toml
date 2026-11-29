@@ -1,2 +1,2 @@
-description = "Backend standards for APIs, database queries, migrations, and resilience"
-prompt = "Load and follow the asc-backend skill. Apply standards for REST/GraphQL API design, database N+1/transactions/migrations, and service resilience."
+description = "System design (6-step ADR) and backend standards for APIs, databases, migrations, and resilience"
+prompt = "Load and follow the asc-backend skill. Apply system design (6-step ADR, modular monolith default, Outbox/fencing) and backend standards for REST/GraphQL API design, database N+1/transactions/migrations, and service resilience."
