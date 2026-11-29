@@ -28,6 +28,15 @@ describe('Polyglot Security Patterns', () => {
     }
 
     const byId = Object.fromEntries(data.patterns.map((pattern) => [pattern.id, new RegExp(pattern.regex, 'i')]));
+    assert.ok(byId['timing-unsafe-compare'].test('password === inputPassword'));
+    assert.ok(byId['timing-unsafe-compare'].test('clientSecret !== expectedSecret'));
+    assert.ok(byId['timing-unsafe-compare'].test('apiKey === headerKey'));
+    assert.ok(byId['timing-unsafe-compare'].test('auth_token == reqToken'));
+    assert.ok(byId['timing-unsafe-compare'].test('hmac === expectedHmac'));
+    assert.equal(byId['timing-unsafe-compare'].test("e.key === 'Escape'"), false);
+    assert.equal(byId['timing-unsafe-compare'].test('cacheKey === targetKey'), false);
+    assert.equal(byId['timing-unsafe-compare'].test('pendingNudgeKey === targetKey'), false);
+    assert.equal(byId['timing-unsafe-compare'].test('tokenCount === 0'), false);
     assert.ok(byId['potential-ssrf'], 'must detect user-controlled outbound requests');
     assert.ok(byId['potential-log-injection'], 'must detect direct user-controlled log values');
     assert.ok(byId['xss-dangerous-html'].test('<div dangerouslySetInnerHTML={{ __html: html }} />'));

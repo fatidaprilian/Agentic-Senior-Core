@@ -143,7 +143,7 @@ asc doctor                           # Verify manifests, run live hook dry-runs,
 asc profile --scan                   # Fingerprint stack, layers, import flow, and test conventions
 asc profile --set team-guest         # Force team-guest zero-footprint mode
 asc insights                         # Inspect 3-outcome gate precision, git reverts, and learning state
-asc learn off|on|clear               # Toggle or wipe per-repo evidence learning
+asc learn off|on|dismiss|clear       # Toggle, snooze nudges (14d), or wipe per-repo learning
 asc learn promote                    # Review context-free rules eligible across >= 2 repos
 ```
 
@@ -160,11 +160,11 @@ ASC ships 8 orthogonal workflows (7 active by default + `/asc-pentest` opt-in wi
 | `/asc` | Architecture & Meta | Codebase fingerprinting, adaptive preferences, debt scanning, and skill pressure-testing. |
 | `/asc-develop` | Lifecycle & Planning | Greenfield scaffolding, brownfield features, 1-hop execution plans, subagent dispatch, and refactoring. |
 | `/asc-review` | Quality & Security | PR reviews, OWASP / ASI security audits, cross-caller safety, and clone deduplication. |
-| `/asc-test` | Testing & Debugging | 4-phase root-cause debugging, TDD cycle, verification gates, and regression proofs. |
-| `/asc-backend` | Backend Architecture | REST/GraphQL APIs, RFC 9457 error envelopes, database indexing/transactions/migrations, and resilience. |
+| `/asc-test` | Testing & Debugging | 4-phase root-cause debugging, TDD, Playwright E2E, Testcontainers, AI evals (`pass^k`), and regression proofs. |
+| `/asc-backend` | System Design & Backend | 6-step lightweight ADR, modular monolith default, REST/GraphQL, RFC 9457, SQL indexing/Outbox/fencing, and resilience. |
 | `/asc-deploy` | Deployment & Infra | Multi-stage Docker, CI/CD pipelines, Kubernetes probes, Vercel/Edge, VPS, and cPanel hosting targets. |
 | `/asc-ui` | Frontend Engineering | Anti-card-soup mapping (`<ol>`, `<table>`, `divide-y`), token reuse, 4 data states, and WCAG 2.2 AA. |
-| `/asc-pentest` | Security Verification (Opt-In) | Explicit `/asc-pentest` invocation only: DAST, authorization scope gates, BOLA/IDOR matrices, and API fuzzing. |
+| `/asc-pentest` | Security Verification (Opt-In) | Explicit `/asc-pentest` invocation only: DAST, OAuth 2.1/Passkeys, CSWSH, AI/Agentic (`ASI01–ASI10`), BOLA/IDOR, and fuzzing. |
 
 ### Lifecycle Hook Manifests by Host
 

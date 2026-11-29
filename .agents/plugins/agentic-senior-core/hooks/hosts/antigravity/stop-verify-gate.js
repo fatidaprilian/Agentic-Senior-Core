@@ -9,10 +9,11 @@ const { normalizeEditToolCall } = require('../../path-util.cjs');
 const { auditUiFile } = require('../../page-copy-audit.cjs');
 const { resolveProjectProfile } = require('../../project-profile.cjs');
 const { flushUnaddressedHits, clearEphemeralEvidence, getLearningMode } = require('../../core/evidence-store.cjs');
+const { inspectFileActiveRules } = require('../../core/post-edit-eval.cjs');
 
 const UI_EXTENSIONS = new Set(['tsx', 'jsx', 'html', 'css', 'vue', 'svelte', 'razor', 'cshtml', 'php']);
 const WIDE_EDIT_FILE_THRESHOLD = 10;
-const WIDE_EDIT_PROMPT_ALLOW = /(?:refactor|migrat|rename|across|multiple|bulk|batch|\ball\b|repo|project|codebase|semua|seluruh)/i;
+const WIDE_EDIT_PROMPT_ALLOW = /(?:refactor|migrat|rename|across|multiple|bulk|batch|\ball\b|repo|project|codebase|semua|seluruh|implement|execute|proceed|apply|lakukan|jalankan|kerjakan|paket|lengkap|approved)/i;
 
 const SENSITIVE_SCOPE_RULES = [
   {
@@ -41,9 +42,10 @@ function isCopyAuditBlocking(workspaceRoot) {
   return resolveProjectProfile(workspaceRoot).ui.copyAudit === 'block';
 }
 
-function detectScopeDrift(editedFiles, workspaceRoot, userPrompt) {
+function detectScopeDrift(editedFiles, workspaceRoot, userPrompt, options = {}) {
   if (!editedFiles || editedFiles.size === 0) return null;
   const prompt = String(userPrompt || '');
+  const allowWideEdits = Boolean(options.allowWideEdits);
   const root = workspaceRoot ? path.resolve(workspaceRoot) : '';
   const flaggedSensitive = [];
 
@@ -62,7 +64,9 @@ function detectScopeDrift(editedFiles, workspaceRoot, userPrompt) {
     }
   });
 
-  const wideEditCount = editedFiles.size >= WIDE_EDIT_FILE_THRESHOLD && !WIDE_EDIT_PROMPT_ALLOW.test(prompt)
+  const wideEditCount = (!allowWideEdits
+    && editedFiles.size >= WIDE_EDIT_FILE_THRESHOLD
+    && !WIDE_EDIT_PROMPT_ALLOW.test(prompt))
     ? editedFiles.size
     : 0;
 
@@ -83,7 +87,11 @@ function detectScopeDrift(editedFiles, workspaceRoot, userPrompt) {
 function allowStop(workspaceRoot) {
   if (workspaceRoot) {
     try {
-      flushUnaddressedHits(workspaceRoot);
+      flushUnaddressedHits(workspaceRoot, {
+        recheckFile: function (fp) {
+          return inspectFileActiveRules(fp, workspaceRoot);
+        },
+      });
       if (getLearningMode(workspaceRoot) === 'ephemeral') {
         clearEphemeralEvidence(workspaceRoot);
       }
@@ -138,6 +146,7 @@ function run(data) {
     let lastSourceEditIdx = -1;
     let lastUiEditIdx = -1;
     let alreadyWarnedScopeDrift = false;
+    let hasPlanApprovalContext = /(?:The user has approved this document|Comments on artifact URI)/i.test(lastUserPrompt);
     const editedFiles = new Set();
     const editedUiFiles = new Set();
 
@@ -152,6 +161,10 @@ function run(data) {
       for (let j = 0; j < step.tool_calls.length; j++) {
         const tc = step.tool_calls[j];
         if (!tc || !tc.name) continue;
+        if (tc.name === 'exit_plan_mode') {
+          hasPlanApprovalContext = true;
+          continue;
+        }
         if (tc.name === 'run_command' || tc.name === 'Bash' || tc.name === 'run_shell_command') continue;
 
         const args = tc.args || {};
@@ -188,6 +201,7 @@ function run(data) {
           const cmdLine = args.CommandLine || args.command || args.cmd || '';
           let output = '';
           let failed = false;
+          let bgTaskId = '';
           for (let k = i + 1; k < steps.length; k++) {
             const resStep = steps[k];
             if (!resStep) continue;
@@ -197,10 +211,24 @@ function run(data) {
               output += (resStep.content || '') + '\n';
               break;
             }
-            if (typeof resStep.content === 'string') output += resStep.content + '\n';
+            if (typeof resStep.content === 'string') {
+              output += resStep.content + '\n';
+              const bgMatch = resStep.content.match(/Tool is running as a background task with task id:\s*([^\s\r\n]+)/i);
+              if (bgMatch) bgTaskId = bgMatch[1];
+            }
           }
-          const exitMatch = output.match(/Command exited with code (\d+)/i);
-          if (exitMatch && parseInt(exitMatch[1], 10) !== 0) failed = true;
+          if (!failed && bgTaskId) {
+            for (let m = i + 1; m < steps.length; m++) {
+              const bgStep = steps[m];
+              if (!bgStep || typeof bgStep.content !== 'string') continue;
+              if (bgStep.content.includes(bgTaskId) && /finished with result:/i.test(bgStep.content)) {
+                output += '\n' + bgStep.content;
+                break;
+              }
+            }
+          }
+          const exitMatches = Array.from(output.matchAll(/Command exited with code (\d+)/gi));
+          if (exitMatches.length > 0 && parseInt(exitMatches[exitMatches.length - 1][1], 10) !== 0) failed = true;
           postEditCommands.push({ stepIdx: i, cmdLine, failed, output });
         }
       }
@@ -264,7 +292,9 @@ function run(data) {
 
     const scopeDriftMode = resolveProjectProfile(primaryWorkspace).hooks.scopeDrift;
     if (scopeDriftMode !== 'off' && !alreadyWarnedScopeDrift) {
-      const driftSummary = detectScopeDrift(editedFiles, primaryWorkspace, lastUserPrompt);
+      const driftSummary = detectScopeDrift(editedFiles, primaryWorkspace, lastUserPrompt, {
+        allowWideEdits: hasPlanApprovalContext,
+      });
       if (driftSummary) {
         const driftReason = '[ASC Scope Drift] Detected ' + driftSummary
           + '. Confirm these edits were intentional and disclose them in your final summary (or revert unintended changes).';

@@ -9,7 +9,11 @@ const {
   evaluateTrack1AutoTuning,
   buildFrozenPreferencesBlock,
   buildLearningNudge,
+  flushUnaddressedHits,
 } = require('./evidence-store.cjs');
+const { inspectFileActiveRules } = require('./post-edit-eval.cjs');
+
+const STALE_HIT_AGE_MS = 30 * 60 * 1000;
 
 function resolvePluginRoot() {
   return process.env.PLUGIN_ROOT || process.env.CLAUDE_PLUGIN_ROOT || path.resolve(__dirname, '..', '..');
@@ -70,25 +74,24 @@ function buildSessionContext(workspaceRoot, pluginRoot, options = {}) {
 
   let detectedLanguages = [];
   const codebaseProfile = scanCodebaseProfile(workspaceRoot);
-  if (codebaseProfile.formatted) {
-    blocks.push(codebaseProfile.formatted);
-  }
   if (Array.isArray(codebaseProfile.languages)) {
     detectedLanguages = codebaseProfile.languages;
   }
-
   const registry = scanComponentRegistry(workspaceRoot);
-  if (registry.formatted) {
-    blocks.push(registry.formatted);
-  }
 
   try {
+    flushUnaddressedHits(workspaceRoot, {
+      onlyOlderThanMs: STALE_HIT_AGE_MS,
+      recheckFile: function (fp) {
+        return inspectFileActiveRules(fp, workspaceRoot);
+      },
+    });
     evaluateTrack1AutoTuning(workspaceRoot);
     const frozenPrefs = buildFrozenPreferencesBlock(workspaceRoot, detectedLanguages);
     if (frozenPrefs.text) {
       blocks.push(frozenPrefs.text);
     }
-    const nudge = buildLearningNudge(workspaceRoot);
+    const nudge = buildLearningNudge(workspaceRoot, { markShown: true });
     if (nudge) {
       blocks.push(nudge);
     }
@@ -96,6 +99,13 @@ function buildSessionContext(workspaceRoot, pluginRoot, options = {}) {
     if (process.env.ASC_DEBUG === '1') {
       process.stderr.write('[asc-session] learning context failed: ' + err.message + '\n');
     }
+  }
+
+  if (codebaseProfile.formatted) {
+    blocks.push(codebaseProfile.formatted);
+  }
+  if (registry.formatted) {
+    blocks.push(registry.formatted);
   }
 
   if (blocks.length === 0) {

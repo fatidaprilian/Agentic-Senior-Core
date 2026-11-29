@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const { getProjectConfigDir, normalizeEditToolCall } = require('../path-util.cjs');
 const { resolveProjectProfile } = require('../project-profile.cjs');
-const { recordEvidence, getEffectiveRuleMode } = require('./evidence-store.cjs');
+const { recordEvidence, readEvidence, getEffectiveRuleMode } = require('./evidence-store.cjs');
 
 let knownDuplicates = new Set();
 let reviewDuplicates = new Set();
@@ -111,18 +111,20 @@ function hasNoVerifyFlag(command) {
   return /\bgit\b[^;&\r\n]*\b(?:commit|push)\b[^;&\r\n]*(?:--no-verify\b|\s-n(?:\s|$))/i.test(String(command || ''));
 }
 
-function finalizeDecision(workspaceRoot, { action, reason, ruleId, ext = '', target = '' }) {
+function finalizeDecision(workspaceRoot, { action, reason, ruleId, ext = '', target = '', skipEvidence = false }) {
   const defaultSeverity = (action === 'deny' || action === 'force_ask') ? 'block' : 'advisory';
   const effective = getEffectiveRuleMode(workspaceRoot, ruleId, defaultSeverity);
 
-  recordEvidence(workspaceRoot, {
-    kind: 'hook_hit',
-    rule: ruleId,
-    severity: effective === 'shadow' ? 'shadow' : defaultSeverity,
-    action: effective === 'shadow' ? 'shadow' : action,
-    ext,
-    target,
-  });
+  if (!skipEvidence) {
+    recordEvidence(workspaceRoot, {
+      kind: 'hook_hit',
+      rule: ruleId,
+      severity: effective === 'shadow' ? 'shadow' : defaultSeverity,
+      action: effective === 'shadow' ? 'shadow' : action,
+      ext,
+      target,
+    });
+  }
 
   if (effective === 'shadow') {
     return { action: 'allow', ruleId, shadow: true };
@@ -577,6 +579,7 @@ function evaluatePreTool({ toolName = '', toolInput = {}, command = '', workspac
       return finalizeDecision(workspaceRoot, {
         action: 'force_ask',
         ruleId: 'git-commit-push-gate',
+        skipEvidence: true,
         reason: '[ASC Gate] Confirm git commit/push was explicitly requested by the user this turn.',
       });
     }
@@ -661,6 +664,21 @@ function evaluatePreTool({ toolName = '', toolInput = {}, command = '', workspac
   }
 
   if (reviewOnly.length > 0) {
+    const recentReviewHits = readEvidence(workspaceRoot, { windowDays: 1 });
+    for (let i = 0; i < reviewOnly.length; i++) {
+      const depTarget = reviewOnly[i];
+      const alreadyWarned = recentReviewHits.some(function (ev) {
+        return ev.kind === 'hook_hit' && ev.rule === 'dep-duplicate-review' && ev.target === depTarget;
+      });
+      if (alreadyWarned) {
+        recordEvidence(workspaceRoot, {
+          kind: 'hook_outcome',
+          rule: 'dep-duplicate-review',
+          outcome: 'explicit_override',
+          target: depTarget,
+        });
+      }
+    }
     const reasons = reviewOnly.map(function (dep) {
       return "'" + dep + "': " + (reviewReasons[dep] || 'native alternative exists; confirm the package-specific need');
     }).join(' ');

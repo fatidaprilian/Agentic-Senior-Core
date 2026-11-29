@@ -12,6 +12,7 @@ import {
 import opencodePlugin from '../lib/opencode-plugin/agentic-senior-core.js';
 import { runInsightsCommand } from '../lib/cli/commands/insights.mjs';
 import { runLearnCommand } from '../lib/cli/commands/learn.mjs';
+import { runProfileCommand } from '../lib/cli/commands/profile.mjs';
 
 const requireCJS = createRequire(import.meta.url);
 const pathUtil = requireCJS('../.agents/plugins/agentic-senior-core/hooks/path-util.cjs');
@@ -199,11 +200,27 @@ describe('Priority #5: Repo Identity Key, Evidence Log, 3-Outcome Tuning & Cross
       evidenceStore.recordEvidence(repoA, { kind: 'hook_outcome', rule: 'pre-write-secret', outcome: 'explicit_override' });
     }
 
-    // Insufficient sample (n=9) never demotes
-    for (let i = 0; i < 9; i++) {
+    // Insufficient sample (n=4 < MIN_CONFIRMED_SAMPLE=5, consecutive=2 < 3) never demotes
+    for (let i = 0; i < 2; i++) {
+      evidenceStore.recordEvidence(repoA, { kind: 'hook_hit', rule: 'dep-duplicate-block', severity: 'block' });
+      evidenceStore.recordEvidence(repoA, { kind: 'hook_outcome', rule: 'dep-duplicate-block', outcome: 'confirmed_fix' });
+    }
+    for (let i = 0; i < 2; i++) {
       evidenceStore.recordEvidence(repoA, { kind: 'hook_hit', rule: 'dep-duplicate-block', severity: 'block' });
       evidenceStore.recordEvidence(repoA, { kind: 'hook_outcome', rule: 'dep-duplicate-block', outcome: 'explicit_override' });
     }
+
+    // Fast-path: 3 consecutive overrides demote non-security block rule even when n < MIN_CONFIRMED_SAMPLE
+    const fastRepo = path.join(tmpRoot, 'fast-demote');
+    makeGitRepo(fastRepo, 'https://github.com/acme/fast-demote.git');
+    for (let i = 0; i < 3; i++) {
+      evidenceStore.recordEvidence(fastRepo, { kind: 'hook_hit', rule: 'writing-gate-vague', severity: 'block' });
+      evidenceStore.recordEvidence(fastRepo, { kind: 'hook_outcome', rule: 'writing-gate-vague', outcome: 'explicit_override' });
+    }
+    const fastTuned = evidenceStore.evaluateTrack1AutoTuning(fastRepo);
+    assert.ok(fastTuned.autoDemotedRules.includes('writing-gate-vague'));
+    const fastCommit = evaluatePreTool({ command: 'git commit -m "wip"', workspaceRoot: fastRepo, isShell: true });
+    assert.equal(fastCommit.action, 'advisory');
 
     // Advisory rule >= 30% override -> CANDIDATE DISABLE / TIGHTEN
     for (let i = 0; i < 7; i++) {
@@ -252,7 +269,7 @@ describe('Priority #5: Repo Identity Key, Evidence Log, 3-Outcome Tuning & Cross
     assert.ok(bShadowEvents.some((e) => e.severity === 'shadow'));
   });
 
-  it('records git_revert, --no-verify override, dedup override, confirmed_fix on re-edit, and auto-allowlists repeated dep overrides', () => {
+  it('records git_revert, --no-verify override, dedup override, confirmed_fix on re-edit, and auto-allowlists repeated dep overrides', async () => {
     const ws = path.join(tmpRoot, 'proj-signals');
     fs.mkdirSync(ws, { recursive: true });
 
@@ -273,6 +290,9 @@ describe('Priority #5: Repo Identity Key, Evidence Log, 3-Outcome Tuning & Cross
     fs.writeFileSync(dupFile, '// asc-dedup:ignore -- intentional\n' + 'const x = 1;\n'.repeat(55), 'utf8');
     evaluateSingleDedup('Write', { file_path: dupFile, content: fs.readFileSync(dupFile, 'utf8') }, ws);
 
+    // asc profile --allow-dep records explicit_override for blocked/reviewed dependency
+    await runProfileCommand(['--allow-dep', 'left-pad', '--json'], { cwd: ws });
+
     // 3 overrides on dep-duplicate-review auto-allowlists axios
     for (let i = 0; i < 3; i++) {
       evidenceStore.recordEvidence(ws, { kind: 'hook_outcome', rule: 'dep-duplicate-review', outcome: 'explicit_override', target: 'axios' });
@@ -288,6 +308,7 @@ describe('Priority #5: Repo Identity Key, Evidence Log, 3-Outcome Tuning & Cross
     assert.ok(events.some((e) => e.kind === 'hook_outcome' && e.rule === 'git-pre-commit-gate' && e.outcome === 'explicit_override'));
     assert.ok(events.some((e) => e.kind === 'hook_outcome' && e.rule === 'ui-mixed-neutral' && e.outcome === 'confirmed_fix'));
     assert.ok(events.some((e) => e.kind === 'hook_outcome' && e.rule === 'dedup-clone' && e.outcome === 'explicit_override'));
+    assert.ok(events.some((e) => e.kind === 'hook_outcome' && e.rule === 'dep-duplicate-block' && e.outcome === 'explicit_override' && e.target === 'left-pad'));
   });
 
   it('blocks project context leaks from global promotion, nudges on clusters, and supports asc insights / asc learn CLI', async () => {
@@ -299,6 +320,7 @@ describe('Priority #5: Repo Identity Key, Evidence Log, 3-Outcome Tuning & Cross
     assert.equal(evidenceStore.analyzeRuleContextLeak('Never mutate src/orders/service.ts directly').contextFree, false);
     assert.equal(evidenceStore.analyzeRuleContextLeak('Check table `tbl_ledger_entries` before delete').contextFree, false);
     assert.equal(evidenceStore.analyzeRuleContextLeak('Avoid bug from JIRA-412 yesterday in this repo').contextFree, false);
+    assert.equal(evidenceStore.analyzeRuleContextLeak('Use `http_only` cookies and `snake_case` Python helpers').contextFree, true);
     assert.equal(evidenceStore.analyzeRuleContextLeak('Validate controller inputs with zod schemas').contextFree, true);
 
     // Record project-specific rule in both repos -> MUST never appear in global candidates
@@ -332,14 +354,87 @@ describe('Priority #5: Repo Identity Key, Evidence Log, 3-Outcome Tuning & Cross
     // Trigger 2 git reverts in repo3 to surface SessionStart Jalur 2 nudge + stack-filtered global preference injection
     evidenceStore.recordEvidence(repo3, { kind: 'git_revert', target: 'checkout.ts', ext: 'ts' });
     evidenceStore.recordEvidence(repo3, { kind: 'git_revert', target: 'cart.ts', ext: 'ts' });
-    const session = buildSessionContext(repo3, resolvePluginRoot(), { includeRules: false, maxChars: 4000 });
+    const session = buildSessionContext(repo3, resolvePluginRoot(), { includeRules: false, maxChars: 400 });
     assert.match(session.text, /\[ASC Active Preferences\]/);
     assert.match(session.text, /Validate inputs with zod/);
     assert.match(session.text, /\[ASC Learning\] 2 git reverts detected/);
 
+    // 24h cooldown suppresses immediate duplicate nudge at SessionStart, while asc insights still surfaces it
+    const sessionRepeat = buildSessionContext(repo3, resolvePluginRoot(), { includeRules: false, maxChars: 4000 });
+    assert.equal(sessionRepeat.text.includes('[ASC Learning] 2 git reverts detected'), false);
+
     const insights = await runInsightsCommand(['--json'], { cwd: repo3 });
     assert.equal(insights.learningMode, 'on');
     assert.equal(insights.reverts.length, 2);
+    assert.match(insights.pendingNudge, /2 git reverts detected/);
+
+    // asc learn dismiss suppresses the nudge explicitly
+    const dismissRes = await runLearnCommand(['dismiss', '--json'], { cwd: repo3 });
+    assert.equal(dismissRes.dismissed, true);
+    const insightsAfterDismiss = await runInsightsCommand(['--json'], { cwd: repo3 });
+    assert.equal(insightsAfterDismiss.pendingNudge, '');
+  });
+
+  it('reconciles manual disk fixes at Stop, excludes loc-delta from false confirmed_fix, truncates prefs safely, and clusters paraphrased global rules', async () => {
+    const ws = path.join(tmpRoot, 'disk-recheck');
+    const rA = path.join(tmpRoot, 'cluster-a');
+    const rB = path.join(tmpRoot, 'cluster-b');
+    makeGitRepo(ws, 'https://github.com/acme/disk-recheck.git');
+    makeGitRepo(rA, 'https://github.com/acme/cluster-a.git');
+    makeGitRepo(rB, 'https://github.com/acme/cluster-b.git');
+
+    const { inspectFileActiveRules } = requireCJS('../.agents/plugins/agentic-senior-core/hooks/core/post-edit-eval.cjs');
+
+    // UI hit in File A (fixed manually on disk) and File B (left unfixed on disk)
+    const fileA = path.join(ws, 'FixedCard.tsx');
+    const fileB = path.join(ws, 'BrokenCard.tsx');
+    const badContent = '<div className="bg-slate-100 text-gray-800">Card</div>';
+    fs.writeFileSync(fileA, badContent, 'utf8');
+    fs.writeFileSync(fileB, badContent, 'utf8');
+    evaluateSingleEdit('Write', { file_path: fileA, content: badContent }, ws);
+    evaluateSingleEdit('Write', { file_path: fileB, content: badContent }, ws);
+
+    // Manually fix fileA on disk without invoking AI edit tool
+    fs.writeFileSync(fileA, '<div className="bg-slate-100 text-slate-800">Card</div>', 'utf8');
+
+    // Trigger loc-delta in BigFile.js then do a tiny edit -> must NOT log false confirmed_fix
+    const bigFile = path.join(ws, 'BigFile.js');
+    fs.writeFileSync(bigFile, 'const x = 1;\n'.repeat(65), 'utf8');
+    evaluateSingleEdit('Write', { file_path: bigFile, content: fs.readFileSync(bigFile, 'utf8') }, ws);
+    evaluateSingleEdit('Edit', { file_path: bigFile, old_string: 'const x = 1;', new_string: 'const x = 2;' }, ws);
+
+    evidenceStore.flushUnaddressedHits(ws, {
+      recheckFile: (fp) => inspectFileActiveRules(fp, ws),
+    });
+
+    const events = evidenceStore.readEvidence(ws);
+    assert.ok(events.some((e) => e.kind === 'hook_outcome' && e.target === 'FixedCard.tsx' && e.rule === 'ui-mixed-neutral' && e.outcome === 'confirmed_fix'));
+    assert.ok(events.some((e) => e.kind === 'hook_outcome' && e.target === 'BrokenCard.tsx' && e.rule === 'ui-mixed-neutral' && e.outcome === 'unaddressed'));
+    assert.equal(events.some((e) => e.kind === 'hook_outcome' && e.rule === 'new-file-size' && e.outcome === 'confirmed_fix'), false);
+
+    // Line-safe truncation preserves whole rule lines within MAX_FROZEN_PREFS_CHARS
+    for (let i = 1; i <= 15; i++) {
+      addRule({
+        cwd: ws,
+        scope: 'project',
+        rule: {
+          pattern: `rule-${i}`,
+          type: 'taste',
+          reason: `Enforce domain boundary rule number ${i} with explicit handler checks across services`,
+          contextFree: true,
+        },
+      });
+    }
+    const frozen = evidenceStore.buildFrozenPreferencesBlock(ws);
+    assert.ok(frozen.text.length <= evidenceStore.MAX_FROZEN_PREFS_CHARS);
+    assert.ok(frozen.text.includes('(+'));
+    assert.equal(frozen.text.endsWith('...'), false);
+
+    // Token-overlap clustering combines paraphrased rules across 2 repos without merging opposite polarity
+    await runLearnCommand(['record', '--summary', 'Do not create barrel index files', '--pattern', 'no-barrel-files', '--json'], { cwd: rA });
+    await runLearnCommand(['record', '--summary', 'Avoid barrel index files in modules', '--pattern', 'avoid-barrel-files', '--json'], { cwd: rB });
+    const clustered = evidenceStore.scanGlobalPromotionCandidates({ minProjects: 2 });
+    assert.ok(clustered.some((c) => c.projectCount === 2 && /barrel/i.test(c.summary)));
   });
 
   it('prevents orphan project folders in ~/.config on temp workspaces and handles Linux XDG/case paths accurately', () => {

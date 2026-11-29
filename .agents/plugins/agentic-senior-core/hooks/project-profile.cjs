@@ -34,16 +34,78 @@ function hasDesignSystemSignal(root) {
   }
 }
 
+const BOT_AUTHOR_RE = /(?:\[bot\]|dependabot|renovate|github-actions|semantic-release-bot|noreply@anthropic\.com|noreply@openai\.com)/i;
+const repoContextCache = new Map();
+
+function buildRepoFingerprint(root) {
+  const markers = [
+    '.git/HEAD',
+    '.git/logs/HEAD',
+    '.git/index',
+    '.git/packed-refs',
+    'package.json',
+    '.github/CODEOWNERS',
+    'CODEOWNERS',
+    '.husky',
+    'AGENTS.md',
+    'CLAUDE.md',
+    'components.json',
+  ];
+  try {
+    const headRaw = fs.readFileSync(path.join(root, '.git', 'HEAD'), 'utf8').trim();
+    if (headRaw.startsWith('ref:')) {
+      markers.push('.git/' + headRaw.slice(4).trim());
+    }
+  } catch (_) {}
+  const parts = [];
+  for (let i = 0; i < markers.length; i++) {
+    try {
+      const st = fs.statSync(path.join(root, markers[i]));
+      parts.push(markers[i] + ':' + st.mtimeMs + ':' + st.size);
+    } catch (_) {
+      parts.push(markers[i] + ':0');
+    }
+  }
+  return parts.join('|');
+}
+
 function hasMultiAuthorGitHistory(root) {
   if (!fs.existsSync(path.join(root, '.git'))) return false;
   try {
-    const out = execFileSync('git', ['log', '-n', '25', '--format=%ae'], {
+    const out = execFileSync('git', ['log', '-n', '25', '--format=%an|%ae'], {
       cwd: root,
       stdio: 'pipe',
       timeout: 500,
     }).toString('utf8');
-    const authors = new Set(out.split(/\r?\n/).map((s) => s.trim().toLowerCase()).filter(Boolean));
-    return authors.size >= 2;
+    const lines = out.split(/\r?\n/).filter(Boolean);
+    const nonNoreplyByName = new Set();
+    const parsedAuthors = [];
+
+    for (let i = 0; i < lines.length; i++) {
+      const sep = lines[i].lastIndexOf('|');
+      const name = (sep >= 0 ? lines[i].slice(0, sep) : lines[i]).trim().toLowerCase();
+      const email = (sep >= 0 ? lines[i].slice(sep + 1) : '').trim().toLowerCase();
+      if (!email && !name) continue;
+      if (BOT_AUTHOR_RE.test(name) || BOT_AUTHOR_RE.test(email)) continue;
+      parsedAuthors.push({ name, email });
+      if (email && !email.endsWith('@users.noreply.github.com') && name) {
+        nonNoreplyByName.add(name);
+      }
+    }
+
+    const identities = new Set();
+    for (let i = 0; i < parsedAuthors.length; i++) {
+      const { name, email } = parsedAuthors[i];
+      if (email && !email.endsWith('@users.noreply.github.com')) {
+        identities.add(email);
+      } else if (email.endsWith('@users.noreply.github.com')) {
+        if (name && nonNoreplyByName.has(name)) continue;
+        identities.add(name ? 'name:' + name : email);
+      } else if (name) {
+        identities.add('name:' + name);
+      }
+    }
+    return identities.size >= 2;
   } catch (_) {
     return false;
   }
@@ -55,6 +117,12 @@ function detectRepoContext(workspaceRoot) {
 
   if (!fs.existsSync(root)) {
     return { detectedProfile: 'solo', signals };
+  }
+
+  const fingerprint = buildRepoFingerprint(root);
+  const cached = repoContextCache.get(root);
+  if (cached && cached.fingerprint === fingerprint) {
+    return cached.value;
   }
 
   if (existsAny(root, ['.github/CODEOWNERS', 'CODEOWNERS', '.gitlab/CODEOWNERS'])) {
@@ -79,7 +147,13 @@ function detectRepoContext(workspaceRoot) {
     signals.length >= 2
   ) ? 'team-guest' : 'solo';
 
-  return { detectedProfile, signals };
+  const result = { detectedProfile, signals };
+  repoContextCache.set(root, { fingerprint, value: result });
+  if (repoContextCache.size > 128) {
+    const firstKey = repoContextCache.keys().next().value;
+    if (firstKey) repoContextCache.delete(firstKey);
+  }
+  return result;
 }
 
 function loadProjectConfig(workspaceRoot) {

@@ -69,46 +69,51 @@ describe('Codex Plugin & Marketplace Support', () => {
     assert.equal(parsed.plugins[0].name, 'agentic-senior-core');
   });
 
-  it('hooks/hosts/codex/pre-tool.js parses apply_patch tool_input.command and emits clean exit 0 JSON without allow_tool or ask', () => {
+  it('hooks/hosts/codex/pre-tool.js parses apply_patch tool_input.command and emits clean exit 0 JSON without allow_tool or ask', async () => {
     const pluginDir = path.join(repositoryRoot, '.agents', 'plugins', 'agentic-senior-core');
     const codexPreTool = path.join(pluginDir, 'hooks', 'hosts', 'codex', 'pre-tool.js');
-    const codexEnv = { ...process.env, PLUGIN_ROOT: pluginDir, PLUGIN_DATA: path.join(repositoryRoot, '.codex-test') };
+    const tmpCfgHome = await fs.mkdtemp(path.join(os.tmpdir(), 'asc-codex-pre-cfg-'));
+    const codexEnv = { ...process.env, PLUGIN_ROOT: pluginDir, PLUGIN_DATA: path.join(repositoryRoot, '.codex-test'), ASC_CONFIG_HOME: tmpCfgHome };
 
-    // Official Codex apply_patch passes patch text in tool_input.command
-    const res = spawnSync(process.execPath, [codexPreTool], {
-      env: codexEnv,
-      input: JSON.stringify({
-        tool_name: 'apply_patch',
-        tool_input: {
-          command: '*** Begin Patch\n*** Update File: package.json\n@@\n+  "dependencies": { "left-pad": "^1.3.0" }\n*** End Patch',
-        },
-        cwd: repositoryRoot,
-      }),
-      encoding: 'utf8',
-    });
-    assert.equal(res.status, 0);
-    const out = JSON.parse(res.stdout.trim());
-    assert.equal(out.allow_tool, undefined);
-    assert.equal(out.deny_reason, undefined);
-    assert.equal(out.hookSpecificOutput.hookEventName, 'PreToolUse');
-    assert.equal(out.hookSpecificOutput.permissionDecision, 'deny');
-    assert.match(out.hookSpecificOutput.permissionDecisionReason, /left-pad/);
+    try {
+      // Official Codex apply_patch passes patch text in tool_input.command
+      const res = spawnSync(process.execPath, [codexPreTool], {
+        env: codexEnv,
+        input: JSON.stringify({
+          tool_name: 'apply_patch',
+          tool_input: {
+            command: '*** Begin Patch\n*** Update File: package.json\n@@\n+  "dependencies": { "left-pad": "^1.3.0" }\n*** End Patch',
+          },
+          cwd: repositoryRoot,
+        }),
+        encoding: 'utf8',
+      });
+      assert.equal(res.status, 0);
+      const out = JSON.parse(res.stdout.trim());
+      assert.equal(out.allow_tool, undefined);
+      assert.equal(out.deny_reason, undefined);
+      assert.equal(out.hookSpecificOutput.hookEventName, 'PreToolUse');
+      assert.equal(out.hookSpecificOutput.permissionDecision, 'deny');
+      assert.match(out.hookSpecificOutput.permissionDecisionReason, /left-pad/);
 
-    // Review-tier advisory emits additionalContext without permissionDecision:'allow'
-    const advRes = spawnSync(process.execPath, [codexPreTool], {
-      env: codexEnv,
-      input: JSON.stringify({
-        tool_name: 'Bash',
-        tool_input: { command: 'npm install lodash' },
-        cwd: repositoryRoot,
-      }),
-      encoding: 'utf8',
-    });
-    assert.equal(advRes.status, 0);
-    const advOut = JSON.parse(advRes.stdout.trim());
-    assert.equal(advOut.allow_tool, undefined);
-    assert.equal(advOut.hookSpecificOutput.permissionDecision, undefined);
-    assert.match(advOut.hookSpecificOutput.additionalContext, /\[ASC Review\]/);
+      // Review-tier advisory emits additionalContext without permissionDecision:'allow'
+      const advRes = spawnSync(process.execPath, [codexPreTool], {
+        env: codexEnv,
+        input: JSON.stringify({
+          tool_name: 'Bash',
+          tool_input: { command: 'npm install lodash' },
+          cwd: repositoryRoot,
+        }),
+        encoding: 'utf8',
+      });
+      assert.equal(advRes.status, 0);
+      const advOut = JSON.parse(advRes.stdout.trim());
+      assert.equal(advOut.allow_tool, undefined);
+      assert.equal(advOut.hookSpecificOutput.permissionDecision, undefined);
+      assert.match(advOut.hookSpecificOutput.additionalContext, /\[ASC Review\]/);
+    } finally {
+      await fs.rm(tmpCfgHome, { recursive: true, force: true });
+    }
   });
 
   it('hooks/hosts/codex/dedup-gate.js emits top-level decision:block on exit 0 when mode=block', async () => {

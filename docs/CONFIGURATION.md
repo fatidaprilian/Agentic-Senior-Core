@@ -42,15 +42,16 @@ asc profile --reset                  # Return to automatic read-only detection
 
 Evidence-backed learning is **ON by default** and strictly isolated per repository:
 
-- **3-Outcome Metrics & Auto-Tuning:** `evidence.jsonl` (auto-capped at 2,000 lines) records `hook_hit`, `hook_outcome` (`confirmed_fix`, `explicit_override`, `unaddressed`), `git_revert`, and `explicit_correction`. Rules with `>= 10` confirmed outcomes auto-demote noisy `block` gates at `>= 15%` override rate and flag `advisory` rules at `>= 30%`; protected security rules (`pre-write-secret`, `shell-pipe-to-shell`, `git-clone-insecure`, `sec-*`) never auto-demote.
-- **Cross-Project Privacy & Explicit Promotion:** Project-specific paths, database schemas, and incident notes stay locked in `<projectHash>`. Only context-free rules (`contextFree: true`) verified across `>= 2` distinct repos appear as candidates for explicit approval via `asc learn promote --approve`.
+- **3-Outcome Metrics & Auto-Tuning:** `evidence.jsonl` (auto-capped at 2,000 lines, `60`-day default window) records `hook_hit`, `hook_outcome` (`confirmed_fix`, `explicit_override`, `unaddressed`), `git_revert`, and `explicit_correction`. Pending outcomes are re-checked against actual files on disk at `Stop` and stale `SessionStart`. Rules with `>= 5` confirmed outcomes auto-demote noisy `block` gates at `>= 15%` override rate (or fast-path after `3` consecutive overrides) and flag `advisory` rules at `>= 30%`; protected security rules (`pre-write-secret`, `shell-pipe-to-shell`, `git-clone-insecure`, `sec-*`) never auto-demote.
+- **Cross-Project Privacy & Explicit Promotion:** Project-specific paths, database schemas, and incident notes stay locked in `<projectHash>`. Only context-free rules (`contextFree: true`) verified across `>= 2` distinct repos (with token-overlap clustering for paraphrased rules) appear as candidates for explicit approval via `asc learn promote --approve`.
 
 ```bash
-asc insights                         # View 3-outcome precision, git reverts, and active tuning
+asc insights                         # View 3-outcome precision, effective FP%, reverts, and active tuning
 asc learn status                     # Show learning mode and active shadow rules
 asc learn record --summary "..."     # Save a preference with context-leak checking
 asc learn shadow <ruleId> [--off]    # Test a rule silently in shadow mode
 asc learn promote [--approve <n>]    # Review or explicitly approve context-free global rules
+asc learn dismiss [--all]            # Snooze/dismiss active learning nudge (14d)
 asc learn off|on [--global]          # Disable or re-enable learning per repo or globally
 asc learn clear [--all]              # Wipe project (or all) evidence logs in one command
 ```

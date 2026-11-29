@@ -16,7 +16,12 @@ const { addAllowedDependency } = require('../project-profile.cjs');
 const MAX_EVIDENCE_LINES = 2000;
 const MAX_EVIDENCE_BYTES = 245760;
 const ROTATION_CHECK_INTERVAL = 50;
-const MIN_CONFIRMED_SAMPLE = 10;
+const MIN_CONFIRMED_SAMPLE = 5;
+const CONSECUTIVE_OVERRIDE_DEMOTE = 3;
+const DEFAULT_TUNING_WINDOW_DAYS = 60;
+const NUDGE_COOLDOWN_MS = 24 * 60 * 60 * 1000;
+const NUDGE_DISMISS_DAYS = 14;
+const MAX_FROZEN_PREFS_CHARS = 900;
 const BLOCK_DEMOTE_THRESHOLD = 0.15;
 const ADVISORY_TIGHTEN_THRESHOLD = 0.30;
 const AUTO_ALLOWLIST_THRESHOLD = 3;
@@ -82,6 +87,9 @@ function defaultLearningState() {
     autoAllowlistedTargets: [],
     recentHitsByFile: {},
     pendingNudge: '',
+    pendingNudgeKey: '',
+    dismissedNudgeKeys: {},
+    nudgeCooldowns: {},
   };
 }
 
@@ -250,7 +258,7 @@ function recordEvidence(workspaceRoot, event, options = {}) {
   }
 }
 
-function readEvidenceFromFile(filePath, { windowDays = 30 } = {}) {
+function readEvidenceFromFile(filePath, { windowDays = DEFAULT_TUNING_WINDOW_DAYS } = {}) {
   if (!fs.existsSync(filePath)) return [];
   let raw = '';
   try {
@@ -342,6 +350,7 @@ function computeRuleMetrics(events) {
         confirmedFix: 0,
         explicitOverride: 0,
         unaddressed: 0,
+        consecutiveOverrides: 0,
       };
     }
     return byRule[rule];
@@ -362,30 +371,46 @@ function computeRuleMetrics(events) {
       }
     } else if (ev.kind === 'hook_outcome') {
       const entry = ensureRule(ev.rule);
-      if (ev.outcome === 'confirmed_fix') entry.confirmedFix++;
-      else if (ev.outcome === 'explicit_override') entry.explicitOverride++;
-      else if (ev.outcome === 'unaddressed') entry.unaddressed++;
+      if (ev.outcome === 'confirmed_fix') {
+        entry.confirmedFix++;
+        entry.consecutiveOverrides = 0;
+      } else if (ev.outcome === 'explicit_override') {
+        entry.explicitOverride++;
+        entry.consecutiveOverrides++;
+      } else if (ev.outcome === 'unaddressed') {
+        entry.unaddressed++;
+      }
     }
   }
 
   return Object.values(byRule).map((item) => {
     const confirmedSample = item.confirmedFix + item.explicitOverride;
     const overrideRate = confirmedSample > 0 ? item.explicitOverride / confirmedSample : 0;
+    const effectiveTotal = confirmedSample + item.unaddressed;
+    const effectiveFalsePositiveRate = effectiveTotal > 0 ? (item.explicitOverride + item.unaddressed) / effectiveTotal : 0;
+    const protectedSec = isProtectedSecurityRule(item.rule);
+    const fastPathDemote = item.severity === 'block' && !protectedSec && item.consecutiveOverrides >= CONSECUTIVE_OVERRIDE_DEMOTE;
+
     let status = 'HEALTHY';
     if (item.severity === 'shadow' && item.hits === 0) {
       status = 'SHADOW';
+    } else if (fastPathDemote || (item.severity === 'block' && !protectedSec && confirmedSample >= MIN_CONFIRMED_SAMPLE && overrideRate >= BLOCK_DEMOTE_THRESHOLD)) {
+      status = 'AUTO-DEMOTED';
     } else if (confirmedSample < MIN_CONFIRMED_SAMPLE) {
       status = 'INSUFFICIENT SAMPLE';
-    } else if (item.severity === 'block' && overrideRate >= BLOCK_DEMOTE_THRESHOLD && !isProtectedSecurityRule(item.rule)) {
-      status = 'AUTO-DEMOTED';
     } else if (item.severity === 'advisory' && overrideRate >= ADVISORY_TIGHTEN_THRESHOLD) {
       status = 'CANDIDATE DISABLE / TIGHTEN';
     }
-    return Object.assign({}, item, { confirmedSample, overrideRate, status });
+    return Object.assign({}, item, {
+      confirmedSample,
+      overrideRate,
+      effectiveFalsePositiveRate,
+      status,
+    });
   }).sort((a, b) => (b.hits + b.confirmedSample) - (a.hits + a.confirmedSample) || a.rule.localeCompare(b.rule));
 }
 
-function evaluateTrack1AutoTuning(workspaceRoot, { windowDays = 30 } = {}) {
+function evaluateTrack1AutoTuning(workspaceRoot, { windowDays = DEFAULT_TUNING_WINDOW_DAYS } = {}) {
   const events = readEvidence(workspaceRoot, { windowDays });
   const metrics = computeRuleMetrics(events);
   const autoDemotedRules = [];
@@ -429,13 +454,14 @@ function evaluateTrack1AutoTuning(workspaceRoot, { windowDays = 30 } = {}) {
         debugLog('autoAllowlist', err);
       }
     }
-    const nudge = computeNudgeFromData(workspaceRoot, events, reverts, corrections, autoDemotedRules, candidateDisableRules);
+    const nudgeObj = computeNudgeFromData(workspaceRoot, events, reverts, corrections, autoDemotedRules, candidateDisableRules, autoAllowlistedTargets);
     saveLearningState(workspaceRoot, {
       autoDemotedRules,
       candidateDisableRules,
       autoAllowlistedTargets,
       lastEvaluatedAt: new Date().toISOString(),
-      pendingNudge: nudge,
+      pendingNudge: nudgeObj.text,
+      pendingNudgeKey: nudgeObj.key,
     });
   }
 
@@ -484,7 +510,7 @@ function trackRecentHit(workspaceRoot, filePath, ruleId, severity = 'advisory') 
   saveLearningState(workspaceRoot, (prev) => {
     const map = Object.assign({}, prev.recentHitsByFile || {});
     const list = Array.isArray(map[key]) ? map[key].filter((h) => h.rule !== ruleId) : [];
-    list.push({ rule: ruleId, severity, ts: new Date().toISOString() });
+    list.push({ rule: ruleId, severity, target: path.basename(filePath), ts: new Date().toISOString() });
     map[key] = list;
     const keys = Object.keys(map);
     if (keys.length > MAX_RECENT_TRACKED_FILES) delete map[keys[0]];
@@ -528,29 +554,68 @@ function reconcileFileOutcomes(workspaceRoot, filePath, activeRuleIds = []) {
   return resolvedRules;
 }
 
-function flushUnaddressedHits(workspaceRoot) {
+function flushUnaddressedHits(workspaceRoot, options = {}) {
   if (!isLearningEnabled(workspaceRoot)) return 0;
+  const recheckFile = options && typeof options.recheckFile === 'function' ? options.recheckFile : null;
+  const onlyOlderThanMs = options && typeof options.onlyOlderThanMs === 'number' ? options.onlyOlderThanMs : 0;
+  const nowMs = Date.now();
   const state = loadLearningState(workspaceRoot);
   const map = state.recentHitsByFile || {};
   const keys = Object.keys(map);
   if (keys.length === 0) return 0;
 
   let flushed = 0;
+  const remainingMap = {};
   for (let i = 0; i < keys.length; i++) {
-    const hits = Array.isArray(map[keys[i]]) ? map[keys[i]] : [];
+    const fileKey = keys[i];
+    const hits = Array.isArray(map[fileKey]) ? map[fileKey] : [];
+    const eligible = [];
+    const kept = [];
+
     for (let j = 0; j < hits.length; j++) {
-      if (hits[j].severity !== 'shadow') {
-        recordEvidence(workspaceRoot, {
-          kind: 'hook_outcome',
-          rule: hits[j].rule,
-          outcome: 'unaddressed',
-          target: path.basename(keys[i]),
-        });
-        flushed++;
+      const h = hits[j];
+      if (!h) continue;
+      if (onlyOlderThanMs > 0 && h.ts) {
+        const ageMs = nowMs - Date.parse(h.ts);
+        if (!Number.isNaN(ageMs) && ageMs < onlyOlderThanMs) {
+          kept.push(h);
+          continue;
+        }
+      }
+      eligible.push(h);
+    }
+
+    if (kept.length > 0) {
+      remainingMap[fileKey] = kept;
+    }
+    if (eligible.length === 0) continue;
+
+    let stillActive = null;
+    const nonShadowRuleIds = eligible.filter((h) => h.severity !== 'shadow').map((h) => h.rule);
+    if (recheckFile && nonShadowRuleIds.length > 0) {
+      try {
+        const checked = recheckFile(fileKey, nonShadowRuleIds);
+        if (Array.isArray(checked)) stillActive = new Set(checked);
+      } catch (err) {
+        debugLog('recheckFile', err);
       }
     }
+
+    for (let j = 0; j < eligible.length; j++) {
+      if (eligible[j].severity === 'shadow') continue;
+      const outcome = (stillActive !== null && !stillActive.has(eligible[j].rule))
+        ? 'confirmed_fix'
+        : 'unaddressed';
+      recordEvidence(workspaceRoot, {
+        kind: 'hook_outcome',
+        rule: eligible[j].rule,
+        outcome,
+        target: eligible[j].target || path.basename(fileKey),
+      });
+      flushed++;
+    }
   }
-  saveLearningState(workspaceRoot, { recentHitsByFile: {} });
+  saveLearningState(workspaceRoot, { recentHitsByFile: remainingMap });
   return flushed;
 }
 
@@ -563,8 +628,8 @@ function analyzeRuleContextLeak(text) {
     reasons.push('contains_project_file_path');
   }
   if (/\b(?:table|tabel|column|kolom|schema|skema|migration)\s+[`"'a-z_][a-z0-9_.]*/i.test(input)
-    || /\b(?:tbl_|col_|idx_|fk_)[a-z0-9_]+/i.test(input)
-    || /`[a-z]+_[a-z0-9_]+`/.test(input)) {
+    || /\b(?:tbl_|col_|idx_|fk_|stg_|dim_|fact_)[a-z0-9_]+/i.test(input)
+    || /`[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*`/.test(input)) {
     reasons.push('contains_db_schema_identifier');
   }
   if (/\b(?:JIRA|LINEAR|TICKET|INC|BUG)-\d+\b/i.test(input)
@@ -574,6 +639,44 @@ function analyzeRuleContextLeak(text) {
   }
 
   return { contextFree: reasons.length === 0, reasons };
+}
+
+const TOKEN_STOP_WORDS = new Set([
+  'a', 'an', 'the', 'to', 'with', 'in', 'on', 'for', 'of', 'and', 'or', 'using', 'by', 'from', 'into', 'this', 'that',
+]);
+const NEGATIVE_TOKENS = new Set(['no', 'never', 'avoid', 'dont', 'not', 'ban', 'forbid', 'prevent', 'skip']);
+
+function extractNormalizedTokens(text) {
+  const words = String(text || '')
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+  const tokens = new Set();
+  let hasNegation = false;
+  for (let i = 0; i < words.length; i++) {
+    let w = words[i];
+    if (TOKEN_STOP_WORDS.has(w)) continue;
+    if (NEGATIVE_TOKENS.has(w)) {
+      hasNegation = true;
+      tokens.add('no');
+      continue;
+    }
+    if (w.length > 3 && w.endsWith('s') && !w.endsWith('ss')) {
+      w = w.slice(0, -1);
+    }
+    if (w.length > 1) tokens.add(w);
+  }
+  return { tokens, hasNegation };
+}
+
+function tokenJaccard(setA, setB) {
+  if (setA.size === 0 || setB.size === 0) return 0;
+  let intersection = 0;
+  setA.forEach((tok) => {
+    if (setB.has(tok)) intersection++;
+  });
+  const union = setA.size + setB.size - intersection;
+  return union > 0 ? intersection / union : 0;
 }
 
 function scanGlobalPromotionCandidates({ minProjects = 2 } = {}) {
@@ -604,16 +707,35 @@ function scanGlobalPromotionCandidates({ minProjects = 2 } = {}) {
       }
       const key = pattern.toLowerCase();
       if (activeGlobalKeys.has(key) || activeGlobalKeys.has(summary.toLowerCase())) return;
-      if (!grouped.has(key)) {
-        grouped.set(key, {
+      const candidateSig = extractNormalizedTokens(pattern + ' ' + summary);
+
+      let matchedKey = grouped.has(key) ? key : '';
+      if (!matchedKey && candidateSig.tokens.size >= 2) {
+        let bestScore = 0;
+        for (const [existingKey, existingEntry] of grouped.entries()) {
+          if (existingEntry.hasNegation !== candidateSig.hasNegation) continue;
+          if (existingEntry.tokens.size < 2) continue;
+          const score = tokenJaccard(candidateSig.tokens, existingEntry.tokens);
+          if (score >= 0.5 && score > bestScore) {
+            bestScore = score;
+            matchedKey = existingKey;
+          }
+        }
+      }
+
+      const targetKey = matchedKey || key;
+      if (!grouped.has(targetKey)) {
+        grouped.set(targetKey, {
           pattern,
           summary,
           ruleType: ruleType === 'syntactic' ? 'syntactic' : 'taste',
           stackTags: new Set(),
           projects: new Set(),
+          tokens: candidateSig.tokens,
+          hasNegation: candidateSig.hasNegation,
         });
       }
-      const entry = grouped.get(key);
+      const entry = grouped.get(targetKey);
       entry.projects.add(projHash);
       normalizeStackTags(stackTags).forEach((t) => entry.stackTags.add(t));
     };
@@ -706,48 +828,152 @@ function buildFrozenPreferencesBlock(workspaceRoot, detectedLanguages = []) {
   const active = Array.from(merged.values());
   if (active.length === 0) return { text: '', ruleCount: 0, estimatedTokens: 0 };
 
-  let block = '[ASC Active Preferences]\n' + active.map((r) => `- ${r.reason || r.pattern}`).join('\n');
-  if (block.length > 480) block = block.slice(0, 477) + '...';
+  const lines = active.map((r) => `- ${r.reason || r.pattern}`);
+  const header = '[ASC Active Preferences]';
+  let block = header;
+  let keptCount = 0;
+
+  for (let i = 0; i < lines.length; i++) {
+    const candidate = `${block}\n${lines[i]}`;
+    const remaining = lines.length - (i + 1);
+    const overflowReserve = remaining > 0 ? `\n- (+${remaining} more)` : '';
+    if (candidate.length + overflowReserve.length <= MAX_FROZEN_PREFS_CHARS) {
+      block = candidate;
+      keptCount++;
+    } else {
+      if (keptCount === 0) {
+        block = candidate.slice(0, MAX_FROZEN_PREFS_CHARS - 3) + '...';
+        keptCount = 1;
+      }
+      break;
+    }
+  }
+
+  if (keptCount < lines.length) {
+    const omittedNote = `\n- (+${lines.length - keptCount} more)`;
+    if (block.length + omittedNote.length <= MAX_FROZEN_PREFS_CHARS) {
+      block += omittedNote;
+    }
+  }
+
   return {
     text: block,
-    ruleCount: active.length,
+    ruleCount: keptCount,
+    totalRuleCount: active.length,
     estimatedTokens: Math.ceil(block.length / 4),
   };
 }
 
-function computeNudgeFromData(workspaceRoot, _events, reverts, corrections, autoDemotedRules, candidateDisableRules) {
-  if (!isLearningEnabled(workspaceRoot)) return '';
+function computeNudgeFromData(workspaceRoot, _events, reverts, corrections, autoDemotedRules, candidateDisableRules, autoAllowlistedTargets = []) {
+  if (!isLearningEnabled(workspaceRoot)) return { key: '', text: '' };
   if (reverts.length >= 2) {
     const targets = Array.from(new Set(reverts.map((r) => r.target).filter(Boolean))).slice(0, 2).join(', ');
-    return `[ASC Learning] ${reverts.length} git reverts detected${targets ? ' (' + targets + ')' : ''}. Offer 1-click rule capture via \`asc learn record\` or run \`/asc learn\`.`.slice(0, 220);
+    return {
+      key: `reverts:${reverts.length}`,
+      text: `[ASC Learning] ${reverts.length} git reverts detected${targets ? ' (' + targets + ')' : ''}. Offer 1-click rule capture via \`asc learn record\` or run \`/asc learn\`.`.slice(0, 220),
+    };
   }
   const projPrefs = readJsonSafe(path.join(getProjectConfigDir(workspaceRoot), 'adaptive_preferences.json'), { rules: [] });
   const activePatterns = new Set((projPrefs.rules || []).map((r) => String(r.pattern || r.reason || '').toLowerCase()));
   const uncaptured = corrections.filter((c) => !activePatterns.has(String(c.pattern || c.summary || '').toLowerCase()));
   if (uncaptured.length >= 2) {
-    return `[ASC Learning] ${uncaptured.length} repeated corrections ready to codify (confirm 1-click or run \`asc learn record\`).`.slice(0, 220);
+    return {
+      key: `corrections:${uncaptured.length}`,
+      text: `[ASC Learning] ${uncaptured.length} repeated corrections ready to codify (confirm 1-click or run \`asc learn record\`).`.slice(0, 220),
+    };
   }
   if (autoDemotedRules.length > 0 || candidateDisableRules.length > 0) {
     const sample = autoDemotedRules[0] || candidateDisableRules[0];
-    return `[ASC Learning] Gate auto-tuned (${sample}); inspect \`asc insights\` for 3-outcome stats.`.slice(0, 220);
+    return {
+      key: `tuned:${sample}`,
+      text: `[ASC Learning] Gate auto-tuned (${sample}); inspect \`asc insights\` for 3-outcome stats.`.slice(0, 220),
+    };
+  }
+  if (autoAllowlistedTargets.length > 0) {
+    return {
+      key: `allowlisted:${autoAllowlistedTargets.join(',')}`,
+      text: `[ASC Learning] Auto-allowlisted dependency (${autoAllowlistedTargets.slice(0, 3).join(', ')}) after repeated overrides.`.slice(0, 220),
+    };
   }
   const globalCandidates = scanGlobalPromotionCandidates({ minProjects: 2 });
   if (globalCandidates.length > 0) {
-    return `[ASC Learning] ${globalCandidates.length} context-free rule(s) eligible for global promotion; review with \`asc learn promote\`.`.slice(0, 220);
+    return {
+      key: `promote:${globalCandidates.length}`,
+      text: `[ASC Learning] ${globalCandidates.length} context-free rule(s) eligible for global promotion; review with \`asc learn promote\`.`.slice(0, 220),
+    };
   }
-  return '';
+  return { key: '', text: '' };
 }
 
-function buildLearningNudge(workspaceRoot) {
+function isNudgeSuppressed(state, key, { respectCooldown = true, nowMs = Date.now() } = {}) {
+  if (!key) return false;
+  const dismissed = state && state.dismissedNudgeKeys && typeof state.dismissedNudgeKeys === 'object'
+    ? state.dismissedNudgeKeys
+    : {};
+  const checkDismissTs = (val) => {
+    if (!val) return false;
+    const ms = Date.parse(val);
+    return !Number.isNaN(ms) && ms > nowMs;
+  };
+  if (checkDismissTs(dismissed['*']) || checkDismissTs(dismissed[key])) {
+    return true;
+  }
+  if (respectCooldown) {
+    const cooldowns = state && state.nudgeCooldowns && typeof state.nudgeCooldowns === 'object'
+      ? state.nudgeCooldowns
+      : {};
+    if (cooldowns[key]) {
+      const shownMs = Date.parse(cooldowns[key]);
+      if (!Number.isNaN(shownMs) && (nowMs - shownMs) < NUDGE_COOLDOWN_MS) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function buildLearningNudge(workspaceRoot, { markShown = false, respectCooldown = true } = {}) {
   if (!isLearningEnabled(workspaceRoot)) return '';
   const state = loadLearningState(workspaceRoot);
-  if (typeof state.pendingNudge === 'string' && state.pendingNudge) {
-    return state.pendingNudge;
+  if (typeof state.pendingNudge !== 'string' || !state.pendingNudge) {
+    return '';
   }
-  return '';
+  const key = state.pendingNudgeKey || 'default';
+  if (isNudgeSuppressed(state, key, { respectCooldown })) {
+    return '';
+  }
+  if (markShown && getLearningMode(workspaceRoot) === 'on' && shouldPersistProjectStore(workspaceRoot)) {
+    const nowIso = new Date().toISOString();
+    saveLearningState(workspaceRoot, (prev) => {
+      const cooldowns = Object.assign({}, prev.nudgeCooldowns || {});
+      cooldowns[key] = nowIso;
+      return Object.assign({}, prev, { nudgeCooldowns: cooldowns });
+    });
+  }
+  return state.pendingNudge;
 }
 
-function buildProjectInsights(workspaceRoot, { windowDays = 30 } = {}) {
+function dismissLearningNudge(workspaceRoot, { key = '', all = false } = {}) {
+  const untilIso = new Date(Date.now() + (NUDGE_DISMISS_DAYS * 86400000)).toISOString();
+  const state = loadLearningState(workspaceRoot);
+  const targetKey = all ? '*' : (key || state.pendingNudgeKey || '');
+  if (!targetKey) {
+    return { dismissed: false, key: '', reason: 'no_active_nudge' };
+  }
+  saveLearningState(workspaceRoot, (prev) => {
+    const map = Object.assign({}, prev.dismissedNudgeKeys || {});
+    map[targetKey] = untilIso;
+    const clearActive = all || prev.pendingNudgeKey === targetKey || (!prev.pendingNudgeKey && targetKey);
+    return Object.assign({}, prev, {
+      dismissedNudgeKeys: map,
+      pendingNudge: clearActive ? '' : prev.pendingNudge,
+      pendingNudgeKey: clearActive ? '' : prev.pendingNudgeKey,
+    });
+  });
+  return { dismissed: true, key: targetKey, until: untilIso };
+}
+
+function buildProjectInsights(workspaceRoot, { windowDays = DEFAULT_TUNING_WINDOW_DAYS } = {}) {
   const identity = resolveRepoIdentity(workspaceRoot);
   const mode = getLearningMode(workspaceRoot);
   const evaluated = evaluateTrack1AutoTuning(workspaceRoot, { windowDays });
@@ -768,7 +994,7 @@ function buildProjectInsights(workspaceRoot, { windowDays = 30 } = {}) {
     autoDemotedRules: evaluated.autoDemotedRules,
     candidateDisableRules: evaluated.candidateDisableRules,
     autoAllowlistedTargets: evaluated.autoAllowlistedTargets,
-    pendingNudge: buildLearningNudge(workspaceRoot),
+    pendingNudge: buildLearningNudge(workspaceRoot, { respectCooldown: false }),
     globalPromotionCandidates: globalCandidates,
   };
 }
@@ -777,6 +1003,10 @@ module.exports = {
   MAX_EVIDENCE_LINES,
   MAX_EVIDENCE_BYTES,
   MIN_CONFIRMED_SAMPLE,
+  CONSECUTIVE_OVERRIDE_DEMOTE,
+  DEFAULT_TUNING_WINDOW_DAYS,
+  NUDGE_COOLDOWN_MS,
+  MAX_FROZEN_PREFS_CHARS,
   BLOCK_DEMOTE_THRESHOLD,
   ADVISORY_TIGHTEN_THRESHOLD,
   AUTO_ALLOWLIST_THRESHOLD,
@@ -805,5 +1035,6 @@ module.exports = {
   promoteCandidateToGlobal,
   buildFrozenPreferencesBlock,
   buildLearningNudge,
+  dismissLearningNudge,
   buildProjectInsights,
 };

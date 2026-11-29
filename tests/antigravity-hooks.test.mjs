@@ -167,29 +167,35 @@ describe('Antigravity Hooks Schema & Runtime Contracts', () => {
     assert.match(out.reason, /git commit\/push/);
   });
 
-  it('PreToolUse returns {"decision":"allow","reason":...} for review-tier deps in Antigravity', () => {
+  it('PreToolUse returns {"decision":"allow","reason":...} for review-tier deps in Antigravity', async () => {
     const gateScript = path.join(pluginRoot, 'hooks', 'pre-tool-dependency-gate.js');
-    const payload = {
-      toolCall: {
-        name: 'run_command',
-        args: { CommandLine: 'npm install lodash' },
-      },
-      stepIdx: 6,
-      workspacePaths: [repositoryRoot],
-      transcriptPath: path.join(os.tmpdir(), 'transcript.jsonl'),
-    };
+    const tmpCfgHome = await fs.mkdtemp(path.join(os.tmpdir(), 'agy-review-cfg-'));
+    try {
+      const payload = {
+        toolCall: {
+          name: 'run_command',
+          args: { CommandLine: 'npm install lodash' },
+        },
+        stepIdx: 6,
+        workspacePaths: [repositoryRoot],
+        transcriptPath: path.join(os.tmpdir(), 'transcript.jsonl'),
+      };
 
-    const res = spawnSync(process.execPath, [gateScript], {
-      cwd: pluginRoot,
-      input: JSON.stringify(payload),
-      encoding: 'utf8',
-    });
-    assert.equal(res.status, 0);
-    const out = JSON.parse(res.stdout.trim());
-    assert.equal(out.decision, 'allow');
-    assert.match(out.reason, /\[ASC Review\]/);
-    assert.equal(out.reason.includes('<hash>'), false, 'Allowlist hint must resolve project hash instead of literal <hash>');
-    assert.match(out.reason, /dependency-allowlist\.json/);
+      const res = spawnSync(process.execPath, [gateScript], {
+        cwd: pluginRoot,
+        env: { ...process.env, ASC_CONFIG_HOME: tmpCfgHome },
+        input: JSON.stringify(payload),
+        encoding: 'utf8',
+      });
+      assert.equal(res.status, 0);
+      const out = JSON.parse(res.stdout.trim());
+      assert.equal(out.decision, 'allow');
+      assert.match(out.reason, /\[ASC Review\]/);
+      assert.equal(out.reason.includes('<hash>'), false, 'Allowlist hint must resolve project hash instead of literal <hash>');
+      assert.match(out.reason, /dependency-allowlist\.json/);
+    } finally {
+      await fs.rm(tmpCfgHome, { recursive: true, force: true });
+    }
   });
 
   it('PreInvocation ladder-pulse skips read-only sessions without edits and emits on coding edits', async () => {
@@ -751,6 +757,50 @@ describe('Antigravity Hooks Schema & Runtime Contracts', () => {
         encoding: 'utf8',
       });
       assert.equal(JSON.parse(nonBoomerangRes.stdout.trim()).decision, 'allow');
+
+      // 8. Background task verification: exit 0 in later SYSTEM_MESSAGE allows stop; exit 1 triggers Self-Healing Gate
+      const bgPassTranscript = [
+        ...unverifiedTranscript,
+        { step_index: 2, type: 'PLANNER_RESPONSE', tool_calls: [{ name: 'run_command', args: { CommandLine: 'npm test' } }] },
+        { step_index: 3, type: 'GENERIC', status: 'DONE', content: 'Tool is running as a background task with task id: conv/task-99' },
+        { step_index: 4, type: 'PLANNER_RESPONSE', content: 'Waiting for tests to finish.' },
+        { step_index: 5, type: 'SYSTEM_MESSAGE', content: 'Task id "conv/task-99" finished with result:\nCommand exited with code 0.\n\nPASS 192/192' },
+      ];
+      await fs.writeFile(transcriptPath, bgPassTranscript.map(s => JSON.stringify(s)).join('\n') + '\n', 'utf8');
+      const bgPassRes = spawnSync(process.execPath, [stopScript], {
+        cwd: pluginRoot,
+        input: JSON.stringify({
+          executionNum: 1,
+          terminationReason: 'model_stop',
+          error: '',
+          fullyIdle: true,
+          workspacePaths: [tmpDir],
+          transcriptPath,
+        }),
+        encoding: 'utf8',
+      });
+      assert.equal(JSON.parse(bgPassRes.stdout.trim()).decision, 'allow');
+
+      const bgFailTranscript = [
+        ...bgPassTranscript.slice(0, -1),
+        { step_index: 5, type: 'SYSTEM_MESSAGE', content: 'Task id "conv/task-99" finished with result:\nCommand exited with code 1.\n\nFAIL' },
+      ];
+      await fs.writeFile(transcriptPath, bgFailTranscript.map(s => JSON.stringify(s)).join('\n') + '\n', 'utf8');
+      const bgFailRes = spawnSync(process.execPath, [stopScript], {
+        cwd: pluginRoot,
+        input: JSON.stringify({
+          executionNum: 1,
+          terminationReason: 'model_stop',
+          error: '',
+          fullyIdle: true,
+          workspacePaths: [tmpDir],
+          transcriptPath,
+        }),
+        encoding: 'utf8',
+      });
+      const bgFailOut = JSON.parse(bgFailRes.stdout.trim());
+      assert.equal(bgFailOut.decision, 'continue');
+      assert.match(bgFailOut.reason, /Self-Healing Gate/);
     } finally {
       await fs.rm(tmpDir, { recursive: true, force: true });
     }
@@ -1101,6 +1151,45 @@ describe('Antigravity Hooks Schema & Runtime Contracts', () => {
       const wideOut = JSON.parse(wideRes.stdout.trim());
       assert.equal(wideOut.decision, 'continue');
       assert.match(wideOut.reason, /10 files/);
+
+      // 6. Approved multi-file plan allows >= 10 non-sensitive edits, while STILL blocking unrequested sensitive files
+      const plannedTranscript = [
+        { step_index: 0, type: 'USER_INPUT', content: 'oke lakukan' },
+        { step_index: 1, type: 'PLANNER_RESPONSE', tool_calls: [{ name: 'exit_plan_mode', args: { plan: 'update docs' } }, ...bulkCalls] },
+      ];
+      await fs.writeFile(transcriptPath, plannedTranscript.map(s => JSON.stringify(s)).join('\n') + '\n', 'utf8');
+      const plannedAllowRes = spawnSync(process.execPath, [stopScript], {
+        cwd: pluginRoot,
+        input: JSON.stringify({
+          executionNum: 1,
+          terminationReason: 'NO_TOOL_CALL',
+          fullyIdle: true,
+          workspacePaths: [tmpDir],
+          transcriptPath,
+        }),
+        encoding: 'utf8',
+      });
+      assert.equal(JSON.parse(plannedAllowRes.stdout.trim()).decision, 'allow');
+
+      const plannedWithSensitive = [
+        { step_index: 0, type: 'USER_INPUT', content: 'oke lakukan' },
+        { step_index: 1, type: 'PLANNER_RESPONSE', tool_calls: [{ name: 'exit_plan_mode', args: { plan: 'update docs' } }, { name: 'edit_file', args: { Path: ciFile, Target: 'a', Replacement: 'b' } }, ...bulkCalls] },
+      ];
+      await fs.writeFile(transcriptPath, plannedWithSensitive.map(s => JSON.stringify(s)).join('\n') + '\n', 'utf8');
+      const plannedSensitiveRes = spawnSync(process.execPath, [stopScript], {
+        cwd: pluginRoot,
+        input: JSON.stringify({
+          executionNum: 1,
+          terminationReason: 'NO_TOOL_CALL',
+          fullyIdle: true,
+          workspacePaths: [tmpDir],
+          transcriptPath,
+        }),
+        encoding: 'utf8',
+      });
+      const sensitiveOut = JSON.parse(plannedSensitiveRes.stdout.trim());
+      assert.equal(sensitiveOut.decision, 'continue');
+      assert.match(sensitiveOut.reason, /CI\/CD workflow/);
     } finally {
       await fs.rm(tmpDir, { recursive: true, force: true });
     }

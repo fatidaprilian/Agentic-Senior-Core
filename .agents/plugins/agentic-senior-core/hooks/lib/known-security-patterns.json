@@ -9,7 +9,7 @@
     },
     {
       "id": "timing-unsafe-compare",
-      "regex": "(password|secret|token|key)\\s*(===|!==|==|!=)",
+      "regex": "(?:password|secret|(?:api|auth|access|refresh|csrf|session|signing|private|webhook)_?(?:token|key)|hmac|signature|digest)\\s*(===|!==|==|!=)",
       "message": "Non-timing-safe string comparison on a secret variable. Use crypto.timingSafeEqual instead.",
       "languages": ["js", "ts", "jsx", "tsx", "mjs", "cjs"]
     },

@@ -485,6 +485,37 @@ function checkTestTampering(toolName, toolInput, filePath, findings) {
   }
 }
 
+const DELTA_ONLY_RULES = new Set(['loc-delta', 'new-file-size', 'session-drift', 'ladder-pulse']);
+
+function inspectFileActiveRules(filePath, workspaceRoot) {
+  try {
+    if (!filePath || !fs.existsSync(filePath)) return null;
+    const st = fs.statSync(filePath);
+    if (!st.isFile() || st.size > 262144) return null;
+    const content = fs.readFileSync(filePath, 'utf8');
+    const root = workspaceRoot || process.cwd();
+    const ext = path.extname(filePath).slice(1).toLowerCase();
+    const rawFindings = [];
+    const mappedInput = { file_path: filePath, content };
+
+    checkSecurityPatterns('Write', mappedInput, filePath, rawFindings);
+    checkStubPatterns('Write', mappedInput, filePath, rawFindings);
+    if (isUiMarkupFile(filePath, ext)) {
+      checkUiSlopPatterns('Write', mappedInput, filePath, ext, rawFindings, root);
+    } else if (isCodeOrDocFile(filePath, ext)) {
+      checkProseAndCommentPatterns('Write', mappedInput, filePath, ext, rawFindings);
+    }
+    return rawFindings.map(function (item) {
+      return typeof item === 'string' ? 'post-edit' : item.ruleId;
+    });
+  } catch (err) {
+    if (process.env.ASC_DEBUG === '1') {
+      process.stderr.write('[asc-inspect] ' + err.message + '\n');
+    }
+    return null;
+  }
+}
+
 function evaluateSingleEdit(toolName, toolInput, workspaceRoot, options = {}) {
   const skipSessionCounter = Boolean(options.skipSessionCounter);
   const rawFilePath = toolInput.file_path || toolInput.TargetFile || toolInput.Path || toolInput.filePath || '';
@@ -554,7 +585,9 @@ function evaluateSingleEdit(toolName, toolInput, workspaceRoot, options = {}) {
 
   reconcileFileOutcomes(root, filePath, activeRules.map(function (r) { return r.ruleId; }));
   for (let i = 0; i < activeRules.length; i++) {
-    trackRecentHit(root, filePath, activeRules[i].ruleId, activeRules[i].severity);
+    if (!DELTA_ONLY_RULES.has(activeRules[i].ruleId)) {
+      trackRecentHit(root, filePath, activeRules[i].ruleId, activeRules[i].severity);
+    }
   }
 
   if (findings.length === 0) return { findings: [], nudge: '' };
@@ -657,4 +690,5 @@ function evaluateAntigravityTranscriptEdits(data) {
 module.exports = {
   evaluateSingleEdit,
   evaluateAntigravityTranscriptEdits,
+  inspectFileActiveRules,
 };

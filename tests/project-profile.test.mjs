@@ -127,4 +127,71 @@ describe('Zero-Footprint Project Profile & Context Detection', () => {
       await fs.rm(tmpCfgHome, { recursive: true, force: true });
     }
   });
+
+  it('ignores bot commits and same-author GitHub noreply commits when classifying solo vs team-guest', async () => {
+    const tmpWs = await fs.mkdtemp(path.join(os.tmpdir(), 'asc-prof-git-'));
+    const tmpCfgHome = await fs.mkdtemp(path.join(os.tmpdir(), 'asc-prof-git-home-'));
+    const prevHome = process.env.ASC_CONFIG_HOME;
+
+    try {
+      process.env.ASC_CONFIG_HOME = tmpCfgHome;
+      const runGit = (args, extraEnv = {}) => {
+        const res = spawnSync('git', args, {
+          cwd: tmpWs,
+          env: { ...process.env, ...extraEnv },
+          encoding: 'utf8',
+        });
+        assert.equal(res.status, 0, `git ${args.join(' ')} failed: ${res.stderr}`);
+      };
+
+      runGit(['init']);
+      await fs.writeFile(path.join(tmpWs, 'a.txt'), 'v1\n', 'utf8');
+      runGit(['add', '.']);
+      runGit(['commit', '-m', 'init'], {
+        GIT_AUTHOR_NAME: 'Solo Dev',
+        GIT_AUTHOR_EMAIL: 'solo@example.com',
+        GIT_COMMITTER_NAME: 'Solo Dev',
+        GIT_COMMITTER_EMAIL: 'solo@example.com',
+      });
+
+      await fs.writeFile(path.join(tmpWs, 'a.txt'), 'v2\n', 'utf8');
+      runGit(['add', '.']);
+      runGit(['commit', '-m', 'chore: bump dep'], {
+        GIT_AUTHOR_NAME: 'dependabot[bot]',
+        GIT_AUTHOR_EMAIL: '49699333+dependabot[bot]@users.noreply.github.com',
+        GIT_COMMITTER_NAME: 'GitHub',
+        GIT_COMMITTER_EMAIL: 'noreply@github.com',
+      });
+
+      await fs.writeFile(path.join(tmpWs, 'a.txt'), 'v3\n', 'utf8');
+      runGit(['add', '.']);
+      runGit(['commit', '-m', 'edit via web'], {
+        GIT_AUTHOR_NAME: 'Solo Dev',
+        GIT_AUTHOR_EMAIL: '12345+solodev@users.noreply.github.com',
+        GIT_COMMITTER_NAME: 'Solo Dev',
+        GIT_COMMITTER_EMAIL: '12345+solodev@users.noreply.github.com',
+      });
+
+      const soloProfile = resolveProjectProfile(tmpWs);
+      assert.equal(soloProfile.detectedProfile, 'solo');
+
+      await fs.writeFile(path.join(tmpWs, 'a.txt'), 'v4\n', 'utf8');
+      runGit(['add', '.']);
+      runGit(['commit', '-m', 'teammate change'], {
+        GIT_AUTHOR_NAME: 'Second Engineer',
+        GIT_AUTHOR_EMAIL: 'second@example.com',
+        GIT_COMMITTER_NAME: 'Second Engineer',
+        GIT_COMMITTER_EMAIL: 'second@example.com',
+      });
+
+      const teamProfile = resolveProjectProfile(tmpWs);
+      assert.equal(teamProfile.detectedProfile, 'team-guest');
+      assert.ok(teamProfile.signals.includes('multi-author-git'));
+    } finally {
+      if (prevHome === undefined) delete process.env.ASC_CONFIG_HOME;
+      else process.env.ASC_CONFIG_HOME = prevHome;
+      await fs.rm(tmpWs, { recursive: true, force: true });
+      await fs.rm(tmpCfgHome, { recursive: true, force: true });
+    }
+  });
 });
