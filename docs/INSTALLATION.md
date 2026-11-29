@@ -175,7 +175,7 @@ Copies one file to `.kiro/steering/agentic-senior-core.md` with official `inclus
 asc adapter --continue
 ```
 
-Copies one file to `.cursor/rules/agentic-senior-core.mdc`. Repeat per project.
+Copies one file to `.continue/rules/agentic-senior-core.md`. Repeat per project.
 
 </details>
 
@@ -352,7 +352,7 @@ Generates adapter files for Cursor, Devin Desktop, Windsurf, Cline, Copilot, Kir
 
 ### Global install (all projects, zero project files)
 
-Most IDE tools also support user-level rules that apply to **every project** — no files in any repo root. One command installs them all and configures a **Smart Global Git Pre-Commit Hook** (`~/.asc/global-hooks/pre-commit` via `git config --global core.hooksPath`) that protects your machine across all repositories without polluting team `.git/hooks` directories:
+Most IDE tools also support user-level rules that apply to **every project** — no files in any repo root. One command installs all user-level rules (add `--with-git-hook` to also configure a **Smart Global Git Pre-Commit Hook** at `~/.asc/global-hooks/pre-commit` via `git config --global core.hooksPath` without polluting team `.git/hooks` directories):
 
 ```bash
 asc global --all
@@ -381,10 +381,10 @@ Global rules load first; per-project adapter files (if present) take precedence 
 
 ### Updating
 
-Already installed? Just update the global package:
+Already installed? Always force-install the latest release build with `@latest`:
 
 ```bash
-npm update -g @ryuenn3123/agentic-senior-core
+npm install -g @ryuenn3123/agentic-senior-core@latest
 ```
 
 Terminal agent plugins pick up the new version automatically on next session. Global installs and IDE adapter files are static copies — after updating, re-run `asc global --all` once and `asc adapter --all` in each project that uses per-project files. (Aider's `read:` pointer and Kilo's `kilo.jsonc` path variant auto-update — nothing to re-run.)

@@ -8,15 +8,12 @@ Full plugin support: hooks inject rules on every session, skills and commands ar
 
 | Host | Plugin path | Hooks | Skills | Commands |
 |------|------------|-------|--------|----------|
-| Claude Code | `.claude-plugin/` | `hooks/hooks.json` | `skills/` | `commands/*.md` |
-| Codex CLI | `.codex-plugin/` | `hooks/codex-hooks.json` (`Bash`, `apply_patch`) | `skills/` | `commands/*.md` |
-| Copilot CLI | `.github/plugin/` | `hooks/copilot-hooks.json` | `skills/` | `commands/*.md` |
+| Claude Code | `.agents/plugins/agentic-senior-core/.claude-plugin/` + `.claude-plugin/marketplace.json` | `hooks/hooks.json` | `skills/` | `commands/*.md` |
+| Codex CLI | `.agents/plugins/agentic-senior-core/.codex-plugin/` | `hooks/codex-hooks.json` (`Bash`, `apply_patch`) | `skills/` | `commands/*.md` |
 | Gemini CLI | `gemini-extension.json` | N/A (reads context file) | `skills/` | `commands/*.toml` |
-| Devin | `.devin-plugin/` | `hooks/hooks.json` | `skills/` | N/A |
 | Hermes | `plugin.yaml` | `__init__.py` (Python) | `skills/` | N/A |
-| OpenCode | `.opencode/plugins/` | JS Plugin (`context`, `compaction`, `tool.execute.before`, `session.idle`) | `.opencode/skills/` | N/A |
-| OpenClaw | `.openclaw/skills/` | N/A | `.openclaw/skills/` | N/A |
-| Antigravity | `.agents/plugins/agentic-senior-core/` | `hooks.json` | `.agents/plugins/.../skills/` | N/A (skills invoked via `/<skill>`) |
+| OpenCode | `lib/opencode-plugin/agentic-senior-core.js` | JS Plugin (`context`, `compaction`, `tool.execute.before`, `permission.evaluate`) | Via `asc global --opencode` / `asc adapter --opencode` | N/A |
+| Google Antigravity | `.agents/plugins/agentic-senior-core/` | `hooks.json` | `.agents/plugins/.../skills/` | `commands/*.md` (invoked via `/<skill>`) |
 
 ## Instruction & Adapter Hosts
 
@@ -88,10 +85,9 @@ Antigravity plugin bundles live at `.agents/plugins/<name>/` (workspace) or `~/.
 
 ## Adding a new host
 
-1. Identify the host's plugin manifest format (JSON, YAML, TOML, or Python)
-2. Create the manifest file at the host's standard path
-3. If the host supports hooks, wire `session-start.js` and `subagent-start.js`
-4. If the host supports skills, point to `skills/` or copy SKILL.md files
-5. Add the path to `package.json` `files` array
-6. Add a test assertion in `tests/adapter.test.mjs`
-7. Update this document and `README.md`
+1. Identify the host's plugin manifest format (JSON, YAML, TOML, or Python) or instruction-tier path
+2. If the host supports runtime hooks, reuse engines in `.agents/plugins/agentic-senior-core/hooks/core/` and add a thin adapter in `hooks/hosts/<host>/`
+3. If the host is instruction-tier, wire it into `lib/cli/commands/adapter.mjs`, `global.mjs`, and `status.mjs`
+4. Ensure any new manifest path stays listed in `package.json` `files` and passes `node scripts/sync-check.mjs`
+5. Add contract tests in `tests/` (isolating `ASC_CONFIG_HOME` to temp storage)
+6. Update this document, `CONTRIBUTING.md`, `docs/INSTALLATION.md`, and `README.md`

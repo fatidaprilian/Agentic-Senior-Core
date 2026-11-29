@@ -1,154 +1,102 @@
 # Contributing to Agentic-Senior-Core
 
-Thanks for wanting to make AI agents write better code.
+Thanks for helping make AI coding agents follow real staff-engineer discipline.
 
 ---
 
 ## What You Can Contribute
 
-| Type | Where | Notes |
-|------|-------|-------|
-| Rule improvement | `AGENTS.md` | All rules live in one file |
-| New skill | `skills/<name>/SKILL.md` | Long-form workflow guidance |
-| New command | `commands/<name>.md` + `.toml` | Claude `.md`, Gemini `.toml` |
-| New host adapter | See adapter guide below | One file per host |
-| Bug fix | Any file | Typos, broken links, incorrect rules |
+| Type | Canonical Location | Notes |
+|---|---|---|
+| Core rule refinement | `.agents/plugins/agentic-senior-core/rules/agentic-senior-core.md` | Single source of truth for always-on rules |
+| Skill guidance | `.agents/plugins/agentic-senior-core/skills/<skill>/references/<topic>.md` | Keep strictly to the 8 canonical skills; add topic depth under `references/` |
+| Hook / learning engine | `.agents/plugins/agentic-senior-core/hooks/core/` | Host-agnostic logic (`pre-tool-eval.cjs`, `post-edit-eval.cjs`, `dedup-eval.cjs`, `evidence-store.cjs`, `session-context.cjs`) |
+| Host hook adapter | `.agents/plugins/agentic-senior-core/hooks/hosts/<host>/` | Thin protocol wrappers for `antigravity`, `claude`, `codex`, and `cursor` |
+| Slash command | `.agents/plugins/agentic-senior-core/commands/<skill>.md` + `.toml` | Keep `.md` and Gemini `.toml` synced with the matching skill |
+| CLI & IDE adapters | `lib/cli/commands/` (`adapter.mjs`, `global.mjs`, `learn.mjs`, `insights.mjs`, `profile.mjs`) | Out-of-repo profile, evidence store, and IDE adapter generators |
+| Bug fixes & tests | `tests/*.test.mjs` | Include reproduction and regression coverage |
 
 ---
 
-## Content Quality Standard
+## Content Quality & CI Invariants
 
-Every rule must be opinionated, specific, and enforceable.
+Every rule and skill update must be specific, verifiable, and free of bloat:
 
-### Litmus Test
-
-- Does your rule include concrete BANNED / REQUIRED boundaries?
-- Would an AI agent enforce it without ambiguity?
-- Does it teach the reader WHY, not just WHAT?
-
-If all three are "yes", it belongs here.
-
----
-
-## How to Edit Rules
-
-All universal rules live in `AGENTS.md`. This is the single source of truth injected into every host via hooks.
-
-1. Edit `AGENTS.md`
-2. Run `npm test` to verify structure and size constraints
-3. Open a PR
-
-Keep `AGENTS.md` under 8KB (~1,200 tokens). Every byte is injected on every session start across all hosts. Concise rules with high signal-to-noise ratio.
+1. **Rule Budget & Behavioral Anchors:** Keep `.agents/plugins/agentic-senior-core/rules/agentic-senior-core.md` concise (`<= 12,000` chars) and preserve the required behavioral markers validated by `node scripts/sync-check.mjs`.
+2. **Strict 8-Skill Invariant:** ASC ships **7 default skills + 1 opt-in skill** (`asc`, `asc-develop`, `asc-review`, `asc-test`, `asc-backend`, `asc-deploy`, `asc-ui`, `asc-pentest`). Do not create a 9th top-level skill—add domain guides inside an existing skill's `references/` directory (note: `asc-review/references/` and `asc-ui/references/` are locked at strictly `4` references; `asc-test` and `asc-pentest` reference lists are verified in `tests/pentest-structure.test.mjs`).
+3. **Router & Trigger Budgets:**
+   - Every `SKILL.md` router must stay `<= 150` lines (`asc-ui/SKILL.md` `<= 130` lines).
+   - Every `description` in YAML frontmatter must be trigger-only (`Trigger this skill when...`), `<= 650` characters, and non-overlapping across skills (`eval/routing-eval.json`).
+4. **Plain Prose & Evidence Grounding:** Write direct engineering prose without AI buzzwords or promotional filler (`tests/review-structure.test.mjs` scans all `skills/**/*.md`). Cite primary empirical sources or specs in `docs/GROUNDING.md` when adding threshold claims.
 
 ---
 
-## How to Add a Skill
+## Adding or Updating Host Support
 
-Skills are long-form workflows that users invoke on demand (not always-on). They don't count against the always-on token budget.
+### Plugin-Tier Manifests
 
-1. Create `skills/<name>/SKILL.md` with frontmatter:
-   ```yaml
-   ---
-   name: asc-<name>
-   description: One-line description
-   ---
-   ```
-2. Create matching command files:
-   - `commands/<name>.md` (Claude Code format)
-   - `commands/<name>.toml` (Gemini format: `description` + `prompt` fields)
-3. If the skill should be available in OpenClaw, copy `SKILL.md` to `.openclaw/skills/<name>/SKILL.md`
-4. Run `npm test`
-5. Open a PR
+| Host | Manifest / Entry Path | Format |
+|---|---|---|
+| Google Antigravity | `.agents/plugins/agentic-senior-core/plugin.json`, `hooks.json` | Strict protojson schema + plugin manifest |
+| Claude Code | `.agents/plugins/agentic-senior-core/.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json`, `.agents/plugins/agentic-senior-core/hooks/hooks.json` | JSON (`CLAUDE_PLUGIN_ROOT`, exec-form hooks) |
+| OpenAI Codex CLI | `.agents/plugins/agentic-senior-core/.codex-plugin/plugin.json`, `.agents/plugins/agentic-senior-core/hooks/codex-hooks.json` | JSON (`$PLUGIN_ROOT` + `commandWindows`) |
+| Gemini CLI | `gemini-extension.json`, `.agents/plugins/agentic-senior-core/commands/*.toml` | JSON context config + TOML commands |
+| Hermes | `plugin.yaml`, `__init__.py` | YAML + Python |
+| OpenCode / Kilo Code | `lib/opencode-plugin/agentic-senior-core.js`, `lib/kilo-plugin/` | JS plugin modules |
 
----
+### Instruction-Tier Hosts (Generated On Demand)
 
-## How to Add a Host Adapter
+Instruction-tier adapter files (`.cursor/rules/`, `.devin/rules/`, `.continue/rules/`, `.clinerules/`, `.github/copilot-instructions.md`, `.kiro/steering/`, `.zed/rules/`, `.roo/rules/`, `.openhands/microagents/`, `CONVENTIONS.md`) are **not** committed to this repository. They are generated on demand by `asc adapter` or `asc global` directly from `.agents/plugins/agentic-senior-core/rules/agentic-senior-core.md`.
 
-### Plugin-tier hosts (hooks + skills + commands)
-
-These hosts support full plugin systems. Create the host's manifest in its standard directory:
-
-| Host | Manifest path | Format |
-|------|--------------|--------|
-| Claude Code | `.claude-plugin/plugin.json` | JSON: name, version, skills, commands, hooks |
-| Codex CLI | `.codex-plugin/plugin.json` | JSON: name, skills, hooks, interface |
-| Copilot CLI | `.github/plugin/plugin.json` | JSON |
-| Devin | `.devin-plugin/plugin.json` | JSON minimal |
-| Hermes | `plugin.yaml` + `__init__.py` | YAML + Python |
-| OpenCode | `.opencode/plugins/agentic-senior-core.js` | JS module (V2 setup + V1 server) |
-
-### Instruction-tier hosts (single file copy)
-
-These hosts read a rules file from a standard path. The adapter file contains the full `AGENTS.md` content with host-specific frontmatter.
-
-| Host | Adapter path |
-|------|-------------|
-| Cursor | `.cursor/rules/agentic-senior-core.mdc` |
-| Windsurf | `.windsurf/rules/agentic-senior-core.md` |
-| Cline | `.clinerules/agentic-senior-core.md` |
-| Copilot (VS Code) | `.github/copilot-instructions.md` |
-| Kiro | `.kiro/steering/agentic-senior-core.md` |
-
-After adding a new adapter:
-1. Add the file path to `package.json` `files` array
-2. Add the adapter to `lib/cli/commands/adapter.mjs` if it's instruction-tier
-3. Add a test assertion in `tests/adapter.test.mjs`
-4. Update `README.md` supported hosts table
-
-### Keeping adapter content aligned
-
-All instruction-tier adapter files must contain the same rule content as `AGENTS.md`. When you update `AGENTS.md`, update all adapter files. The test suite validates that all adapter files exist.
+When adding a new host or CLI target:
+1. Keep shared evaluation logic inside `hooks/core/` and place host-specific JSON/exit-code formatting inside `hooks/hosts/<host>/`.
+2. Update `lib/cli/commands/adapter.mjs`, `lib/cli/commands/global.mjs`, and `lib/cli/commands/status.mjs` as needed.
+3. Add or update contract tests in `tests/` (always isolate `ASC_CONFIG_HOME` to a temp directory in tests).
+4. Update `docs/agent-portability.md`, `docs/INSTALLATION.md`, and `README.md`.
 
 ---
 
-## PR Process
+## Local Development & Architecture (`v6.x`)
 
-1. **Fork** the repository
-2. **Branch** from `main`: `feat/add-hermes-adapter` or `fix/security-rule-typo`
-3. **Write** your content following the quality standard
-4. **Test**: `npm test` must pass
-5. **Commit** with Conventional Commits: `feat(adapters): add hermes plugin`
-6. **Open PR** with what you changed and why
+The npm package is published under `@ryuenn3123/agentic-senior-core`, while the GitHub repository is hosted under `fatidaprilian`.
 
----
-
-## What We Don't Accept
-
-- Generic content that reads like auto-generated filler
-- Rules without concrete enforcement boundaries
-- PRs that don't update tests for structural changes
-
----
-
-## Local Development
-
-The npm package is published under `@ryuenn3123`, while the GitHub repository is hosted under `fatidaprilian`.
-
-### Architecture (v5.x)
-
-```
-AGENTS.md                    <-- single source of truth for rules
-hooks/session-start.js       <-- injects AGENTS.md on session start (CommonJS)
-hooks/subagent-start.js      <-- injects AGENTS.md into subagents (CommonJS)
-skills/*/SKILL.md            <-- on-demand workflow guidance
-commands/*.md                <-- Claude Code commands
-commands/*.toml              <-- Gemini CLI commands
-.claude-plugin/              <-- Claude Code plugin manifest
-.codex-plugin/               <-- Codex CLI plugin manifest
-.cursor/rules/               <-- Cursor adapter (instruction-tier)
-.windsurf/rules/             <-- Windsurf adapter
-lib/cli/commands/adapter.mjs <-- CLI adapter generator
-tests/adapter.test.mjs       <-- structure validation tests
+```text
+.agents/plugins/agentic-senior-core/
+  plugin.json                   <-- Antigravity plugin manifest
+  .claude-plugin/plugin.json    <-- Claude Code plugin manifest
+  .codex-plugin/plugin.json     <-- Codex CLI plugin manifest
+  hooks.json                    <-- Antigravity protojson lifecycle hooks
+  rules/agentic-senior-core.md  <-- Single source of truth for always-on rules
+  skills/<skill>/               <-- 8 canonical skills + 1-hop references/
+  commands/<skill>.{md,toml}    <-- Claude/Antigravity (.md) & Gemini (.toml) commands
+  hooks/core/                   <-- Shared pre-tool, post-edit, dedup, evidence & session engines
+  hooks/hosts/                  <-- Per-host wrappers (antigravity, claude, codex, cursor)
+  hooks/lib/                    <-- Static security, duplicate, stub, and UI pattern catalogs
+.claude-plugin/marketplace.json <-- Claude Code marketplace catalog
+lib/cli/commands/               <-- asc CLI commands (global, adapter, doctor, profile, learn, insights)
+scripts/sync-check.mjs          <-- Rule markers, 8-skill base, and version manifest validator
+eval/routing-eval.json          <-- Skill trigger routing dataset
+tests/*.test.mjs                <-- Structure, hook contract, CLI, and security suites
 ```
 
 ```bash
 git clone https://github.com/fatidaprilian/Agentic-Senior-Core.git
 cd Agentic-Senior-Core
+node scripts/sync-check.mjs
 npm test
 ```
 
 ---
 
+## PR Process
+
+1. **Branch** from `main` (e.g., `feat/add-system-design-checks` or `fix/hook-windows-path`).
+2. **Verify** both `node scripts/sync-check.mjs` and `npm test` pass with zero failures or skipped tests.
+3. **Commit** using direct Conventional Commits (`<= 72`-character subject, no emojis or AI boilerplate).
+4. **Describe** what changed, why, and which tests verified it when opening a PR.
+
+---
+
 ## Questions?
 
-Open an issue. Describe what you want to add and why.
+Open an issue describing the problem or convention you want to add and the failure mode it prevents.
