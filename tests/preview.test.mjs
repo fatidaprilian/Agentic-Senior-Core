@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { getBrowserCandidates, findBrowserExecutable, parsePreviewArgs, runPreviewCommand } from '../lib/cli/commands/preview.mjs';
+import { buildChromiumSnapshotArgs, getBrowserCandidates, findBrowserExecutable, parsePreviewArgs, runPreviewCommand } from '../lib/cli/commands/preview.mjs';
 
 describe('Zero-Dependency Multi-Browser Preview Engine', () => {
   it('returns valid candidate list for current platform', () => {
@@ -67,11 +67,12 @@ describe('Zero-Dependency Multi-Browser Preview Engine', () => {
     }
 
     const tempHtml = path.join(os.tmpdir(), 'asc-test-fixture.html');
+    const activePng = path.join(os.tmpdir(), 'asc-preview-active.png');
+    if (fs.existsSync(activePng)) fs.unlinkSync(activePng);
     fs.writeFileSync(tempHtml, '<!DOCTYPE html><html><body><h1>Test</h1></body></html>', 'utf8');
 
     await runPreviewCommand([tempHtml]);
 
-    const activePng = path.join(os.tmpdir(), 'asc-preview-active.png');
     assert.ok(fs.existsSync(activePng), 'asc-preview-active.png must be created');
     const stat = fs.statSync(activePng);
     assert.ok(stat.size > 100, 'Screenshot must be non-empty');
@@ -134,6 +135,19 @@ describe('Zero-Dependency Multi-Browser Preview Engine', () => {
         }
       }
     }
+  });
+
+  it('builds isolated headless Chromium snapshot flags for CI stability', () => {
+    const args = buildChromiumSnapshotArgs('/tmp/snap-prof', '/tmp/out.png', 1440, 900, 'file:///tmp/index.html');
+    assert.ok(args.includes('--headless=new'));
+    assert.ok(args.includes('--disable-gpu'));
+    assert.ok(args.includes('--disable-dev-shm-usage'));
+    assert.ok(args.includes('--no-first-run'));
+    assert.ok(args.includes('--no-default-browser-check'));
+    assert.ok(args.includes('--user-data-dir=/tmp/snap-prof'));
+    assert.ok(args.includes('--screenshot=/tmp/out.png'));
+    assert.ok(args.includes('--window-size=1440,900'));
+    assert.strictEqual(args[args.length - 1], 'file:///tmp/index.html');
   });
 });
 

@@ -1,5 +1,13 @@
 # Changelog
 
+## 6.28.2
+
+### Fixed & CI
+- **Linux Headless Preview Snapshot (`lib/cli/commands/preview.mjs`, `tests/preview.test.mjs`)**:
+  - Pass `--user-data-dir`, `--no-first-run`, `--no-default-browser-check`, and `--disable-dev-shm-usage` to static Chromium `--screenshot` captures (with a 30s timeout and ephemeral temp profile cleanup) so headless Linux CI runners do not stall on first-run profile initialization, add `--disable-dev-shm-usage` with a 20s DevTools timeout to CDP launches, and skip `xdg-open` cleanly when neither `DISPLAY` nor `WAYLAND_DISPLAY` is set.
+- **Manual GitHub Release Dispatch (`.github/workflows/release.yml`)**:
+  - Add `workflow_dispatch` with an explicit `tag` input alongside `v*` tag pushes while keeping `main` pushes release-free.
+
 ## 6.28.1
 
 ### Docs & CLI Help
