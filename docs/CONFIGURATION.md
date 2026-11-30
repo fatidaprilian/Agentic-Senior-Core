@@ -19,12 +19,14 @@ To avoid adding ASC-specific files into shared or team repositories, per-project
 ├── dependency-allowlist.json
 ├── adaptive_preferences.json
 ├── evidence.jsonl
-└── learning-state.json
+├── evidence-rollup.json
+├── learning-state.json
+└── pending-candidates.json
 ```
 
 **Repo Identity Key & Temp-Folder Guard:** `<projectHash>` is resolved deterministically without spawning `git` via normalized `remote.origin.url` (with embedded `user:pass@` credentials stripped) → fallback `git-common-dir` (so `git worktree` checkouts and multi-IDE switches share history directly) → fallback workspace path (case-sensitive on Linux, case-insensitive on Windows). When a repository advances from `path` → `git-common-dir` → `remote.origin.url`, out-of-repo project stores migrate automatically (with read-only legacy fallback in OpenCode). Workspaces under OS temp directories (`os.tmpdir()`, `/tmp`, `/var/tmp`, `%LOCALAPPDATA%\Temp`) never persist orphan project folders unless `ASC_CONFIG_HOME` is explicitly set.
 
-ASC automatically inspects repository signals read-only—separating strong collaboration signals (`CODEOWNERS`, PR/MR templates, multi-author git history over `100` commits) from weak starter signals (`.husky/`, `lefthook.yml`, `AGENTS.md`/`CLAUDE.md`, `components.json` with proven single-author `>= 5`-commit protection)—to switch between `solo` and `team-guest` defaults (`team-guest` disables subjective aesthetic UI slop notes while preserving security, engineering, and accessibility checks). If a manual `solo` override conflicts with newly detected team signals, `SessionStart` and `asc profile` surface a notice to run `asc profile --reset`.
+ASC automatically inspects repository signals read-only—separating strong collaboration signals (`CODEOWNERS`, PR/MR templates, human multi-author git history over `100` commits after filtering known AI-agent bots and collapsing `.mailmap` aliases via `%aN|%aE`) from weak starter signals (`.husky/`, `lefthook.yml`, `AGENTS.md`/`CLAUDE.md`, `components.json` with proven single-author `>= 5`-commit protection)—to switch between `solo` and `team-guest` defaults (`team-guest` disables subjective aesthetic UI slop notes while preserving security, engineering, and accessibility checks). If a manual `solo` override conflicts with newly detected team signals, `SessionStart` and `asc profile` surface a notice to run `asc profile --reset`.
 
 Use `asc profile` to inspect or override settings without touching the repository root:
 
@@ -40,20 +42,27 @@ asc profile --reset                  # Return to automatic read-only detection
 
 ## Evidence Learning & Privacy Controls (`asc insights` / `asc learn`)
 
-Evidence-backed learning is **ON by default** and strictly isolated per repository:
+Evidence-backed learning is **ON by default** across Antigravity and OpenCode (`host`-tagged per record) and strictly isolated per repository:
 
-- **3-Outcome Metrics & Auto-Tuning:** `evidence.jsonl` (auto-capped at 2,000 lines, `60`-day default window) records `hook_hit`, `hook_outcome` (`confirmed_fix`, `explicit_override`, `unaddressed`), `git_revert`, and `explicit_correction`. Pending outcomes are re-checked against actual files on disk at `Stop` and stale `SessionStart`. Rules with `>= 5` confirmed outcomes auto-demote noisy `block` gates at `>= 15%` override rate (or fast-path after `3` consecutive overrides) and flag `advisory` rules at `>= 30%`; protected security rules (`pre-write-secret`, `shell-pipe-to-shell`, `git-clone-insecure`, `sec-*`) never auto-demote.
-- **Cross-Project Privacy & Explicit Promotion:** Project-specific paths, database schemas, and incident notes stay locked in `<projectHash>`. Only context-free rules (`contextFree: true`) verified across `>= 2` distinct repos (with token-overlap clustering for paraphrased rules) appear as candidates for explicit approval via `asc learn promote --approve`.
+- **Outcome Buckets, Verification Tracking & Auto-Tuning:** `evidence.jsonl` (auto-capped at 2,000 lines, `60`-day default window, with weekly summaries compiled into `evidence-rollup.json` on `SessionStart`) records `hook_hit`, `hook_outcome` (`confirmed_fix`, `explicit_override`, `unaddressed`), `verification_outcome`, `git_revert`, and `explicit_correction`. Pending outcomes are re-checked against actual files on disk (including inline `// asc-ignore:<ruleId> -- <reason>` overrides) at `Stop` and stale `SessionStart`. Metrics separate `overrideRate` (`explicit_override`), `fixRate` (`confirmed_fix`), and `ignoreRate` (`unaddressed`) instead of collapsing them: rules with `>= 5` settled outcomes auto-demote noisy `block` gates (`NOISY` at `>= 15%` override rate, fast-path after `3` consecutive overrides) and flag `LOW-IMPACT` `advisory` rules when `overrideRate >= 30%` or `ignoreRate >= 80%` with `fixRate < 10%`; protected security rules (`pre-write-secret`, `shell-pipe-to-shell`, `git-clone-insecure`, `sec-*`) never auto-demote.
+- **Ranked Frozen Preferences & Passive Shadow Mode:** `asc learn shadow <ruleId>` tracks candidate rules silently (`SHADOW`) without user-facing noise. Approved preferences inject at `SessionStart` ranked by source (`project` before `global`), verification confidence, and recency.
+- **Host-LLM Scout & Explicit Promotion:** `asc insights --scout-payload` packages anonymized behavioral clusters for the active LLM host to distill without extra API keys. Candidates (`pending-candidates.json`) surface in a 2-slot `[ASC Scout]` nudge once `evidenceCount >= 2` and require explicit approval via `asc learn approve <id>`. Project-specific paths, schemas, and notes stay locked in `<projectHash>`; only context-free rules (`contextFree: true`) verified across `>= 2` distinct repos appear for global promotion (`asc learn promote --approve`), and `asc insights --anonymize` outputs share-safe reports.
 
 ```bash
-asc insights                         # View 3-outcome precision, effective FP%, reverts, and active tuning
-asc learn status                     # Show learning mode and active shadow rules
-asc learn record --summary "..."     # Save a preference with context-leak checking
-asc learn shadow <ruleId> [--off]    # Test a rule silently in shadow mode
-asc learn promote [--approve <n>]    # Review or explicitly approve context-free global rules
-asc learn dismiss [--all]            # Snooze/dismiss active learning nudge (14d)
-asc learn off|on [--global]          # Disable or re-enable learning per repo or globally
-asc learn clear [--all]              # Wipe project (or all) evidence logs in one command
+asc insights                              # View 3-bucket rates, verification stats, reverts, and tuning
+asc insights --anonymize                  # Strip workspace paths/repo names for shareable diagnostics
+asc insights --scout-payload [--mark-distilled]  # Export anonymized clusters for Host-LLM distillation
+asc learn status                          # Show learning mode, shadow rules, and pending candidates
+asc learn record --summary "..."          # Save a preference with context-leak checking
+asc learn override <ruleId>               # Record an explicit false-positive override for a rule
+asc learn shadow <ruleId> [--off]         # Test a rule silently in passive shadow mode
+asc learn stage --summary "..."           # Stage a Host-LLM Scout candidate into pending-candidates.json
+asc learn candidates                      # List pending Host-LLM Scout candidates
+asc learn approve <id> | reject <id>      # Approve or reject a staged candidate rule
+asc learn promote [--approve <n>]         # Review or approve context-free global rules across >= 2 repos
+asc learn dismiss [--all]                 # Snooze/dismiss active learning nudge (14d)
+asc learn off|on [--global]               # Disable or re-enable learning per repo or globally
+asc learn clear [--all]                   # Wipe project (or all) evidence logs in one command
 ```
 
 ## Optional In-Repo `.asc/` Folder (Opt-In for Solo / ASC-Adopted Repos)

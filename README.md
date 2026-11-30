@@ -136,7 +136,7 @@ In a `v6.27.3` isolated 3-arm `agy` pilot (`gemini-3.8-flash-medium`, `n=1` dire
 
 ## Zero-Footprint Configuration
 
-ASC runs with zero repository files by default. On startup, it inspects repository context read-only—distinguishing strong signals (`CODEOWNERS`, PR/MR templates, multi-author Git history over `100` commits) from weak starter signals (`.husky`, `AGENTS.md`/`CLAUDE.md`, `components.json` with proven single-author `>= 5`-commit protection)—to select `solo` or `team-guest` defaults (`team-guest` disables subjective aesthetic UI notes while keeping security, engineering, and accessibility checks active).
+ASC runs with zero repository files by default. On startup, it inspects repository context read-only—distinguishing strong signals (`CODEOWNERS`, PR/MR templates, human multi-author Git history over `100` commits after filtering known AI-agent bots and `.mailmap` aliases) from weak starter signals (`.husky`, `AGENTS.md`/`CLAUDE.md`, `components.json` with proven single-author `>= 5`-commit protection)—to select `solo` or `team-guest` defaults (`team-guest` disables subjective aesthetic UI notes while keeping security, engineering, and accessibility checks active).
 
 Per-project overrides, codebase fingerprints, and evidence learning logs live outside the repository under `~/.config/agentic-senior-core/projects/<repoHash>/` (respecting `$XDG_CONFIG_HOME` on Linux/macOS, keyed by Repo Identity `remote.origin.url` / `git-common-dir` with automatic `path -> git-common-dir -> remote` migration so worktrees, clones, and cross-IDE switches stay in sync while excluding OS temp folders):
 
@@ -144,7 +144,9 @@ Per-project overrides, codebase fingerprints, and evidence learning logs live ou
 asc doctor                           # Verify manifests, run live hook dry-runs, and measure latency
 asc profile --scan                   # Fingerprint stack, layers, import flow, and test conventions
 asc profile --set team-guest         # Force team-guest zero-footprint mode
-asc insights                         # Inspect 3-outcome gate precision, git reverts, and learning state
+asc insights [--anonymize]           # Inspect 3-bucket gate rates, verification stats, and tuning
+asc insights --scout-payload         # Export anonymized clusters for Host-LLM rule distillation
+asc learn candidates | approve <id>  # Review or approve staged Scout candidates (evidenceCount >= 2)
 asc learn off|on|dismiss|clear       # Toggle, snooze nudges (14d), or wipe per-repo learning
 asc learn promote                    # Review context-free rules eligible across >= 2 repos
 ```
@@ -174,7 +176,7 @@ ASC ships 8 orthogonal workflows (7 active by default + `/asc-pentest` opt-in wi
 - **Claude Code**: `.claude-plugin/plugin.json` + [hooks/hooks.json](.agents/plugins/agentic-senior-core/hooks/hooks.json) + `hooks/hosts/claude/` (`SessionStart`, `SubagentStart`, `PreToolUse`, `PostToolUse`, `PreCompact`).
 - **OpenAI Codex CLI**: `.codex-plugin/plugin.json` + [hooks/codex-hooks.json](.agents/plugins/agentic-senior-core/hooks/codex-hooks.json) + `hooks/hosts/codex/` (with `commandWindows` support).
 - **Cursor**: `hooks/hosts/cursor/` (`sessionStart`, `beforeShellExecution`, `preToolUse`, `postToolUse`).
-- **OpenCode**: [lib/opencode-plugin/agentic-senior-core.js](lib/opencode-plugin/agentic-senior-core.js) (V2 `setup(ctx)` + legacy V1 `server` plugin lifecycle).
+- **OpenCode**: [lib/opencode-plugin/agentic-senior-core.js](lib/opencode-plugin/agentic-senior-core.js) (V2 `setup(ctx)` + legacy V1 `server` plugin lifecycle with standalone `host: 'opencode'` evidence tracking and auto-demotion parity).
 - **GitHub Copilot CLI**: `hooks/copilot-hooks.json`.
 
 ---

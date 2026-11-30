@@ -1,5 +1,12 @@
 # Changelog
 
+## 6.28.1
+
+### Docs & CLI Help
+- Sync `docs/CONFIGURATION.md`, `README.md`, `docs/architecture.md`, and `bin/agentic-senior-core.js` CLI help with `v6.28.0` behavior:
+  - Document `evidence-rollup.json` and `pending-candidates.json` in the out-of-repo project store layout, 3 separate outcome buckets (`overrideRate`, `fixRate`, `ignoreRate`), `verification_outcome` recording, inline `// asc-ignore:<ruleId> -- <reason>` overrides, passive `SHADOW` mode, ranked frozen preferences, Host-LLM Scout (`--scout-payload`, `stage`, `candidates`, `approve`, `reject`), `--anonymize`, and OpenCode `host: 'opencode'` parity.
+  - Document AI-agent bot filtering and `.mailmap` (`%aN|%aE`) alias collapsing in `team-guest` multi-author detection.
+
 ## 6.28.0
 
 ### Added & Refined

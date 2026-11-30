@@ -38,8 +38,8 @@ function printUsage() {
   console.log('  dedup             Scan codebase for duplicate code blocks (Rule of Three)');
   console.log('  profile           Inspect or configure zero-footprint out-of-repo project profile');
   console.log('  bootstrap         List or seed anti-slop preference rules');
-  console.log('  insights          Inspect 3-outcome gate metrics, reverts, and learning status');
-  console.log('  learn             Control evidence learning (off/on/clear/record/shadow/promote)');
+  console.log('  insights          Inspect 3-bucket gate rates, verification stats, --anonymize, and --scout-payload');
+  console.log('  learn             Manage learning (status/record/override/shadow/stage/candidates/approve/reject/promote/dismiss/off/on/clear)');
   console.log('  install-git-hook  Install Git pre-commit hook for duplicate code enforcement');
   console.log('  uninstall         Remove ASC adapter files and git hooks from this project');
   console.log('  clean             Remove v4 per-project artifacts');
