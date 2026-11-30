@@ -33,7 +33,7 @@ Before non-trivial planning, clarifying questions, or subagent dispatch (skip fo
 2. For system-level architecture choices (monolith vs services, caching, async queues/outbox, multi-tenancy, scaling), consult `/asc-backend` (`references/system-design.md`) and draft a 6-step Lightweight ADR first.
 3. Implement pure domain decisions separately from I/O shells (`load -> decide -> persist`), keeping each primary business flow traceable from one entry point (<= 2 hops) with intent-revealing domain names before wiring transport controllers.
 4. For frontend views, follow `/asc-ui` and honor enclosing layout shell boundaries (zero duplicate navbars, headers, or root wrappers). Keep UI text concise and single-language.
-5. Add an automated quality gate workflow (lint, type-check, test).
+5. Add an automated quality gate workflow (lint, type-check, test, and SSOT/consistency assertions where cross-file counts or shared contracts exist).
 
 ---
 

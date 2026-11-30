@@ -372,6 +372,19 @@ describe('UI Engineering Structure & Quality Floor', () => {
       uiSkillContent.includes('across all apps including developer tools'),
       'asc-ui/SKILL.md must extend fake-telemetry ban to developer tools'
     );
+    assert.ok(
+      uiSkillContent.includes('derive versions and measured counts from a single source of truth'),
+      'asc-ui/SKILL.md must require SSOT derivation for measured counts'
+    );
+
+    const copyDeckContent = await fs.readFile(
+      path.join(uiSkillDir, 'references', 'copy-deck.md'),
+      'utf8'
+    );
+    assert.ok(
+      copyDeckContent.includes('Single Source of Truth for Measured Values'),
+      'copy-deck.md must define Single Source of Truth for Measured Values'
+    );
 
     const dataStructContent = await fs.readFile(
       path.join(uiSkillDir, 'references', 'data-to-structure.md'),

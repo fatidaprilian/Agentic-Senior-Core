@@ -1,7 +1,7 @@
 ---
 name: asc-review
 description: >
-  Trigger this skill when the user is: reviewing pull requests, checking recent changes, auditing security, scanning for vulnerabilities, threat modeling, or detecting duplicate code. Trigger when the user says: "review this code", "check this PR", "what's wrong with this", "look at my changes", "is this production-ready", "find bugs", "audit this", "security check", "find vulnerabilities", "check for XSS", "check for SQL injection", "OWASP check", "check auth", "find duplicate code", "check for clones", "audit for duplication", "review PR ini", "cek kodingan saya", "cari celah keamanan", "cari kode duplikat".
+  Trigger this skill when reviewing pull requests, recent changes, security, vulnerabilities, cross-file drift, or duplicate code. Trigger when user says: "review this code", "check this PR", "what's wrong with this", "look at my changes", "is this production-ready", "find bugs", "audit this", "security check", "check for XSS", "check for SQL injection", "OWASP check", "check auth", "out of sync", "find duplicate code", "check for clones", "audit for duplication", "review PR ini", "cek kodingan saya", "cek konsistensi", "kok beda", "cari celah keamanan", "cari kode duplikat".
 ---
 
 # Code Review & Security Assurance (`asc-review`)
@@ -55,7 +55,7 @@ Never accept claims of correctness or test coverage without fresh execution evid
 ## 4. Operational Modes
 
 1. **Mode 1 — Production PR Review (Clean as You Code):**
-   - Inspect `git diff --stat`, grep callers of any changed signature/return contract outside the diff, and verify tests updated alongside changed logic.
+   - Inspect `git diff --stat`, grep callers of any changed signature/return contract outside the diff, check **SSOT / Cross-File Drift** when versions, schemas, enums, or measured product counts change (verify no hardcoded copies remain stale in UI copy, docs, or downstream consumers), and verify tests updated alongside changed logic.
    - Run linter and test suite fresh (`ascx npm test`, `pytest`, `dotnet test`).
    - Audit new/changed lines and impacted callers in priority order: Design -> Functionality & Concurrency -> Complexity -> Tests -> Naming/Comments/Copy. On large diffs (`> 400 LOC`), triage by risk tier instead of reading linearly; inspect AI-authored diffs for auth-without-authz (`A01:2025`), unverified new dependencies (`A03:2025`), mock-only tests, and copy-paste drift. Require a concrete failing input or broken caller for every finding.
 2. **Mode 2 — Security & Trust-Boundary Audit:**

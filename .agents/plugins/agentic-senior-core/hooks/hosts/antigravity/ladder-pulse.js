@@ -82,7 +82,7 @@ function run(payload) {
     const interval = thresholds.LADDER_PULSE_INTERVAL || 3;
     const invNum = payload && typeof payload.invocationNum === 'number' ? payload.invocationNum : 0;
     const promptHead = String((payload && payload.lastUserInput) || '').slice(0, 500);
-    const isUiTask = /\b(ui|page|dashboard|component|form|table|modal|card|navbar|sidebar|layout|css|tsx|jsx|vue|svelte|razor|tampilan|halaman|komponen)\b/i.test(promptHead);
+    const isUiTask = /\b(ui|page|landing|hero|redesign|dashboard|component|form|table|modal|card|navbar|sidebar|layout|css|tsx|jsx|vue|svelte|razor|tampilan|halaman|komponen)\b/i.test(promptHead);
     const isPulseSlot = invNum > 0 && invNum % interval === 0;
 
     if (!isPulseSlot && !isUiTask) {

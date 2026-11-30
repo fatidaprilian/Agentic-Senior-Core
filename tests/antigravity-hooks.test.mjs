@@ -1241,6 +1241,21 @@ describe('Antigravity Hooks Schema & Runtime Contracts', () => {
       });
       assert.equal(tailRes.status, 0);
       assert.deepEqual(JSON.parse(tailRes.stdout.trim()), {});
+
+      // Natural-language hero/redesign prompt without slash command triggers UI registry injection
+      const redesignRes = spawnSync(process.execPath, [pulseScript], {
+        cwd: pluginRoot,
+        input: JSON.stringify({
+          invocationNum: 1,
+          initialNumSteps: 0,
+          workspacePaths: [tmpDir],
+          lastUserInput: 'Ganti hero section dan redesign landing section agar lebih rapi',
+        }),
+        encoding: 'utf8',
+      });
+      assert.equal(redesignRes.status, 0);
+      const redesignPayload = JSON.parse(redesignRes.stdout.trim());
+      assert.match(redesignPayload.injectSteps[0].systemMessage.systemMessage, /\[ASC Component Registry/);
     } finally {
       await fs.rm(tmpDir, { recursive: true, force: true });
     }

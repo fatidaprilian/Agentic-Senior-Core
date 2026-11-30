@@ -335,4 +335,25 @@ describe('Clean Code, Review Standards & Cross-Stack Language Hygiene', () => {
     assert.ok(reviewProto.includes('Local Traceability Check'), 'review-protocol.md must include Local Traceability Check');
     assert.ok(devSkill.includes('Documentation Boundary:'), 'asc-develop/SKILL.md must include Documentation Boundary guidance');
   });
+
+  it('enforces SSOT consistency rules across backend, review, develop, and fitness-function test guidance', async () => {
+    const readPluginFile = (...segments) =>
+      fs.readFile(path.join(pluginDir, ...segments), 'utf8');
+
+    const [backendSkill, reviewSkill, testDesignRef, devSkill] = await Promise.all([
+      readPluginFile('skills', 'asc-backend', 'SKILL.md'),
+      readPluginFile('skills', 'asc-review', 'SKILL.md'),
+      readPluginFile('skills', 'asc-test', 'references', 'test-design.md'),
+      readPluginFile('skills', 'asc-develop', 'SKILL.md'),
+    ]);
+
+    assert.ok(backendSkill.includes('Schema & Enum Single Source of Truth:'), 'asc-backend/SKILL.md must define Schema & Enum Single Source of Truth');
+    assert.ok(reviewSkill.includes('SSOT / Cross-File Drift'), 'asc-review/SKILL.md Mode 1 must check SSOT / Cross-File Drift');
+    assert.ok(testDesignRef.includes('Architectural Fitness Functions & SSOT Consistency Tests'), 'test-design.md must document Architectural Fitness Functions');
+    assert.ok(
+      testDesignRef.includes('ArchUnitTS') && testDesignRef.includes('import-linter') && testDesignRef.includes('go-arch-lint') && testDesignRef.includes('oasdiff'),
+      'test-design.md must include polyglot fitness function tooling examples'
+    );
+    assert.ok(devSkill.includes('SSOT/consistency assertions'), 'asc-develop/SKILL.md must wire SSOT/consistency assertions into quality gates');
+  });
 });

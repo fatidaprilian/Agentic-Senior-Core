@@ -1,7 +1,7 @@
 ---
 name: asc-backend
 description: >
-  Trigger this skill when working on: system design, REST or GraphQL APIs, SQL queries, caching, message queues, multi-tenancy, database indexing, transactions, migrations, or service resilience. Also trigger when the user says: "system design", "architecture", "design this API", "optimize query", "database transaction", "add retry logic", "add pagination", "rate limit", "outbox", "scaling", "handle errors", "desain sistem", "arsitektur", "bikin API", "desain database", "query lambat", "migrasi db", "kok lambat banget". Also trigger when editing files matching: `*.sql` or database migration files.
+  Trigger this skill when working on: system design, REST/GraphQL APIs, SQL, caching, queues, multi-tenancy, indexing, transactions, migrations, service resilience, or schema/enum contracts. Also trigger when user says: "system design", "architecture", "design this API", "optimize query", "database transaction", "add retry logic", "add pagination", "rate limit", "outbox", "scaling", "handle errors", "schema drift", "desain sistem", "arsitektur", "bikin API", "desain database", "query lambat", "migrasi db", "kok lambat banget". Also trigger on files: `*.sql`, `*.prisma`, `openapi.*`, or migration files.
 ---
 
 # Backend API, Database & Resilience (`asc-backend`)
@@ -24,6 +24,7 @@ Backend changes should satisfy these baseline invariants, scaled to project crit
 8. **Reversible Migrations:** Schema changes require reversible `up`/`down` migrations; multi-replica zero-downtime deployments must use Expand-and-Contract.
 9. **Zero-Hang Timeouts:** Every outbound network call must specify explicit connection and read timeouts.
 10. **Jittered Backoff:** Retries must use exponential backoff with full jitter and limit attempts to safe idempotent methods.
+11. **Schema & Enum Single Source of Truth:** Define API schemas, domain enums, and shared contract constants in one authoritative source (OpenAPI, Protobuf, Zod, Drizzle/Prisma), derive DTO types and validators from it, and catch contract drift via CI schema diffs or contract tests.
 
 ---
 

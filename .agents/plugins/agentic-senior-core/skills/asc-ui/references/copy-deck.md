@@ -63,3 +63,13 @@ Prompts often specify internal formulas, backend mechanisms, or architecture ins
 | Self-narrating chrome (`System-Centered Copy`) | `"Halaman ini menampilkan daftar inspeksi unit"`, `"Digunakan untuk mengelola data"`, `"This page lists work orders"` | Omit filler or state action directly: `"Daftar Inspeksi Unit"` |
 | Prompt / formula leakage (`Instruction-to-UI Leakage`) | `"Perhitungan ini menggunakan perkalian bobot x faktor risiko 1.5 lalu dibulatkan ke atas"` | Show domain label and number only: `"Skor Risiko"` |
 | Developer / runtime jargon (CWE-209) | `"NullReferenceException saat memuat"`, `"SQLSTATE[23000]"`, `"HTTP 500"`, `"req.body invalid"` | Actionable plain prose: `"Gagal memuat data inspeksi. Coba lagi."` |
+
+---
+
+## 5. Single Source of Truth for Measured Values (UI & Docs)
+
+Classify every number before rendering it into JSX, HTML, or landing copy:
+
+1. **Measured or Computed Counts (Derive from SSOT):** Package versions, catalog/host/rule counts, benchmark metrics, and totals MUST be read from one authoritative constant, manifest, or `items.length` rather than hardcoded repeatedly in hero, table, and footer copy.
+2. **Design Definitions (Static Allowed):** Deliberate structural choices that are true by design (e.g., `6-step Decision Ladder`, `4 tiers`) may be written directly.
+3. **Unbacked Figures (Never Invent):** If no authoritative source exists and generating one is unjustified, omit the exact number or use qualitative wording instead of guessing counts or percentages.

@@ -76,3 +76,17 @@ describe('TransferService', () => {
 - **One primary action per test:** Keep the `Act` step to a single method invocation.
 - **Specific assertions:** Avoid vague assertions like `expect(result).toBeDefined()`. Assert concrete values.
 
+---
+
+## 5. Architectural Fitness Functions & SSOT Consistency Tests
+
+When a repository needs cross-file consistency guarantees (version sync across manifests, UI counts matching registry arrays, API contracts matching OpenAPI, or layer import boundaries), encode those invariants directly in the test suite so verification gates fail automatically on drift:
+
+- **Factual & Manifest SSOT Checks:** Assert derived UI/docs constants and manifests match their authoritative source (`expect(HERO_HOST_COUNT).toBe(HOSTS.length)`).
+- **Schema & API Contract Drift:** Compare code-generated OpenAPI/schema specs against committed contracts (`oasdiff`, `optic`, or consumer-driven contract suites).
+- **Layer Boundary Enforcement by Stack:** Use AST/import-graph tools instead of prose reminders—`ArchUnitTS` or `dependency-cruiser` (TypeScript/JavaScript), `import-linter` or `pytest-archon` (Python), and `go-arch-lint` (Go).
+- **Fitness Function Guardrails:**
+  1. Fail explicitly if a selector or file glob matches zero files (prevent silent false-green checks).
+  2. Assert directional boundaries and contract equality rather than arbitrary vanity LOC metrics (avoid Goodhart's Law).
+  3. Keep CI fitness checks read-only validators; run formatters or codemods locally.
+

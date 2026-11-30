@@ -1,5 +1,12 @@
 # Changelog
 
+## 6.28.4
+
+### Added & Refined
+- **Single Source of Truth (SSOT), Architectural Fitness Functions & Skill Trigger Precision (`skills/asc-ui/references/copy-deck.md`, `skills/{asc-ui,asc-backend,asc-review,asc-test,asc-develop}/SKILL.md`, `skills/asc-test/references/test-design.md`, `hooks/hosts/antigravity/ladder-pulse.js`)**:
+  - Added SSOT rules distinguishing measured/computed counts (derive from one manifest, constant, or array length) from static design definitions in `copy-deck.md` and `asc-ui/SKILL.md`, plus `Schema & Enum Single Source of Truth` in `asc-backend/SKILL.md`, `SSOT / Cross-File Drift` checks in `asc-review/SKILL.md` Mode 1, and `Architectural Fitness Functions & SSOT Consistency Tests` (`ArchUnitTS`, `dependency-cruiser`, `import-linter`, `pytest-archon`, `go-arch-lint`, `oasdiff`, `optic`) in `asc-test/references/test-design.md` and `asc-develop/SKILL.md`.
+  - Expanded non-slash natural-language & file triggers across `asc-ui`, `asc-backend`, `asc-review`, `asc-test`, and `ladder-pulse.js` (`landing`, `hero`, `redesign`, `angka beda`, `schema drift`, `*.prisma`, `openapi.*`, `out of sync`, `cek konsistensi`, `kok beda`, `contract test`, `fitness function`, `tes konsistensi`, `cegah drift`) within the 650-character trigger budget.
+
 ## 6.28.3
 
 ### Fixed & Refined
