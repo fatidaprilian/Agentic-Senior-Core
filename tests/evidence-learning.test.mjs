@@ -19,7 +19,7 @@ const requireCJS = createRequire(import.meta.url);
 const pathUtil = requireCJS('../.agents/plugins/agentic-senior-core/hooks/path-util.cjs');
 const evidenceStore = requireCJS('../.agents/plugins/agentic-senior-core/hooks/core/evidence-store.cjs');
 const { evaluatePreTool } = requireCJS('../.agents/plugins/agentic-senior-core/hooks/core/pre-tool-eval.cjs');
-const { evaluateSingleEdit } = requireCJS('../.agents/plugins/agentic-senior-core/hooks/core/post-edit-eval.cjs');
+const { evaluateSingleEdit, inspectFileActiveRules } = requireCJS('../.agents/plugins/agentic-senior-core/hooks/core/post-edit-eval.cjs');
 const { evaluateSingleDedup } = requireCJS('../.agents/plugins/agentic-senior-core/hooks/core/dedup-eval.cjs');
 const { buildSessionContext, resolvePluginRoot } = requireCJS('../.agents/plugins/agentic-senior-core/hooks/core/session-context.cjs');
 const { scanCodebaseProfile } = requireCJS('../.agents/plugins/agentic-senior-core/hooks/codebase-profiler.cjs');
@@ -658,5 +658,92 @@ describe('Priority #5: Repo Identity Key, Evidence Log, 3-Outcome Tuning & Cross
     await runLearnCommand(['stage', '--summary', 'Avoid gradient pills on header', '--pattern', 'no-header-gradient-pill', '--json'], { cwd: candWs });
     const candInsights2 = await runInsightsCommand(['--json'], { cwd: candWs });
     assert.match(candInsights2.pendingNudge, /1 repeated candidate rule\(s\) awaiting approval/);
+  });
+
+  it('avoids multi-stack static false positives and phantom confirmed_fix during unrelated file edits', () => {
+    const ws = path.join(tmpRoot, 'multi-stack-ws');
+    fs.mkdirSync(path.join(ws, 'src'), { recursive: true });
+
+    // 1. ui-table-overflow accepts JSX style={{ overflowX: "auto" }}, inline CSS, ScrollArea, TableContainer, .table-responsive
+    const tableCases = [
+      { file: 'JsxStyle.tsx', code: '<div style={{ overflowX: "auto" }}><table><tbody><tr><td>1</td></tr></tbody></table></div>' },
+      { file: 'HtmlStyle.html', code: '<div style="overflow-x: auto"><table><tr><td>1</td></tr></table></div>' },
+      { file: 'ScrollAreaTable.tsx', code: '<ScrollArea><table><tbody><tr><td>1</td></tr></tbody></table></ScrollArea>' },
+      { file: 'MuiTable.tsx', code: '<TableContainer><table><tbody><tr><td>1</td></tr></tbody></table></TableContainer>' },
+      { file: 'BootstrapTable.html', code: '<div class="table-responsive"><table><tr><td>1</td></tr></table></div>' },
+    ];
+    for (const tc of tableCases) {
+      const fp = path.join(ws, 'src', tc.file);
+      fs.writeFileSync(fp, tc.code, 'utf8');
+      const res = evaluateSingleEdit('Write', { file_path: fp, content: tc.code }, ws, { host: 'antigravity', skipSessionCounter: true });
+      assert.equal(res.findings.some((f) => f.includes('ui-table-overflow') || f.includes('<table>')), false, `${tc.file} must not trigger ui-table-overflow`);
+    }
+    const bareTable = path.join(ws, 'src', 'BareTable.tsx');
+    const bareCode = '<section><table><tbody><tr><td>1</td></tr></tbody></table></section>';
+    fs.writeFileSync(bareTable, bareCode, 'utf8');
+    const bareRes = evaluateSingleEdit('Write', { file_path: bareTable, content: bareCode }, ws, { host: 'antigravity', skipSessionCounter: true });
+    assert.equal(bareRes.findings.some((f) => f.includes('<table>')), true, 'Bare <table> without overflow wrapper must still trigger');
+
+    // 2. ui-missing-reduced-motion honors @media (prefers-reduced-motion) > 1000 chars below on Edit & skips copy-* on CSS tokens
+    const cssFile = path.join(ws, 'src', 'styles.css');
+    const cssFull = [
+      ':root { --bg-elevated: #ded8ce; }',
+      '@keyframes ticker { from { opacity: 0; } to { opacity: 1; } }',
+      '/* ' + 'x'.repeat(1200) + ' */',
+      '@media (prefers-reduced-motion: reduce) { .ticker { animation: none; } }',
+    ].join('\n');
+    fs.writeFileSync(cssFile, cssFull, 'utf8');
+    const cssEdit = evaluateSingleEdit(
+      'Edit',
+      { file_path: cssFile, old_string: '--bg-elevated: #ddd;', new_string: '--bg-elevated: #ded8ce;\n@keyframes ticker { from { opacity: 0; } to { opacity: 1; } }' },
+      ws,
+      { host: 'antigravity', skipSessionCounter: true }
+    );
+    assert.deepEqual(cssEdit.findings, [], `CSS token and far reduced-motion must pass: ${JSON.stringify(cssEdit.findings)}`);
+
+    // 3. code-silent-catch masks string/template literals while still catching live executable catch { return false; }
+    const tsDocs = path.join(ws, 'src', 'examples.ts');
+    const tsDocsCode = 'export const DEMO = "try { run(); } catch (_err) {}";\nexport const TPL = `try { run(); } catch (e) { return null; }`;\n';
+    fs.writeFileSync(tsDocs, tsDocsCode, 'utf8');
+    assert.deepEqual(inspectFileActiveRules(tsDocs, ws), []);
+
+    const pyDocs = path.join(ws, 'src', 'examples.py');
+    const pyDocsCode = 'SNIPPET = "try:\\n  run()\\nexcept Exception: pass"\n';
+    fs.writeFileSync(pyDocs, pyDocsCode, 'utf8');
+    assert.deepEqual(inspectFileActiveRules(pyDocs, ws), []);
+
+    const liveCatchTs = path.join(ws, 'src', 'storage.ts');
+    const liveCatchCode = 'export function readFlag() {\n  try {\n    return Boolean(globalThis);\n  } catch {\n    return false;\n  }\n}\n';
+    fs.writeFileSync(liveCatchTs, liveCatchCode, 'utf8');
+    assert.ok(inspectFileActiveRules(liveCatchTs, ws).includes('code-silent-catch'));
+
+    // 4. Unrelated Edit elsewhere in the same file must NOT emit phantom confirmed_fix
+    const animCss = path.join(ws, 'src', 'anim.css');
+    const brokenCss = '@keyframes pulse { from { opacity: 0; } to { opacity: 1; } }\n.btn { color: red; }\n';
+    fs.writeFileSync(animCss, brokenCss, 'utf8');
+    const hit1 = evaluateSingleEdit('Write', { file_path: animCss, content: brokenCss }, ws, { host: 'antigravity', skipSessionCounter: true });
+    assert.equal(hit1.findings.length, 1);
+
+    const updatedUnrelated = '@keyframes pulse { from { opacity: 0; } to { opacity: 1; } }\n.btn { color: blue; }\n';
+    fs.writeFileSync(animCss, updatedUnrelated, 'utf8');
+    evaluateSingleEdit(
+      'Edit',
+      { file_path: animCss, old_string: '.btn { color: red; }', new_string: '.btn { color: blue; }' },
+      ws,
+      { host: 'antigravity', skipSessionCounter: true }
+    );
+    let fixes = evidenceStore.readEvidence(ws).filter((e) => e.kind === 'hook_outcome' && e.rule === 'ui-missing-reduced-motion' && e.outcome === 'confirmed_fix');
+    assert.equal(fixes.length, 0, 'Editing unrelated lines must not record phantom confirmed_fix');
+
+    const fixedCss = updatedUnrelated + '@media (prefers-reduced-motion: reduce) { .btn { animation: none; } }\n';
+    fs.writeFileSync(animCss, fixedCss, 'utf8');
+    evaluateSingleEdit(
+      'Edit',
+      { file_path: animCss, old_string: '.btn { color: blue; }', new_string: '.btn { color: blue; }\n@media (prefers-reduced-motion: reduce) { .btn { animation: none; } }' },
+      ws,
+      { host: 'antigravity', skipSessionCounter: true }
+    );
+    fixes = evidenceStore.readEvidence(ws).filter((e) => e.kind === 'hook_outcome' && e.rule === 'ui-missing-reduced-motion' && e.outcome === 'confirmed_fix');
+    assert.equal(fixes.length, 1, 'Actually fixing @media reduced-motion must record 1 confirmed_fix');
   });
 });

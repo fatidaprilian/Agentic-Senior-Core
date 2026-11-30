@@ -307,6 +307,11 @@ describe('UI Engineering Structure & Quality Floor', () => {
     assert.ok(byId['copy-anticipatory-rebuttal-calque'].test('Partisi tabel yang mana hal tersebut meningkatkan throughput.'));
     assert.ok(byId['copy-ai-buzzwords'].test('This crucial abstraction elevates throughput.'));
     assert.equal(byId['copy-ai-buzzwords'].test('This abstraction reduces p95 latency.'), false);
+    assert.equal(byId['copy-ai-buzzwords'].test('--bg-elevated: #ded8ce; .surface-elevated { color: red; } is-robust'), false);
+    assert.equal(
+      byId['ui-missing-reduced-motion'].test('@keyframes pulse { from { opacity: 0; } to { opacity: 1; } }\n' + 'a'.repeat(1600) + '\n@media (prefers-reduced-motion: reduce) { * { animation: none; } }'),
+      false
+    );
     assert.ok(byId['ui-viewport-100vh-mobile'].test('<div className="min-h-screen flex">'));
     assert.equal(byId['ui-viewport-100vh-mobile'].test('<div className="min-h-dvh flex">'), false);
     assert.ok(byId['code-silent-catch'].test('except Exception: pass'));
@@ -358,6 +363,14 @@ describe('UI Engineering Structure & Quality Floor', () => {
     assert.ok(
       uiSkillContent.includes('Action Boundary & Anti-Echoing Check'),
       'asc-ui/SKILL.md must include Action Boundary & Anti-Echoing Check'
+    );
+    assert.ok(
+      uiSkillContent.includes('Lock Visual Direction on Open-Ended Persuade Redesigns:'),
+      'asc-ui/SKILL.md must include Persuade visual direction clarification gate'
+    );
+    assert.ok(
+      uiSkillContent.includes('across all apps including developer tools'),
+      'asc-ui/SKILL.md must extend fake-telemetry ban to developer tools'
     );
 
     const dataStructContent = await fs.readFile(
@@ -433,5 +446,54 @@ describe('UI Engineering Structure & Quality Floor', () => {
     } finally {
       await fs.rm(tmpDir, { recursive: true, force: true });
     }
+  });
+
+  it('parses lowercase dotted JSX tags, Web Components, JS comparisons, and dynamic .map() loop variables without DATA_ECHO false positives', () => {
+    const { auditPageSource } = requireCJS('../.agents/plugins/agentic-senior-core/hooks/page-copy-audit.cjs');
+    const cleanSource = `
+      const NAV_LINKS = [{ id: 'home', label: 'Home' }];
+      export function StudioHero({ activeLayer, dialog, x, obj, y }) {
+        if (x < obj.prop && y > 0) return null;
+        return (
+          <section>
+            <nav>
+              {NAV_LINKS.map((link) => (
+                <a key={link.id} href="#top"><span>{link.label}</span></a>
+              ))}
+            </nav>
+            <div className="drawer">
+              {NAV_LINKS.map((link) => (
+                <a key={link.id} href="#top"><span>{link.label}</span></a>
+              ))}
+            </div>
+            <motion.div
+              key={activeLayer.id}
+              aria-labelledby={\`tab-\${activeLayer.id}\`}
+            >
+              <h2>{activeLayer.title}</h2>
+            </motion.div>
+            <sl-dialog open={dialog.isOpen}>
+              <p>Dialog body</p>
+            </sl-dialog>
+          </section>
+        );
+      }
+    `;
+    const cleanRes = auditPageSource(cleanSource);
+    const cleanEchoes = cleanRes.redundancyViolations.filter((v) => v.type === 'DATA_ECHO');
+    assert.equal(cleanEchoes.length, 0, `Unexpected DATA_ECHO: ${JSON.stringify(cleanEchoes)}`);
+
+    const echoedSource = `
+      export function OrderPanel({ order }) {
+        return (
+          <section>
+            <p>{order.total}</p>
+            <span>{order.total}</span>
+          </section>
+        );
+      }
+    `;
+    const echoRes = auditPageSource(echoedSource);
+    assert.ok(echoRes.redundancyViolations.some((v) => v.type === 'DATA_ECHO'), 'Must still catch genuine duplicated child data expressions');
   });
 });

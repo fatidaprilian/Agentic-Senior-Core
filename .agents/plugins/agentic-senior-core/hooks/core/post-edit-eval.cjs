@@ -182,8 +182,116 @@ function isCodeOrDocFile(filePath, ext) {
   return !isTestOrCatalogFixture(filePath) && !isHistoricalDocFile(filePath) && (SOURCE_EXTENSIONS.has(ext) || ext === 'md');
 }
 
+const CODE_SYNTAX_PATTERN_IDS = new Set([
+  'code-silent-catch',
+  'code-ts-any-escape',
+  'code-leftover-debugger',
+]);
+
+function maskQuotedOnLine(source, startIdx, quote) {
+  let out = quote;
+  let i = startIdx + 1;
+  while (i < source.length && source[i] !== '\n') {
+    if (source[i] === '\\' && i + 1 < source.length) {
+      out += source[i + 1] === '\n' ? '\\\n' : '  ';
+      i += 2;
+      continue;
+    }
+    if (source[i] === quote) {
+      out += quote;
+      i++;
+      break;
+    }
+    out += ' ';
+    i++;
+  }
+  return { chunk: out, nextIndex: i };
+}
+
+function maskTemplateLiteral(source, startIdx) {
+  let out = '`';
+  let i = startIdx + 1;
+  let exprDepth = 0;
+  while (i < source.length) {
+    const ch = source[i];
+    if (exprDepth > 0) {
+      if (ch === '{') exprDepth++;
+      else if (ch === '}') exprDepth--;
+      out += ch;
+      i++;
+      continue;
+    }
+    if (ch === '\\' && i + 1 < source.length) {
+      out += source[i + 1] === '\n' ? '\n' : '  ';
+      i += 2;
+      continue;
+    }
+    if (ch === '$' && source[i + 1] === '{') {
+      out += '${';
+      exprDepth = 1;
+      i += 2;
+      continue;
+    }
+    if (ch === '`') {
+      out += '`';
+      i++;
+      break;
+    }
+    out += ch === '\n' ? '\n' : ' ';
+    i++;
+  }
+  return { chunk: out, nextIndex: i };
+}
+
+function maskStringLiterals(source, ext) {
+  if (!source || typeof source !== 'string') return '';
+  let out = '';
+  let i = 0;
+  const n = source.length;
+  const allowHashComment = ext === 'py' || ext === 'rb' || ext === 'sh';
+  while (i < n) {
+    const ch = source[i];
+    if (ch === '/' && source[i + 1] === '/') {
+      const end = source.indexOf('\n', i);
+      const stop = end === -1 ? n : end;
+      out += source.slice(i, stop);
+      i = stop;
+    } else if (ch === '/' && source[i + 1] === '*') {
+      const end = source.indexOf('*/', i + 2);
+      const stop = end === -1 ? n : end + 2;
+      out += source.slice(i, stop);
+      i = stop;
+    } else if (allowHashComment && ch === '#') {
+      const end = source.indexOf('\n', i);
+      const stop = end === -1 ? n : end;
+      out += source.slice(i, stop);
+      i = stop;
+    } else if (ch === '"' || ch === "'") {
+      const res = maskQuotedOnLine(source, i, ch);
+      out += res.chunk;
+      i = res.nextIndex;
+    } else if (ch === '`') {
+      const res = maskTemplateLiteral(source, i);
+      out += res.chunk;
+      i = res.nextIndex;
+    } else {
+      out += ch;
+      i++;
+    }
+  }
+  return out;
+}
+
+function hasTableOverflowWrapper(source) {
+  return /\boverflow-x-(?:auto|scroll)\b|\boverflow-auto\b/i.test(source)
+    || /\boverflow-x\s*:\s*(?:auto|scroll)\b|\boverflow\s*:\s*auto\b/i.test(source)
+    || /\boverflowX\s*:\s*['"](?:auto|scroll)['"]|\boverflow\s*:\s*['"]auto['"]/i.test(source)
+    || /\btable-responsive\b|<TableContainer\b|<ScrollArea\b/i.test(source);
+}
+
 function shouldApplyPatternToFile(patternId, ext) {
   if (!patternId) return true;
+  if (patternId.startsWith('copy-') && /^(?:css|scss|sass|less|styl)$/i.test(ext)) return false;
   if (patternId.startsWith('code-ts-')) return ext === 'ts' || ext === 'tsx';
   if (patternId === 'code-silent-catch' || patternId === 'code-leftover-debugger') {
     return SOURCE_EXTENSIONS.has(ext) || ext === 'vue' || ext === 'svelte';
@@ -239,13 +347,19 @@ function checkProseAndCommentPatterns(toolName, toolInput, filePath, ext, findin
   const snippet = toolName === 'Edit' ? (toolInput.new_string || toolInput.ReplacementContent || '') : (toolInput.content || toolInput.CodeContent || '');
   const target = (toolName === 'Edit' && snippet) ? snippet : readInspectTarget(filePath, snippet);
   if (!target || !UI_SLOP_PATTERNS.patterns) return;
+  let maskedTarget = null;
 
   UI_SLOP_PATTERNS.patterns.forEach(function (p) {
     if (!p.id || (!p.id.startsWith('code-') && !p.id.startsWith('copy-'))) return;
     if (!shouldApplyPatternToFile(p.id, ext)) return;
     try {
+      let scanTarget = target;
+      if (CODE_SYNTAX_PATTERN_IDS.has(p.id)) {
+        if (maskedTarget === null) maskedTarget = maskStringLiterals(target, ext);
+        scanTarget = maskedTarget;
+      }
       const regex = new RegExp(p.regex, 'ig');
-      const isMatch = regex.test(target);
+      const isMatch = regex.test(scanTarget);
       logPatternCheck(p.id, isMatch);
       if (isMatch) pushTaggedFinding(findings, p.id, '[ASC Language/Comment Note] ' + p.message);
     } catch (_) {}
@@ -289,12 +403,25 @@ function checkUiSlopPatterns(toolName, toolInput, filePath, ext, findings, works
   const uiConfig = resolveProjectProfile(workspaceRoot).ui || {};
 
   if (UI_SLOP_PATTERNS.patterns) {
+    let maskedTarget = null;
     UI_SLOP_PATTERNS.patterns.forEach(function (p) {
       if (uiConfig.aestheticSlopChecks === false && p.category === 'aesthetic') return;
       if (!shouldApplyPatternToFile(p.id, fileExt)) return;
       try {
+        if (p.id === 'ui-missing-reduced-motion') {
+          const isMatch = /@keyframes\s+[a-zA-Z0-9_-]+/i.test(regexTarget)
+            && !/prefers-reduced-motion/i.test(fullTarget);
+          logPatternCheck(p.id, isMatch);
+          if (isMatch) pushTaggedFinding(findings, p.id, '[ASC UI Note] ' + p.message);
+          return;
+        }
+        let scanTarget = regexTarget;
+        if (CODE_SYNTAX_PATTERN_IDS.has(p.id)) {
+          if (maskedTarget === null) maskedTarget = maskStringLiterals(regexTarget, fileExt);
+          scanTarget = maskedTarget;
+        }
         const regex = new RegExp(p.regex, 'ig');
-        const isMatch = regex.test(regexTarget);
+        const isMatch = regex.test(scanTarget);
         logPatternCheck(p.id || 'ui-pattern', isMatch);
         if (isMatch) pushTaggedFinding(findings, p.id || 'ui-pattern', '[ASC UI Note] ' + p.message);
       } catch (_) {}
@@ -348,8 +475,8 @@ function checkUiSlopPatterns(toolName, toolInput, filePath, ext, findings, works
         + ') detected in ' + base + '. Standardize on one neutral family or semantic tokens.'
       );
     }
-    if (/<table\b/i.test(fullTarget) && !/overflow-x-(?:auto|scroll)|overflow-auto/i.test(fullTarget)) {
-      pushTaggedFinding(findings, 'ui-table-overflow', '[ASC UI Note] note: <table> in ' + base + ' lacks an overflow-x-auto wrapper for narrow mobile viewports.');
+    if (/<table\b/i.test(fullTarget) && !hasTableOverflowWrapper(fullTarget)) {
+      pushTaggedFinding(findings, 'ui-table-overflow', '[ASC UI Note] note: <table> in ' + base + ' lacks an overflow-x-auto wrapper (or CSS/JSX overflowX: auto) for narrow mobile viewports.');
     }
   }
 
@@ -624,7 +751,11 @@ function evaluateSingleEdit(toolName, toolInput, workspaceRoot, options = {}) {
     activeRules.push({ ruleId: item.ruleId, severity: effective });
   }
 
-  reconcileFileOutcomes(root, filePath, activeRules.map(function (r) { return r.ruleId; }), { host });
+  reconcileFileOutcomes(root, filePath, activeRules.map(function (r) { return r.ruleId; }), {
+    host,
+    ignoredRules: inlineIgnores,
+    recheckFile: isEdit ? function (fp) { return inspectFileActiveRules(fp, root); } : null,
+  });
   for (let i = 0; i < activeRules.length; i++) {
     if (!DELTA_ONLY_RULES.has(activeRules[i].ruleId)) {
       trackRecentHit(root, filePath, activeRules[i].ruleId, activeRules[i].severity);

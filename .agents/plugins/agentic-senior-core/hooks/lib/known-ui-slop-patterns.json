@@ -123,7 +123,7 @@
     {
       "id": "ui-missing-reduced-motion",
       "category": "engineering",
-      "regex": "@keyframes\\s+[a-zA-Z0-9_-]+(?![\\s\\S]{1,600}prefers-reduced-motion)",
+      "regex": "@keyframes\\s+[a-zA-Z0-9_-]+(?![\\s\\S]*prefers-reduced-motion)",
       "message": "note: CSS @keyframes animation without 'prefers-reduced-motion' query detected. Provide a static or reduced motion fallback."
     },
     {
@@ -171,7 +171,7 @@
     {
       "id": "copy-ai-buzzwords",
       "category": "engineering",
-      "regex": "\\b(seamlessly?|robust(?:ness)?|empowers?|supercharg(?:ed?|ing)|elevat(?:e|es|ed|ing)|cutting-edge|next-generation|blazing-fast|effortlessly?|delv(?:e|es|ing)|testament|pivotal|crucial|game-changing)\\b",
+      "regex": "(?<![\\w-])(seamlessly?|robust(?:ness)?|empowers?|supercharg(?:ed?|ing)|elevat(?:e|es|ed|ing)|cutting-edge|next-generation|blazing-fast|effortlessly?|delv(?:e|es|ing)|testament|pivotal|crucial|game-changing)(?![\\w-])",
       "message": "note: generic AI buzzword detected ('seamless', 'robust', 'supercharge', 'elevate', 'cutting-edge', 'crucial', 'delve'). Use plain operational verbs and concrete metrics."
     },
     {

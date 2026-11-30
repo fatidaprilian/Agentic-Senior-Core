@@ -926,7 +926,11 @@ function reconcileFileOutcomes(workspaceRoot, filePath, activeRuleIds = [], opti
   const onlyRulesSet = options && options.onlyRules
     ? (options.onlyRules instanceof Set ? options.onlyRules : new Set(options.onlyRules))
     : null;
-  const activeSet = new Set(activeRuleIds);
+  const ignoredSet = options && options.ignoredRules
+    ? new Set(Array.from(options.ignoredRules, (r) => String(r).toLowerCase()))
+    : null;
+  const diskRules = options && typeof options.recheckFile === 'function' ? options.recheckFile(filePath) : null;
+  const activeSet = new Set([].concat(activeRuleIds || [], Array.isArray(diskRules) ? diskRules : []));
   const resolvedRules = [];
   const remaining = [];
   for (let i = 0; i < tracked.length; i++) {
@@ -937,6 +941,9 @@ function reconcileFileOutcomes(workspaceRoot, filePath, activeRuleIds = [], opti
     }
     if (!onlyRulesSet && item.rule === 'dedup-clone') {
       remaining.push(item);
+      continue;
+    }
+    if (ignoredSet && ignoredSet.has(String(item.rule || '').toLowerCase())) {
       continue;
     }
     if (!activeSet.has(item.rule)) {
@@ -955,7 +962,7 @@ function reconcileFileOutcomes(workspaceRoot, filePath, activeRuleIds = [], opti
     }
   }
 
-  if (resolvedRules.length > 0) {
+  if (resolvedRules.length > 0 || remaining.length !== tracked.length) {
     saveLearningState(workspaceRoot, (prev) => {
       const map = Object.assign({}, prev.recentHitsByFile || {});
       if (remaining.length === 0) delete map[key];

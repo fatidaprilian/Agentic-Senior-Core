@@ -1,5 +1,15 @@
 # Changelog
 
+## 6.28.3
+
+### Fixed & Refined
+- **Multi-Stack Hook Accuracy & JSX Parser (`hooks/core/post-edit-eval.cjs`, `hooks/page-copy-audit.cjs`, `hooks/lib/known-ui-slop-patterns.json`, `hooks/core/evidence-store.cjs`)**:
+  - Updated `isJsxTagStart` and `extractChildExpressions` to parse lowercase dotted JSX member tags (`<motion.div>`, `<animated.*>`), Web Components (`<sl-dialog>`), and dynamic `.map()`/`for..of` loop variables inside `jsxDepth > 0` without flagging prop bindings or template interpolations (`${...}`) as `DATA_ECHO`, while keeping JS `<` comparisons ignored.
+  - Replaced character-window `ui-missing-reduced-motion` lookahead with full-file `@keyframes` vs `prefers-reduced-motion` evaluation, excluded `copy-*` rules on stylesheets (`.css`/`.scss`/`.sass`/`.less`/`.styl`) with hyphen-aware boundaries (`--bg-elevated`), widened `ui-table-overflow` to recognize inline CSS/JSX `overflowX`, `.table-responsive`, `<TableContainer>`, and `<ScrollArea>`, and masked string/template literals before running `code-silent-catch`, `code-ts-any-escape`, and `code-leftover-debugger`.
+  - Passed full-file `inspectFileActiveRules` via `recheckFile` into `reconcileFileOutcomes` on `Edit` calls so unrelated edits elsewhere in a file no longer record phantom `confirmed_fix` outcomes.
+- **UI Engineering Skill (`skills/asc-ui/SKILL.md`, `tests/ui-structure.test.mjs`, `tests/evidence-learning.test.mjs`)**:
+  - Extended fake-telemetry bans to all applications including developer tools, added the `Persuade` visual direction clarification gate for open-ended redesigns and Wave-3 editorial cliché guidance, and added cross-stack unit tests covering all parser, CSS, masking, and outcome-reconciliation fixes.
+
 ## 6.28.2
 
 ### Fixed & CI

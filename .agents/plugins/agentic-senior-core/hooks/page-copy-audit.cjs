@@ -126,14 +126,30 @@ function isJsxTagStart(src, idx) {
   const next = src[idx + 1] || '';
   if (next === '>') return true;
   if (next === '/') {
-    return src[idx + 2] === '>' || /[A-Za-z]/.test(src[idx + 2] || '');
+    return src[idx + 2] === '>' || /[A-Za-z_$]/.test(src[idx + 2] || '');
   }
   const prev = idx > 0 ? src[idx - 1] : '';
   if (/[A-Za-z0-9_$.]/.test(prev)) return false;
-  const m = src.slice(idx + 1, idx + 48).match(/^([A-Za-z][A-Za-z0-9_.]*)(?=[\s/>])/);
+  const m = src.slice(idx + 1, idx + 64).match(/^([A-Za-z_$][A-Za-z0-9_$.:-]*)(?=[\s/>])/);
   if (!m) return false;
   const tagName = m[1];
-  return /^[A-Z]/.test(tagName) || JSX_HTML_TAGS.has(tagName.toLowerCase());
+  if (/^[A-Z]/.test(tagName)) return true;
+  if (JSX_HTML_TAGS.has(tagName.toLowerCase())) return true;
+  if (/^[a-z][a-z0-9]*-[a-z0-9-]+$/.test(tagName)) return true;
+  if (/^[a-z_$][A-Za-z0-9_$]*\.[A-Za-z][A-Za-z0-9_.]*$/.test(tagName)) {
+    const beforeTrim = src.slice(Math.max(0, idx - 64), idx).replace(/\s+$/, '');
+    const lastChar = beforeTrim[beforeTrim.length - 1] || '';
+    if (lastChar === ')' || lastChar === ']' || /\d/.test(lastChar)) return false;
+    const prevIdentMatch = beforeTrim.match(/([A-Za-z_$][A-Za-z0-9_$]*)$/);
+    if (prevIdentMatch && !/^(?:return|case|yield|await|else|typeof|void|throw)$/.test(prevIdentMatch[1])) {
+      return false;
+    }
+    const afterTag = src.slice(idx + 1 + tagName.length).replace(/^\s+/, '');
+    if (/^(?:>|\/?>|\{\.\.\.|[A-Za-z_@][A-Za-z0-9_:@-]*(?:\s*=|[\s/>]))/.test(afterTag)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 function findTagClose(src, ltIdx) {
@@ -502,17 +518,35 @@ function countEffectivePrimaryCtas(scope) {
 
 const IGNORED_EXPR_PROPS = /\.(?:isLoading|isPending|isSubmitting|isError|isSuccess|isFetching|isOpen|isDisabled|disabled|loading|pending|length|size)$/i;
 
+function extractLoopVarNames(cleaned) {
+  const vars = new Set(['row', 'item', 'c', 'col', 'props']);
+  const cbRe = /\.(?:map|forEach|flatMap|filter|reduce)\s*\(\s*\(?\s*([a-zA-Z_$][a-zA-Z0-9_$]*)/g;
+  let m;
+  while ((m = cbRe.exec(cleaned)) !== null) {
+    if (m[1]) vars.add(m[1]);
+  }
+  const forOfRe = /\bfor\s*\(\s*(?:const|let|var)\s+([a-zA-Z_$][a-zA-Z0-9_$]*)\s+of\b/g;
+  while ((m = forOfRe.exec(cleaned)) !== null) {
+    if (m[1]) vars.add(m[1]);
+  }
+  return vars;
+}
+
 function extractChildExpressions(cleaned) {
   const exprCounts = Object.create(null);
+  const loopVars = extractLoopVarNames(cleaned);
   let i = 0;
+  let jsxDepth = 0;
   let segmentStart = 0;
 
   function scanSegment(seg, baseOffset) {
     const exprRe = /\{([a-zA-Z_][a-zA-Z0-9_]*\.[a-zA-Z0-9_.]+)\}/g;
     let m;
     while ((m = exprRe.exec(seg)) !== null) {
+      if (m.index > 0 && (seg[m.index - 1] === '$' || seg[m.index - 1] === '=')) continue;
       const expr = m[1];
-      if (/^(?:row|item|c|col|props)\./.test(expr)) continue;
+      const rootVar = expr.split('.')[0];
+      if (loopVars.has(rootVar)) continue;
       if (IGNORED_EXPR_PROPS.test(expr)) continue;
       const line = getLineNumber(cleaned, baseOffset + m.index);
       if (!exprCounts[expr]) exprCounts[expr] = [];
@@ -524,9 +558,13 @@ function extractChildExpressions(cleaned) {
     if (cleaned[i] === '<' && isJsxTagStart(cleaned, i)) {
       const gtIdx = findTagClose(cleaned, i);
       if (gtIdx !== -1) {
-        if (i > segmentStart) {
+        if (jsxDepth > 0 && i > segmentStart) {
           scanSegment(cleaned.slice(segmentStart, i), segmentStart);
         }
+        const isClosing = cleaned[i + 1] === '/';
+        const isSelfClosing = !isClosing && gtIdx > i && cleaned[gtIdx - 1] === '/';
+        if (isClosing) jsxDepth = Math.max(0, jsxDepth - 1);
+        else if (!isSelfClosing) jsxDepth++;
         i = gtIdx + 1;
         segmentStart = i;
         continue;
@@ -534,7 +572,7 @@ function extractChildExpressions(cleaned) {
     }
     i++;
   }
-  if (cleaned.length > segmentStart) {
+  if (jsxDepth > 0 && cleaned.length > segmentStart) {
     scanSegment(cleaned.slice(segmentStart), segmentStart);
   }
   return exprCounts;
