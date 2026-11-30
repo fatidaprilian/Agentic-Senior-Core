@@ -34,7 +34,8 @@ function hasDesignSystemSignal(root) {
   }
 }
 
-const BOT_AUTHOR_RE = /(?:\[bot\]|dependabot|renovate|github-actions|semantic-release-bot|noreply@anthropic\.com|noreply@openai\.com)/i;
+const BOT_AUTHOR_RE = /(?:\[bot\]|dependabot|renovate|github-actions|semantic-release-bot|noreply@anthropic\.com|noreply@openai\.com|^bot@|\bkiro[- ]?agent\b|\bclaude(?:\s+code)?\b|copilot-swe-agent|cursoragent|devin-ai|coderabbit|sweep-ai|\bopenhands\b)/i;
+const GENERIC_AUTHOR_NAMES = new Set(['dev', 'developer', 'user', 'admin', 'root', 'git', 'author', 'unknown', 'me', 'owner']);
 const repoContextCache = new Map();
 
 const STRONG_TEAM_SIGNALS = new Set(['multi-author-git', 'codeowners', 'pr-template']);
@@ -66,6 +67,7 @@ function buildRepoFingerprint(root) {
   const markers = [
     'package.json',
     'components.json',
+    '.mailmap',
     ...CODEOWNERS_MARKERS,
     ...PR_TEMPLATE_MARKERS,
     ...TEAM_HOOK_MARKERS,
@@ -104,7 +106,7 @@ function inspectGitAuthorHistory(root) {
   const empty = { hasGitHistory: false, humanCommitCount: 0, distinctHumanAuthors: 0, isMultiAuthor: false };
   if (!findGitCommonDir(root)) return empty;
   try {
-    const out = execFileSync('git', ['log', '-n', '100', '--format=%an|%ae'], {
+    const out = execFileSync('git', ['log', '-n', '100', '--format=%aN|%aE'], {
       cwd: root,
       stdio: 'pipe',
       timeout: 500,
@@ -128,7 +130,9 @@ function inspectGitAuthorHistory(root) {
     const identities = new Set();
     for (let i = 0; i < parsedAuthors.length; i++) {
       const { name, email } = parsedAuthors[i];
-      if (email && !email.endsWith('@users.noreply.github.com')) {
+      if (name && !GENERIC_AUTHOR_NAMES.has(name)) {
+        identities.add('name:' + name);
+      } else if (email && !email.endsWith('@users.noreply.github.com')) {
         identities.add(email);
       } else if (email.endsWith('@users.noreply.github.com')) {
         if (name && nonNoreplyByName.has(name)) continue;

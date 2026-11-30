@@ -21,7 +21,7 @@ function run(data) {
     ? toolInput
     : (toolInput.command || toolInput.cmd || '');
 
-  const res = evaluatePreTool({ toolName, toolInput, command, workspaceRoot, isShell });
+  const res = evaluatePreTool({ toolName, toolInput, command, workspaceRoot, isShell, host: 'codex' });
 
   if (res.action === 'deny' || res.action === 'force_ask') {
     process.stdout.write(JSON.stringify({

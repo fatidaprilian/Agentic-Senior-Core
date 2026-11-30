@@ -17,7 +17,7 @@ function run(data) {
   const isShell = toolName === 'Bash' || toolName === 'PowerShell';
   const command = toolInput.command || '';
 
-  const res = evaluatePreTool({ toolName, toolInput, command, workspaceRoot, isShell });
+  const res = evaluatePreTool({ toolName, toolInput, command, workspaceRoot, isShell, host: 'claude' });
 
   if (res.action === 'deny') {
     process.stdout.write(JSON.stringify({

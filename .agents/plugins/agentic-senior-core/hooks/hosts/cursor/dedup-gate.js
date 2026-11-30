@@ -8,7 +8,7 @@ const { resolveWorkspaceRoot } = require('../../path-util.cjs');
 
 function run(data) {
   const workspaceRoot = resolveWorkspaceRoot(data);
-  const res = evaluateSingleDedup(data.tool_name || '', data.tool_input || {}, workspaceRoot);
+  const res = evaluateSingleDedup(data.tool_name || '', data.tool_input || {}, workspaceRoot, { host: 'cursor' });
   if (res && res.nudge) {
     process.stdout.write(JSON.stringify({ additional_context: res.nudge }) + '\n');
   } else {

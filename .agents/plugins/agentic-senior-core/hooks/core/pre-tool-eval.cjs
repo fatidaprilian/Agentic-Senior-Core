@@ -4,7 +4,13 @@ const fs = require('fs');
 const path = require('path');
 const { getProjectConfigDir, normalizeEditToolCall } = require('../path-util.cjs');
 const { resolveProjectProfile } = require('../project-profile.cjs');
-const { recordEvidence, readEvidence, getEffectiveRuleMode } = require('./evidence-store.cjs');
+const {
+  recordEvidence,
+  readEvidence,
+  getEffectiveRuleMode,
+  trackRecentPreToolHit,
+  resolvePendingPreToolHits,
+} = require('./evidence-store.cjs');
 
 let knownDuplicates = new Set();
 let reviewDuplicates = new Set();
@@ -111,7 +117,16 @@ function hasNoVerifyFlag(command) {
   return /\bgit\b[^;&\r\n]*\b(?:commit|push)\b[^;&\r\n]*(?:--no-verify\b|\s-n(?:\s|$))/i.test(String(command || ''));
 }
 
-function finalizeDecision(workspaceRoot, { action, reason, ruleId, ext = '', target = '', skipEvidence = false }) {
+function getPreToolCategory(ruleId) {
+  const id = String(ruleId || '').toLowerCase();
+  if (id.startsWith('writing-gate-')) return 'writing-gate';
+  if (id.startsWith('dep-duplicate-')) return 'dep-install';
+  if (id.startsWith('git-clone-')) return 'git-clone';
+  if (id.startsWith('shell-destructive-')) return 'shell-danger';
+  return '';
+}
+
+function finalizeDecision(workspaceRoot, { action, reason, ruleId, ext = '', target = '', skipEvidence = false, host = '' }) {
   const defaultSeverity = (action === 'deny' || action === 'force_ask') ? 'block' : 'advisory';
   const effective = getEffectiveRuleMode(workspaceRoot, ruleId, defaultSeverity);
 
@@ -123,7 +138,12 @@ function finalizeDecision(workspaceRoot, { action, reason, ruleId, ext = '', tar
       action: effective === 'shadow' ? 'shadow' : action,
       ext,
       target,
+      host,
     });
+    if (effective !== 'shadow' && effective !== 'disabled' && (action === 'deny' || action === 'force_ask')) {
+      const cat = getPreToolCategory(ruleId);
+      if (cat) trackRecentPreToolHit(workspaceRoot, { rule: ruleId, category: cat, target, host });
+    }
   }
 
   if (effective === 'shadow') {
@@ -544,7 +564,7 @@ function loadAllowlist(workspaceRoot) {
  * Evaluates a tool invocation and returns a pure decision object.
  * @returns {{ action: 'allow'|'deny'|'ask'|'force_ask'|'advisory', reason?: string }}
  */
-function evaluatePreTool({ toolName = '', toolInput = {}, command = '', workspaceRoot = process.cwd(), isShell = false }) {
+function evaluatePreTool({ toolName = '', toolInput = {}, command = '', workspaceRoot = process.cwd(), isShell = false, host = '' }) {
   const allowlistHintPath = path.join(getProjectConfigDir(workspaceRoot), 'dependency-allowlist.json');
   let added = [];
 
@@ -556,6 +576,7 @@ function evaluatePreTool({ toolName = '', toolInput = {}, command = '', workspac
         target: revertInfo.target,
         ext: revertInfo.ext,
         command: revertInfo.command,
+        host,
       });
     }
 
@@ -565,29 +586,35 @@ function evaluatePreTool({ toolName = '', toolInput = {}, command = '', workspac
         action: 'deny',
         ruleId: writingIssue.ruleId,
         reason: writingIssue.reason,
+        host,
       });
     }
 
     if (isGitCommitOrPush(command)) {
       if (hasNoVerifyFlag(command)) {
+        resolvePendingPreToolHits(workspaceRoot, { category: 'writing-gate', outcome: 'explicit_override', host });
         recordEvidence(workspaceRoot, {
           kind: 'hook_outcome',
           rule: 'git-pre-commit-gate',
           outcome: 'explicit_override',
           target: 'git-commit',
+          host,
         });
+      } else {
+        resolvePendingPreToolHits(workspaceRoot, { category: 'writing-gate', outcome: 'confirmed_fix', host });
       }
       return finalizeDecision(workspaceRoot, {
         action: 'force_ask',
         ruleId: 'git-commit-push-gate',
         skipEvidence: true,
+        host,
         reason: '[ASC Gate] Confirm git commit/push was explicitly requested by the user this turn.',
       });
     }
 
     const dangerCheck = checkDangerousShellCommand(command);
     if (dangerCheck) {
-      return finalizeDecision(workspaceRoot, dangerCheck);
+      return finalizeDecision(workspaceRoot, Object.assign({}, dangerCheck, { host }));
     }
 
     const allowlist = loadAllowlist(workspaceRoot);
@@ -597,7 +624,11 @@ function evaluatePreTool({ toolName = '', toolInput = {}, command = '', workspac
         action: 'deny',
         ruleId: cloneCheck.ruleId || 'git-clone-unverified',
         reason: cloneCheck.reason,
+        host,
       });
+    }
+    if (/\bgit\b[^;&\r\n]*\bclone\b/i.test(String(command || ''))) {
+      resolvePendingPreToolHits(workspaceRoot, { category: 'git-clone', outcome: 'confirmed_fix', host });
     }
 
     added = extractCommandDeps(command);
@@ -618,6 +649,7 @@ function evaluatePreTool({ toolName = '', toolInput = {}, command = '', workspac
         reason: secretReason,
         ext,
         target: targetName,
+        host,
       });
     }
 
@@ -629,6 +661,7 @@ function evaluatePreTool({ toolName = '', toolInput = {}, command = '', workspac
         reason: footprintAsk,
         ext,
         target: targetName,
+        host,
       });
     }
 
@@ -658,6 +691,7 @@ function evaluatePreTool({ toolName = '', toolInput = {}, command = '', workspac
       action: 'deny',
       ruleId: 'dep-duplicate-block',
       target: blocked[0],
+      host,
       reason: '[ASC Hard-Block] Dependency ' + blocked.map(function (d) { return "'" + d + "'"; }).join(', ')
         + ' duplicates standard library or native platform features. '
         + 'Ladder step 3: use stdlib/native features instead, or add to ' + allowlistHintPath + ' (or local .asc/dependency-allowlist.json) to override.',
@@ -677,6 +711,7 @@ function evaluatePreTool({ toolName = '', toolInput = {}, command = '', workspac
           rule: 'dep-duplicate-review',
           outcome: 'explicit_override',
           target: depTarget,
+          host,
         });
       }
     }
@@ -687,12 +722,14 @@ function evaluatePreTool({ toolName = '', toolInput = {}, command = '', workspac
       action: 'advisory',
       ruleId: 'dep-duplicate-review',
       target: reviewOnly[0],
+      host,
       reason: '[ASC Review] Dependency ' + reviewOnly.join(', ')
         + ' may duplicate stdlib/native features. ' + reasons
         + ' Confirm the package-specific need or silence via ' + allowlistHintPath + ' (or local .asc/dependency-allowlist.json).',
     });
   }
 
+  resolvePendingPreToolHits(workspaceRoot, { category: 'dep-install', outcome: 'confirmed_fix', host });
   return { action: 'allow' };
 }
 

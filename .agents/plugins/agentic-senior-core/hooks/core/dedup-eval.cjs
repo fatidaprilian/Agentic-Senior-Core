@@ -13,7 +13,7 @@ const {
 } = require('../constants.cjs');
 const { getProjectConfigDir, resolveWorkspaceRoot, normalizeEditToolCall } = require('../path-util.cjs');
 const { resolveProjectProfile } = require('../project-profile.cjs');
-const { recordEvidence, getEffectiveRuleMode } = require('./evidence-store.cjs');
+const { recordEvidence, getEffectiveRuleMode, trackRecentHit, reconcileFileOutcomes } = require('./evidence-store.cjs');
 
 const JSCPD_TIMEOUT_MS = 10000;
 const UI_EXTENSIONS = new Set(['tsx', 'jsx', 'vue', 'svelte', 'html', 'css', 'razor', 'cshtml', 'php']);
@@ -284,12 +284,13 @@ function cleanup(tmpDir) {
   try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch (_) {}
 }
 
-function evaluateSingleDedup(rawTool, rawArgs, workspaceRoot) {
+function evaluateSingleDedup(rawTool, rawArgs, workspaceRoot, options = {}) {
   const norm = normalizeEditToolCall(rawTool, rawArgs);
   if (!norm || !norm.filePath) return null;
   const resolvedFile = path.isAbsolute(norm.filePath) ? norm.filePath : path.resolve(workspaceRoot, norm.filePath);
   const ext = path.extname(resolvedFile).slice(1);
   if (!SOURCE_EXTENSIONS.has(ext)) return null;
+  const host = (options && options.host) || '';
 
   const config = loadDedupConfig(workspaceRoot);
   const mappedInput = norm.canonicalTool === 'Edit'
@@ -303,6 +304,7 @@ function evaluateSingleDedup(rawTool, rawArgs, workspaceRoot) {
       outcome: 'explicit_override',
       ext,
       target: path.basename(resolvedFile),
+      host,
     });
     return null;
   }
@@ -316,7 +318,10 @@ function evaluateSingleDedup(rawTool, rawArgs, workspaceRoot) {
   } finally {
     cleanup(tmpDir);
   }
-  if (!finding) return null;
+  if (!finding) {
+    reconcileFileOutcomes(workspaceRoot, resolvedFile, [], { host, onlyRules: ['dedup-clone'] });
+    return null;
+  }
 
   const defaultMode = config.mode || 'advisory';
   const defaultSeverity = defaultMode === 'block' ? 'block' : 'advisory';
@@ -328,7 +333,9 @@ function evaluateSingleDedup(rawTool, rawArgs, workspaceRoot) {
     action: effective === 'shadow' ? 'shadow' : defaultMode,
     ext,
     target: path.basename(resolvedFile),
+    host,
   });
+  trackRecentHit(workspaceRoot, resolvedFile, 'dedup-clone', effective === 'shadow' ? 'shadow' : defaultSeverity);
   if (effective === 'shadow' || effective === 'disabled') return null;
 
   const nudge = '[ASC Dedup] ' + path.basename(resolvedFile) + ' looks similar to '
@@ -375,6 +382,7 @@ function evaluateAntigravityTranscriptDedup(data) {
           outcome: 'explicit_override',
           ext,
           target: path.basename(resolvedFile),
+          host: 'antigravity',
         });
         continue;
       }
@@ -405,7 +413,10 @@ function evaluateAntigravityTranscriptDedup(data) {
     const report = reportsByScanDir[scanDir];
     if (!report) continue;
     const dup = checkForDuplicates(report, entry.resolvedFile, config, scanDir, workspaceRoot);
-    if (!dup) continue;
+    if (!dup) {
+      reconcileFileOutcomes(workspaceRoot, entry.resolvedFile, [], { host: 'antigravity', onlyRules: ['dedup-clone'] });
+      continue;
+    }
 
     const wantsBlock = config.mode === 'block' || config.uiMode === 'block'
       || (!isTeamGuest && config.uiMode !== 'advisory' && UI_EXTENSIONS.has(entry.ext));
@@ -418,7 +429,9 @@ function evaluateAntigravityTranscriptDedup(data) {
       action: effective === 'shadow' ? 'shadow' : (wantsBlock ? 'block' : 'warn'),
       ext: entry.ext,
       target: path.basename(entry.resolvedFile),
+      host: 'antigravity',
     });
+    trackRecentHit(workspaceRoot, entry.resolvedFile, 'dedup-clone', effective === 'shadow' ? 'shadow' : defaultSeverity);
     if (effective === 'shadow' || effective === 'disabled') continue;
 
     findings.push(

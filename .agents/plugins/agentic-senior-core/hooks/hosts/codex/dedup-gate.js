@@ -8,7 +8,7 @@ const { resolveWorkspaceRoot } = require('../../path-util.cjs');
 
 function run(data) {
   const workspaceRoot = resolveWorkspaceRoot(data);
-  const res = evaluateSingleDedup(data.tool_name || '', data.tool_input || {}, workspaceRoot);
+  const res = evaluateSingleDedup(data.tool_name || '', data.tool_input || {}, workspaceRoot, { host: 'codex' });
   if (res) {
     if (res.mode === 'block') {
       process.stdout.write(JSON.stringify({

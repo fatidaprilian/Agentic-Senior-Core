@@ -26,6 +26,7 @@ function run(data) {
     command: '',
     workspaceRoot,
     isShell: false,
+    host: 'cursor',
   });
 
   if (res.action === 'deny') {

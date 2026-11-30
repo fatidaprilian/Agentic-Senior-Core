@@ -16,6 +16,8 @@ const { auditPageSource } = require('../page-copy-audit.cjs');
 const { resolveProjectProfile } = require('../project-profile.cjs');
 const {
   recordEvidence,
+  recordExplicitOverride,
+  isProtectedSecurityRule,
   getEffectiveRuleMode,
   trackRecentHit,
   reconcileFileOutcomes,
@@ -485,7 +487,32 @@ function checkTestTampering(toolName, toolInput, filePath, findings) {
   }
 }
 
-const DELTA_ONLY_RULES = new Set(['loc-delta', 'new-file-size', 'session-drift', 'ladder-pulse']);
+const DELTA_ONLY_RULES = new Set([
+  'loc-delta',
+  'new-file-size',
+  'session-drift',
+  'ladder-pulse',
+  'linter',
+  'test-integrity',
+  'dep-stdlib-dupe',
+  'dep-review-dupe',
+  'dep-new',
+]);
+
+function extractInlineRuleIgnores(content) {
+  const ignored = new Set();
+  if (!content || typeof content !== 'string') return ignored;
+  const re = /(?:\/\/|\/\*|#)\s*asc-ignore:([a-z0-9_,-]+)\s*--\s*([^\r\n*]+)/gi;
+  let m;
+  while ((m = re.exec(content)) !== null) {
+    if (!m[2] || !m[2].trim()) continue;
+    m[1].split(',').forEach(function (id) {
+      const clean = id.trim().toLowerCase();
+      if (clean) ignored.add(clean);
+    });
+  }
+  return ignored;
+}
 
 function inspectFileActiveRules(filePath, workspaceRoot) {
   try {
@@ -564,11 +591,18 @@ function evaluateSingleEdit(toolName, toolInput, workspaceRoot, options = {}) {
   const findings = [];
   const activeRules = [];
   const targetName = path.basename(filePath);
+  const host = options.host || '';
+  const snippet = toolInput.new_string || toolInput.ReplacementContent || toolInput.content || toolInput.CodeContent || '';
+  const inlineIgnores = extractInlineRuleIgnores(readInspectTarget(filePath, snippet));
 
   for (let i = 0; i < rawFindings.length; i++) {
     const item = typeof rawFindings[i] === 'string'
       ? { ruleId: 'post-edit', severity: 'advisory', message: rawFindings[i] }
       : rawFindings[i];
+    if (!isProtectedSecurityRule(item.ruleId) && inlineIgnores.has(String(item.ruleId).toLowerCase())) {
+      recordExplicitOverride(root, { rule: item.ruleId, target: targetName, ext, host });
+      continue;
+    }
     const effective = getEffectiveRuleMode(root, item.ruleId, item.severity);
     recordEvidence(root, {
       kind: 'hook_hit',
@@ -577,13 +611,20 @@ function evaluateSingleEdit(toolName, toolInput, workspaceRoot, options = {}) {
       action: effective === 'shadow' ? 'shadow' : (effective === 'block' ? 'block' : 'warn'),
       ext,
       target: targetName,
+      host,
     });
-    if (effective === 'shadow' || effective === 'disabled') continue;
+    if (effective === 'shadow') {
+      if (!DELTA_ONLY_RULES.has(item.ruleId)) {
+        trackRecentHit(root, filePath, item.ruleId, 'shadow');
+      }
+      continue;
+    }
+    if (effective === 'disabled') continue;
     findings.push(item.message);
     activeRules.push({ ruleId: item.ruleId, severity: effective });
   }
 
-  reconcileFileOutcomes(root, filePath, activeRules.map(function (r) { return r.ruleId; }));
+  reconcileFileOutcomes(root, filePath, activeRules.map(function (r) { return r.ruleId; }), { host });
   for (let i = 0; i < activeRules.length; i++) {
     if (!DELTA_ONLY_RULES.has(activeRules[i].ruleId)) {
       trackRecentHit(root, filePath, activeRules[i].ruleId, activeRules[i].severity);
@@ -662,7 +703,7 @@ function evaluateAntigravityTranscriptEdits(data) {
       const mappedInput = norm.canonicalTool === 'Edit'
         ? { file_path: norm.filePath, new_string: norm.newContent, old_string: norm.oldContent }
         : { file_path: norm.filePath, content: norm.newContent };
-      const res = evaluateSingleEdit(norm.canonicalTool, mappedInput, workspaceRoot, { skipSessionCounter: true });
+      const res = evaluateSingleEdit(norm.canonicalTool, mappedInput, workspaceRoot, { skipSessionCounter: true, host: 'antigravity' });
       if (res.nudge) findings.push(res.nudge);
     }
   }

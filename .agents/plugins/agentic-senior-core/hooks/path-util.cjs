@@ -89,6 +89,9 @@ function shouldPersistProjectStore(projectPath, env = process.env) {
   if (env && typeof env.ASC_CONFIG_HOME === 'string' && env.ASC_CONFIG_HOME.trim()) {
     return true;
   }
+  if (env && env.NODE_TEST_CONTEXT) {
+    return false;
+  }
   return !isTempWorkspacePath(projectPath);
 }
 

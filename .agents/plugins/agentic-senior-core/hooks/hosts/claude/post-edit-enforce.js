@@ -12,7 +12,7 @@ function run(data) {
     const mappedInput = norm.canonicalTool === 'Edit'
       ? { file_path: norm.filePath, new_string: norm.newContent, old_string: norm.oldContent }
       : { file_path: norm.filePath, content: norm.newContent };
-    const { nudge } = evaluateSingleEdit(norm.canonicalTool, mappedInput, workspaceRoot, { skipSessionCounter: false });
+    const { nudge } = evaluateSingleEdit(norm.canonicalTool, mappedInput, workspaceRoot, { skipSessionCounter: false, host: 'claude' });
     if (nudge) {
       process.stdout.write(JSON.stringify({
         hookSpecificOutput: {

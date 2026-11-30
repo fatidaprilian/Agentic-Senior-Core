@@ -18,7 +18,7 @@ function run(data) {
   const isShell = ['run_command', 'run_shell_command', 'terminal', 'execute_command', 'Bash'].includes(toolName);
   const command = toolInput.CommandLine || toolInput.command || toolInput.cmd || toolInput.commandLine || toolInput.script || '';
 
-  const res = evaluatePreTool({ toolName, toolInput, command, workspaceRoot, isShell });
+  const res = evaluatePreTool({ toolName, toolInput, command, workspaceRoot, isShell, host: 'antigravity' });
   if (res.action === 'allow') {
     process.stdout.write(JSON.stringify({ decision: 'allow' }) + '\n');
   } else if (res.action === 'advisory') {

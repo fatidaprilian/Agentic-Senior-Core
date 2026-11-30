@@ -13,6 +13,7 @@ import opencodePlugin from '../lib/opencode-plugin/agentic-senior-core.js';
 import { runInsightsCommand } from '../lib/cli/commands/insights.mjs';
 import { runLearnCommand } from '../lib/cli/commands/learn.mjs';
 import { runProfileCommand } from '../lib/cli/commands/profile.mjs';
+import { runAscx } from '../lib/cli/ascx/runtime.mjs';
 
 const requireCJS = createRequire(import.meta.url);
 const pathUtil = requireCJS('../.agents/plugins/agentic-senior-core/hooks/path-util.cjs');
@@ -479,5 +480,183 @@ describe('Priority #5: Repo Identity Key, Evidence Log, 3-Outcome Tuning & Cross
     if (!existedBefore) {
       assert.equal(fs.existsSync(realProjectDir), false, 'Temp workspace must not create orphan ~/.config/agentic-senior-core/projects folder');
     }
+  });
+
+  it('separates 3 outcome buckets, tracks host + verification + weekly rollup, prevents recheck/Jaccard false positives, and supports scout & anonymize', async () => {
+    const ws = path.join(tmpRoot, 'diamond-ws');
+    const rX = path.join(tmpRoot, 'jaccard-x');
+    const rY = path.join(tmpRoot, 'jaccard-y');
+    makeGitRepo(ws, 'https://github.com/acme/diamond-ws.git');
+    makeGitRepo(rX, 'https://github.com/acme/jaccard-x.git');
+    makeGitRepo(rY, 'https://github.com/acme/jaccard-y.git');
+
+    // 1. Auto-signal: PreTool writing-gate block -> clean retry resolves confirmed_fix; inline asc-ignore records explicit_override (except protected sec rules)
+    const badCommit = evaluatePreTool({ command: 'git commit -m "wip"', workspaceRoot: ws, isShell: true, host: 'claude' });
+    assert.equal(badCommit.action, 'deny');
+    const cleanCommit = evaluatePreTool({ command: 'git commit -m "fix(auth): validate session token"', workspaceRoot: ws, isShell: true, host: 'claude' });
+    assert.equal(cleanCommit.action, 'force_ask');
+
+    const uiFile = path.join(ws, 'Panel.tsx');
+    const ignoredUi = '// asc-ignore:ui-mixed-neutral -- intentional brand palette\n<div className="bg-slate-100 text-gray-800">Ok</div>';
+    fs.writeFileSync(uiFile, ignoredUi, 'utf8');
+    const uiIgnoredRes = evaluateSingleEdit('Write', { file_path: uiFile, content: ignoredUi }, ws, { host: 'cursor' });
+    assert.equal(uiIgnoredRes.findings.some((f) => f.includes('mixed neutral')), false);
+
+    // Security rule must NEVER be bypassed by inline asc-ignore
+    const secFile = path.join(ws, 'danger.js');
+    const secCode = '// asc-ignore:sec-eval -- try bypass\neval(userInput);\n';
+    fs.writeFileSync(secFile, secCode, 'utf8');
+    const secRes = evaluateSingleEdit('Write', { file_path: secFile, content: secCode }, ws, { host: 'cursor' });
+    assert.ok(secRes.findings.some((f) => /eval|arbitrary/i.test(f)));
+
+    // 2. Bug #B: test-integrity hit must NOT produce false confirmed_fix on disk recheck
+    const testFile = path.join(ws, 'sample.test.js');
+    fs.writeFileSync(testFile, 'it.skip("x", () => {});\n', 'utf8');
+    evaluateSingleEdit('Edit', {
+      file_path: testFile,
+      old_string: 'it("x", () => { assert.equal(1, 1); });',
+      new_string: 'it.skip("x", () => {});',
+    }, ws, { host: 'antigravity' });
+    const { inspectFileActiveRules } = requireCJS('../.agents/plugins/agentic-senior-core/hooks/core/post-edit-eval.cjs');
+    evidenceStore.flushUnaddressedHits(ws, { recheckFile: (fp) => inspectFileActiveRules(fp, ws), host: 'antigravity' });
+    let evs = evidenceStore.readEvidence(ws);
+    assert.ok(evs.some((e) => e.kind === 'hook_outcome' && e.rule === 'writing-gate-vague' && e.outcome === 'confirmed_fix' && e.host === 'claude'));
+    assert.ok(evs.some((e) => e.kind === 'hook_outcome' && e.rule === 'ui-mixed-neutral' && e.outcome === 'explicit_override' && e.host === 'cursor'));
+    assert.equal(evs.some((e) => e.kind === 'hook_outcome' && e.rule === 'test-integrity' && e.outcome === 'confirmed_fix'), false);
+
+    // 3. Bug #E: shadow mode logs shadowHits and tracks passive shadow outcomes without polluting live metrics
+    evidenceStore.setShadowRule(ws, 'ui-table-overflow', true);
+    const tblFile = path.join(ws, 'Table.tsx');
+    fs.writeFileSync(tblFile, '<table><tbody><tr><td>1</td></tr></tbody></table>', 'utf8');
+    evaluateSingleEdit('Write', { file_path: tblFile, content: fs.readFileSync(tblFile, 'utf8') }, ws, { host: 'codex' });
+    fs.writeFileSync(tblFile, '<div className="overflow-x-auto"><table><tbody><tr><td>1</td></tr></tbody></table></div>', 'utf8');
+    evidenceStore.flushUnaddressedHits(ws, { recheckFile: (fp) => inspectFileActiveRules(fp, ws), host: 'codex' });
+    const shadowInsights = await runInsightsCommand(['--json'], { cwd: ws });
+    const tblMetric = shadowInsights.metrics.find((m) => m.rule === 'ui-table-overflow');
+    assert.equal(tblMetric.status, 'SHADOW');
+    assert.equal(tblMetric.shadowHits, 1);
+    assert.equal(tblMetric.shadowFixed, 1);
+    assert.equal(tblMetric.confirmedFix, 0);
+
+    // 4. 3 separate buckets + NOISY / LOW-IMPACT advisory status (zero effectiveFalsePositiveRate)
+    for (let i = 0; i < 10; i++) {
+      evidenceStore.recordEvidence(ws, { kind: 'hook_hit', rule: 'code-console-log', severity: 'advisory', host: 'claude' });
+      evidenceStore.recordEvidence(ws, { kind: 'hook_outcome', rule: 'code-console-log', outcome: 'unaddressed', host: 'claude' });
+    }
+    const afterNoisy = evidenceStore.computeRuleMetrics(evidenceStore.readEvidence(ws));
+    const noisyMetric = afterNoisy.find((m) => m.rule === 'code-console-log');
+    assert.equal(noisyMetric.status, 'NOISY / LOW-IMPACT');
+    assert.equal(noisyMetric.ignoreRate, 1);
+    assert.equal(noisyMetric.overrideRate, 0);
+    assert.equal('effectiveFalsePositiveRate' in noisyMetric, false);
+
+    // 5. verification_outcome from ascx
+    await runAscx(['npm', 'test'], {
+      cwd: ws,
+      recordVerification: true,
+      executeCommand: async () => ({ stdout: 'ok 1 - pass\n', stderr: '', exitCode: 0 }),
+    });
+    const postAscx = await runInsightsCommand(['--json'], { cwd: ws });
+    assert.equal(postAscx.verificationSummary.total, 1);
+    assert.equal(postAscx.verificationSummary.passed, 1);
+    assert.ok(postAscx.hostBreakdown.some((h) => h.host === 'ascx' && h.verificationPass === 1));
+
+    // 6. Bug #D: dismissing higher-priority nudge immediately surfaces lower-priority nudge
+    evidenceStore.recordEvidence(ws, { kind: 'git_revert', target: 'a.ts' });
+    evidenceStore.recordEvidence(ws, { kind: 'git_revert', target: 'b.ts' });
+    for (let i = 0; i < 3; i++) {
+      evidenceStore.recordEvidence(ws, { kind: 'hook_hit', rule: 'writing-gate-emoji', severity: 'block' });
+      evidenceStore.recordEvidence(ws, { kind: 'hook_outcome', rule: 'writing-gate-emoji', outcome: 'explicit_override' });
+    }
+    const beforeDismiss = await runInsightsCommand(['--json'], { cwd: ws });
+    assert.match(beforeDismiss.pendingNudge, /git reverts detected/);
+    assert.match(beforeDismiss.pendingNudge, /Gate auto-tuned/);
+    await runLearnCommand(['dismiss', '--json'], { cwd: ws });
+    const afterDismiss = await runInsightsCommand(['--json'], { cwd: ws });
+    assert.equal(afterDismiss.pendingNudge.includes('git reverts detected'), false);
+    assert.match(afterDismiss.pendingNudge, /Gate auto-tuned/);
+
+    // 7. Frozen prefs ranking: project rules outrank global rules even under 900-char cap; reinforced rules rank higher
+    for (let i = 1; i <= 10; i++) {
+      const pat = `global-padded-rule-${i}`;
+      evidenceStore.promoteCandidateToGlobal({
+        pattern: pat,
+        summary: `Global preference rule number ${i} enforcing detailed module boundary invariants across every layer`,
+        ruleType: 'taste',
+      });
+    }
+    await runLearnCommand(['record', '--summary', 'Project rule always validate DTOs first', '--pattern', 'proj-dto-first', '--json'], { cwd: ws });
+    const rankedBlock = evidenceStore.buildFrozenPreferencesBlock(ws);
+    assert.match(rankedBlock.text, /Project rule always validate DTOs first/);
+
+    // 8. Jaccard clustering fix: must NOT false-merge "Never use default exports" and "Never use default parameters"
+    await runLearnCommand(['record', '--summary', 'Never use default exports', '--pattern', 'no-default-exports', '--json'], { cwd: rX });
+    await runLearnCommand(['record', '--summary', 'Never use default parameters', '--pattern', 'no-default-params', '--json'], { cwd: rY });
+    const falseClusters = evidenceStore.scanGlobalPromotionCandidates({ minProjects: 2 });
+    assert.equal(falseClusters.some((c) => /default/i.test(c.summary)), false);
+
+    // 9. Scout payload & candidate staging/approve/reject + anonymized allowlist export
+    const scout1 = await runInsightsCommand(['--scout-payload', '--mark-distilled'], { cwd: ws });
+    assert.match(scout1.untrustedDataFence, /UNTRUSTED OBSERVATION DATA ONLY/);
+    assert.ok(scout1.deltaEventCount > 0);
+    const scout2 = await runInsightsCommand(['--scout-payload'], { cwd: ws });
+    assert.equal(scout2.deltaEventCount, 0);
+
+    await runLearnCommand(['stage', '--summary', 'Prefer early returns in handlers', '--pattern', 'early-returns', '--source', 'scout', '--json'], { cwd: ws });
+    await runLearnCommand(['stage', '--summary', 'Reject candidate demo rule', '--pattern', 'reject-demo', '--source', 'scout', '--json'], { cwd: ws });
+    const cands = await runLearnCommand(['candidates', '--json'], { cwd: ws });
+    assert.equal(cands.candidates.length, 2);
+    await runLearnCommand(['approve', '1', '--json'], { cwd: ws });
+    await runLearnCommand(['reject', '1', '--json'], { cwd: ws });
+    const candsAfter = await runLearnCommand(['candidates', '--json'], { cwd: ws });
+    assert.equal(candsAfter.candidates.length, 0);
+
+    const anon = await runInsightsCommand(['--anonymize'], { cwd: ws });
+    const anonJson = JSON.stringify(anon);
+    assert.equal(anonJson.includes(ws), false);
+    assert.equal(anonJson.includes('diamond-ws'), false);
+    assert.equal(anonJson.includes('Panel.tsx'), false);
+    assert.equal(anonJson.includes('early-returns'), false);
+    assert.ok(anon.metrics.some((m) => m.rule === 'writing-gate-vague'));
+
+    // 10. Weekly rollup before rotation + cleanup on clear
+    for (let i = 0; i < 2040; i++) {
+      evidenceStore.recordEvidence(ws, { kind: 'hook_hit', rule: 'loc-delta', severity: 'advisory', host: 'cli' });
+    }
+    const rollup = evidenceStore.readEvidenceRollup(ws);
+    assert.ok(rollup.totalRolledUp >= 40);
+    assert.ok(Object.keys(rollup.weeks).length >= 1);
+    await runLearnCommand(['clear', '--json'], { cwd: ws });
+    assert.equal(fs.existsSync(evidenceStore.getEvidenceRollupPath(ws)), false);
+
+    // 11. dedup-clone must not falsely become confirmed_fix via generic reconcile or Stop recheck; NODE_TEST_CONTEXT guard works
+    const dedupWs = path.join(tmpRoot, 'dedup-guard-ws');
+    makeGitRepo(dedupWs, 'https://github.com/acme/dedup-guard-ws.git');
+    const dupSample = path.join(dedupWs, 'DupTarget.js');
+    fs.writeFileSync(dupSample, 'export const a = 1;\n', 'utf8');
+    evidenceStore.trackRecentHit(dedupWs, dupSample, 'dedup-clone', 'advisory');
+    assert.deepEqual(evidenceStore.reconcileFileOutcomes(dedupWs, dupSample, []), []);
+    evidenceStore.flushUnaddressedHits(dedupWs, { recheckFile: (fp) => inspectFileActiveRules(fp, dedupWs), host: 'antigravity' });
+    let dedupEvs = evidenceStore.readEvidence(dedupWs).filter((e) => e.rule === 'dedup-clone' && e.kind === 'hook_outcome');
+    assert.equal(dedupEvs.length, 1);
+    assert.equal(dedupEvs[0].outcome, 'unaddressed');
+
+    evidenceStore.trackRecentHit(dedupWs, dupSample, 'dedup-clone', 'advisory');
+    assert.deepEqual(evidenceStore.reconcileFileOutcomes(dedupWs, dupSample, [], { onlyRules: ['dedup-clone'], host: 'claude' }), ['dedup-clone']);
+    dedupEvs = evidenceStore.readEvidence(dedupWs).filter((e) => e.rule === 'dedup-clone' && e.outcome === 'confirmed_fix');
+    assert.equal(dedupEvs.length, 1);
+
+    assert.equal(pathUtil.shouldPersistProjectStore(process.cwd(), { NODE_TEST_CONTEXT: 'child-v8' }), false);
+    assert.equal(pathUtil.shouldPersistProjectStore(process.cwd(), { ASC_CONFIG_HOME: '/tmp/cfg', NODE_TEST_CONTEXT: 'child-v8' }), true);
+
+    // 12. Candidate nudge stays quiet on first observation (evidenceCount=1) and triggers once repeated (>= 2)
+    const candWs = path.join(tmpRoot, 'cand-threshold-ws');
+    makeGitRepo(candWs, 'https://github.com/acme/cand-threshold-ws.git');
+    await runLearnCommand(['stage', '--summary', 'Avoid gradient pills on header', '--pattern', 'no-header-gradient-pill', '--json'], { cwd: candWs });
+    const candInsights1 = await runInsightsCommand(['--json'], { cwd: candWs });
+    assert.equal(candInsights1.pendingNudge.includes('repeated candidate rule'), false);
+    await runLearnCommand(['stage', '--summary', 'Avoid gradient pills on header', '--pattern', 'no-header-gradient-pill', '--json'], { cwd: candWs });
+    const candInsights2 = await runInsightsCommand(['--json'], { cwd: candWs });
+    assert.match(candInsights2.pendingNudge, /1 repeated candidate rule\(s\) awaiting approval/);
   });
 });

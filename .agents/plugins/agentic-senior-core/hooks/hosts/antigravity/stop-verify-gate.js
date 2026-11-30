@@ -8,7 +8,7 @@ const { SOURCE_EXTENSIONS } = require('../../constants.cjs');
 const { normalizeEditToolCall } = require('../../path-util.cjs');
 const { auditUiFile } = require('../../page-copy-audit.cjs');
 const { resolveProjectProfile } = require('../../project-profile.cjs');
-const { flushUnaddressedHits, clearEphemeralEvidence, getLearningMode } = require('../../core/evidence-store.cjs');
+const { flushUnaddressedHits, clearEphemeralEvidence, getLearningMode, recordVerificationOutcome } = require('../../core/evidence-store.cjs');
 const { inspectFileActiveRules } = require('../../core/post-edit-eval.cjs');
 
 const UI_EXTENSIONS = new Set(['tsx', 'jsx', 'html', 'css', 'vue', 'svelte', 'razor', 'cshtml', 'php']);
@@ -88,6 +88,7 @@ function allowStop(workspaceRoot) {
   if (workspaceRoot) {
     try {
       flushUnaddressedHits(workspaceRoot, {
+        host: 'antigravity',
         recheckFile: function (fp) {
           return inspectFileActiveRules(fp, workspaceRoot);
         },
@@ -259,6 +260,16 @@ function run(data) {
       }
 
       const lastExecution = nonInspectionCmds[nonInspectionCmds.length - 1];
+      if (primaryWorkspace) {
+        try {
+          recordVerificationOutcome(primaryWorkspace, {
+            tool: 'stop-cmd',
+            passed: !lastExecution.failed,
+            exitCode: lastExecution.failed ? 1 : 0,
+            host: 'antigravity',
+          });
+        } catch (_) {}
+      }
       if (lastExecution.failed) {
         process.stdout.write(JSON.stringify({
           decision: 'continue',

@@ -1,5 +1,22 @@
 # Changelog
 
+## 6.28.0
+
+### Added & Refined
+- **Learning Loop Integrity, 3-Bucket Insights & Host Telemetry (`hooks/core/{evidence-store,pre-tool-eval,post-edit-eval,dedup-eval}.cjs`, `hooks/hosts/*`, `lib/cli/commands/{insights,learn,profile}.mjs`)**:
+  - Separated `overrideRate`, `fixRate`, and `ignoreRate` in `computeRuleMetrics` and `asc insights` (removing misleading `eff. FP` and adding `NOISY / LOW-IMPACT` status when advisory `ignoreRate >= 75%` on `n >= 10`), added `host` tagging across `antigravity`, `claude`, `codex`, `cursor`, `opencode`, `cli`, and `ascx`, and surfaced passive `SHADOW` tracking (`shadowHits`, `shadowFixed`, `shadowUnaddressed`).
+  - Added automatic PreTool retry resolution (`confirmed_fix` on clean commit/clone/install, `explicit_override` on `--no-verify`), isolated `dedup-clone` reconciliation, and inline `// asc-ignore:<ruleId> -- <reason>` override capture while keeping protected security rules non-ignorable and immune from demotion.
+- **Verification Ground Truth, Weekly Rollup, Host-LLM Scout & Anonymized Export (`lib/cli/ascx/runtime.mjs`, `hooks/hosts/antigravity/stop-verify-gate.js`, `lib/core/adaptive-preferences.mjs`, `skills/asc/SKILL.md`, `rules/agentic-senior-core.md`)**:
+  - Added `verification_outcome` events emitted by `ascx` verification adapters (`npm-test`, `npm-run-build`, `tsc`, `pytest`, `go-test`, `cargo-test`) and Antigravity `Stop` hook execution checks, plus weekly rollup aggregation (`evidence-rollup.json`) before 2,000-line FIFO rotation and period-over-period delta trends.
+  - Added evidence-aware frozen preferences ranking (`project > global`, stack match, `reinforcedCount`, provenance, recency), zero-API-key Host-LLM Scout delta payload (`asc insights --scout-payload --mark-distilled`), staged candidate queue (`asc learn stage/candidates/approve/reject/override`, surfacing approval nudges once `evidenceCount >= 2`), and strict allowlist anonymized export (`asc insights --anonymize`).
+- **Standalone OpenCode Evidence & Auto-Demotion Parity (`lib/opencode-plugin/agentic-senior-core.js`)**:
+  - Wired `opencode-plugin` to write `host: 'opencode'` `hook_hit` events, honor `autoDemotedRules`/`shadowRules`/`disabledRules` (preserving security rule hard-blocks), and rank frozen preferences `project > global` within the 900-char cap.
+
+### Fixed & Hardened
+- **Solo vs. `team-guest` AI Agent Filtering & Test Isolation (`hooks/project-profile.cjs`, `hooks/path-util.cjs`, `tests/{project-profile,evidence-learning,opencode}.test.mjs`)**:
+  - Expanded `BOT_AUTHOR_RE` to ignore AI coding agent commits (`kiro-agent`, `claude`, `copilot-swe-agent`, `cursoragent`, `devin-ai`, `openhands`, `^bot@`), switched git author inspection to `%aN|%aE` (honoring `.mailmap`), and collapsed same-name multi-email human identities.
+  - Prevented `linter`, `test-integrity`, `dep-*`, and `dedup-clone` from recording false `confirmed_fix` outcomes during Stop/SessionStart disk rechecks, fixed dismissed nudge starvation with 2-slot rotation, tightened Jaccard clustering stopwords against false merges, and disabled out-of-repo persistence during `NODE_TEST_CONTEXT` runs unless `ASC_CONFIG_HOME` is explicitly set.
+
 ## 6.27.3
 
 ### Added & Refined

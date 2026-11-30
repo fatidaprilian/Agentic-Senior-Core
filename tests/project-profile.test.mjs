@@ -492,4 +492,47 @@ describe('Zero-Footprint Project Profile & Context Detection', () => {
       await fs.rm(tmpCfgHome, { recursive: true, force: true });
     }
   });
+
+  it('ignores AI agent authors and collapses same-name multi-email + .mailmap commits to solo', async () => {
+    const tmpWs = await fs.mkdtemp(path.join(os.tmpdir(), 'asc-prof-ai-'));
+    const tmpCfgHome = await fs.mkdtemp(path.join(os.tmpdir(), 'asc-prof-ai-home-'));
+    const prevHome = process.env.ASC_CONFIG_HOME;
+
+    try {
+      process.env.ASC_CONFIG_HOME = tmpCfgHome;
+      const commitAs = async (fileContent, name, email, msg) => {
+        await fs.writeFile(path.join(tmpWs, 'app.txt'), fileContent, 'utf8');
+        assert.equal(spawnSync('git', ['add', '.'], { cwd: tmpWs, encoding: 'utf8' }).status, 0);
+        const res = spawnSync('git', ['commit', '-m', msg], {
+          cwd: tmpWs,
+          env: {
+            ...process.env,
+            GIT_AUTHOR_NAME: name,
+            GIT_AUTHOR_EMAIL: email,
+            GIT_COMMITTER_NAME: name,
+            GIT_COMMITTER_EMAIL: email,
+          },
+          encoding: 'utf8',
+        });
+        assert.equal(res.status, 0, res.stderr);
+      };
+
+      assert.equal(spawnSync('git', ['init'], { cwd: tmpWs, encoding: 'utf8' }).status, 0);
+      await commitAs('1\n', 'fatidaprilian', 'farid@gmail.com', 'human commit 1');
+      await commitAs('2\n', 'fatidaprilian', 'bot@example.com', 'human commit 2 alt email');
+      await commitAs('3\n', 'Kiro Agent', '244629292+kiro-agent@users.noreply.github.com', 'kiro commit');
+      await commitAs('4\n', 'Claude', 'noreply@anthropic.com', 'claude commit');
+      await commitAs('5\n', 'Legacy Alias', 'legacy@alias.dev', 'aliased commit');
+      await fs.writeFile(path.join(tmpWs, '.mailmap'), 'fatidaprilian <farid@gmail.com> Legacy Alias <legacy@alias.dev>\n', 'utf8');
+
+      const profile = resolveProjectProfile(tmpWs);
+      assert.equal(profile.detectedProfile, 'solo');
+      assert.deepEqual(profile.signals, []);
+    } finally {
+      if (prevHome === undefined) delete process.env.ASC_CONFIG_HOME;
+      else process.env.ASC_CONFIG_HOME = prevHome;
+      await fs.rm(tmpWs, { recursive: true, force: true });
+      await fs.rm(tmpCfgHome, { recursive: true, force: true });
+    }
+  });
 });
