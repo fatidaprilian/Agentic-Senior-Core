@@ -1,0 +1,106 @@
+name: release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: 'npm'
+
+      - name: Install dependencies without lifecycle scripts
+        run: npm ci --ignore-scripts
+
+      - name: Run tests
+        run: npm test
+
+      - name: Extract release title and notes
+        id: notes
+        env:
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          NOTES_FILE="$RUNNER_TEMP/release-notes.md"
+          rm -f "$NOTES_FILE"
+          HAS_NOTES="false"
+          RELEASE_TITLE=""
+
+          OBJ_TYPE=$(git for-each-ref "refs/tags/${TAG_NAME}" --format='%(objecttype)')
+          if [ "$OBJ_TYPE" = "tag" ]; then
+            RELEASE_TITLE=$(git for-each-ref "refs/tags/${TAG_NAME}" --format='%(contents:subject)' | head -n 1 | tr -d '\r')
+            TAG_BODY=$(git for-each-ref "refs/tags/${TAG_NAME}" --format='%(contents:body)')
+            if [ -n "$(printf '%s' "$TAG_BODY" | tr -d '[:space:]')" ]; then
+              printf '%s\n' "$TAG_BODY" > "$NOTES_FILE"
+              HAS_NOTES="true"
+            fi
+          fi
+
+          if [ -z "$(printf '%s' "$RELEASE_TITLE" | tr -d '[:space:]')" ]; then
+            RELEASE_TITLE="$TAG_NAME"
+          fi
+
+          if [ "$HAS_NOTES" != "true" ] && [ -f "CHANGELOG.md" ]; then
+            node -e '
+              const fs = require("fs");
+              const path = require("path");
+              const tag = process.env.TAG_NAME || "";
+              const ver = tag.replace(/^v/, "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+              const changelog = fs.readFileSync("CHANGELOG.md", "utf8").replace(/\r\n/g, "\n");
+              const match = changelog.match(new RegExp("^## " + ver + "\\b[^\\n]*\\n([\\s\\S]*?)(?=\\n## |\\s*$)", "m"));
+              if (match && match[1].trim()) {
+                fs.writeFileSync(path.join(process.env.RUNNER_TEMP, "release-notes.md"), match[1].trim() + "\n", "utf8");
+              }
+            '
+            if [ -s "$NOTES_FILE" ]; then
+              HAS_NOTES="true"
+            fi
+          fi
+
+          printf 'title=%s\n' "$RELEASE_TITLE" >> "$GITHUB_OUTPUT"
+          printf 'has_notes=%s\n' "$HAS_NOTES" >> "$GITHUB_OUTPUT"
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_NAME: ${{ github.ref_name }}
+          RELEASE_TITLE: ${{ steps.notes.outputs.title }}
+          HAS_NOTES: ${{ steps.notes.outputs.has_notes }}
+        run: |
+          NOTES_FILE="$RUNNER_TEMP/release-notes.md"
+          if [[ "$TAG_NAME" == *-* ]]; then
+            RELEASE_FLAG="--prerelease"
+          else
+            RELEASE_FLAG="--latest"
+          fi
+
+          if gh release view "$TAG_NAME" >/dev/null 2>&1; then
+            if [ "$HAS_NOTES" = "true" ]; then
+              gh release edit "$TAG_NAME" --title "$RELEASE_TITLE" --notes-file "$NOTES_FILE"
+            else
+              gh release edit "$TAG_NAME" --title "$RELEASE_TITLE"
+            fi
+          else
+            if [ "$HAS_NOTES" = "true" ]; then
+              gh release create "$TAG_NAME" --title "$RELEASE_TITLE" --notes-file "$NOTES_FILE" "$RELEASE_FLAG"
+            else
+              gh release create "$TAG_NAME" --title "$RELEASE_TITLE" --generate-notes "$RELEASE_FLAG"
+            fi
+          fi
