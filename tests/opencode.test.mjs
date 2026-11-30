@@ -207,4 +207,49 @@ describe('OpenCode Native Plugin, Rules & Skills Integration', () => {
       await fs.rm(tmpCfg, { recursive: true, force: true });
     }
   });
+
+  it('OpenCode V2 falls back to legacy path hash folder after git init and remote add', async () => {
+    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'asc-oc-mig-'));
+    const tmpCfg = await fs.mkdtemp(path.join(os.tmpdir(), 'asc-oc-mig-cfg-'));
+    const prevCfg = process.env.ASC_CONFIG_HOME;
+
+    try {
+      process.env.ASC_CONFIG_HOME = tmpCfg;
+      const legacyPathHash = getProjectHash(tmpDir);
+      const legacyCacheDir = path.join(tmpCfg, 'projects', legacyPathHash);
+      await fs.mkdir(legacyCacheDir, { recursive: true });
+      await fs.writeFile(
+        path.join(legacyCacheDir, 'codebase-profile.json'),
+        JSON.stringify({ formatted: '[ASC Codebase Profile: py] Legacy Path Cache' }),
+        'utf8'
+      );
+
+      // Simulate user adding .git/config with remote origin later without running CLI migration
+      await fs.mkdir(path.join(tmpDir, '.git'), { recursive: true });
+      await fs.writeFile(
+        path.join(tmpDir, '.git', 'config'),
+        '[remote "origin"]\n\turl = https://github.com/acme/legacy-oc.git\n',
+        'utf8'
+      );
+
+      const registered = { session: {}, tool: {}, permission: {}, shell: {} };
+      const ctx = {
+        location: { directory: tmpDir },
+        session: { hook: async (name, cb) => { registered.session[name] = cb; } },
+        tool: { hook: async (name, cb) => { registered.tool[name] = cb; } },
+        permission: { hook: async (name, cb) => { registered.permission[name] = cb; } },
+        shell: { hook: async (name, cb) => { registered.shell[name] = cb; } },
+      };
+
+      await opencodePlugin.setup(ctx);
+      const contextEv = { system: [], tools: {}, options: {} };
+      await registered.session.context(contextEv);
+      assert.match(contextEv.system[0].text, /Legacy Path Cache/);
+    } finally {
+      if (prevCfg === undefined) delete process.env.ASC_CONFIG_HOME;
+      else process.env.ASC_CONFIG_HOME = prevCfg;
+      await fs.rm(tmpDir, { recursive: true, force: true });
+      await fs.rm(tmpCfg, { recursive: true, force: true });
+    }
+  });
 });

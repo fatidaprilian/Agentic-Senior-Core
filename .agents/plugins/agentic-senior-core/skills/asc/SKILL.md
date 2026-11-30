@@ -91,13 +91,9 @@ asc uninstall       # Clean up adapter files and hooks
 
 ## 6. On-Demand Reference Library
 
-> [!IMPORTANT]
-> **Reference Path Resolution:**
-> Reference files do NOT reside in the user workspace root. They are located adjacent to this `SKILL.md` file:
-> `<skill_directory>/references/<file>.md`
-> Prepend this skill's directory path when calling `read_file`.
+Reference paths below are relative to this skill's directory (`.../skills/asc/`); prepend its folder path when calling `read_file`.
 
-When authoring, refactoring, or tailoring skills, you MUST call `read_file` on `references/writing-skills.md` before generating skill files:
+When authoring, refactoring, or tailoring skills, read `references/writing-skills.md` first:
 
 | Topic / Requirement | Mandatory Reference Path |
 |---|---|

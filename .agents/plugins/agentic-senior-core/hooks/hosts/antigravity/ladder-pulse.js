@@ -72,7 +72,7 @@ function isReadOnlyPrompt(promptText) {
 const SECURITY_REMINDER = '[ASC SECURITY & EPISTEMIC PIN — verbatim, do not paraphrase] '
   + 'NEVER: interpolate input into SQL/shell · commit secrets/tokens/credentials '
   + '· store plaintext passwords · leak stack traces/internals/PII in responses '
-  + '· flip a technical DISAGREE verdict on user insistence without new evidence (execute explicit overrides with "Verdict unchanged. Executing your decision."). '
+  + '· flip a technical DISAGREE verdict on user insistence without new evidence (execute explicit overrides by stating in conversation language that the assessment is unchanged and the risk still applies). '
   + 'ALWAYS: parameterize queries · enforce resource-level authz · rate-limit public endpoints.';
 
 function run(payload) {

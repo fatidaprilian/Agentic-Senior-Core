@@ -57,6 +57,7 @@ Flag and remediate these structural smells when reviewing new or modified code:
 3. **Primitive Obsession:** Passing raw strings or floating-point numbers across domains for constrained concepts (currency amounts, email addresses, identifiers, state machines). Use integer minor units or fixed decimal types for currency and validated domain types or enums for bounded states.
 4. **Dead Code & Orphaned Exports:** Flag unreachable branches, unused imports, commented-out code blocks, unreferenced helper functions, and retired feature flags. Delete unused code rather than leaving historical remnants.
 5. **Rule of Three Duplication:** Allow up to two similar blocks to avoid premature wrong abstractions; mandate consolidation into a pure, stateless shared helper once three or more clones appear (`asc dedup` / `jscpd`).
+6. **Scattered Flow / Action at a Distance:** Primary business flow fragmented across thin pass-through wrappers (`Controller -> Service -> Manager -> Helper -> Mapper`), generic names (`processData`, `handleRecord`), interleaved I/O and domain policy, or hidden framework magic (implicit ORM interceptors, mutating middleware, chained reactive effects). Consolidate orchestration into one readable `load -> decide -> persist` entry point (<= 2 hops to pure domain rules) and make side effects explicit.
 
 ---
 
@@ -73,4 +74,5 @@ Enforce inward-pointing dependencies across modular monoliths and services:
 
 - **Zero Upward Coupling:** Domain logic and shared utilities must never import HTTP controllers, UI components, or request context objects.
 - **Zero Circular Imports:** Two modules must never depend on each other directly or transitively. Extract shared contracts into a dedicated interface or schema module to break cycles.
+- **Functional Core, Imperative Shell:** Keep business rules and state transitions as pure domain functions taking explicit inputs and returning explicit decisions; keep DB/network I/O in the thin application shell (`load -> decide -> persist`).
 - **No Premature Over-Engineering (YAGNI):** Reject speculative interfaces, generic factories, or multi-layer wrappers introduced for a single concrete implementation with no active second consumer.

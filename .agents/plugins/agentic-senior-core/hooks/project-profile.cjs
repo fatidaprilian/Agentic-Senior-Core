@@ -4,7 +4,7 @@
 const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
-const { getProjectConfigDir } = require('./path-util.cjs');
+const { getProjectConfigDir, findGitDirs, findGitCommonDir } = require('./path-util.cjs');
 
 const DESIGN_SYSTEM_PACKAGES = [
   '@mui/material',
@@ -37,42 +37,74 @@ function hasDesignSystemSignal(root) {
 const BOT_AUTHOR_RE = /(?:\[bot\]|dependabot|renovate|github-actions|semantic-release-bot|noreply@anthropic\.com|noreply@openai\.com)/i;
 const repoContextCache = new Map();
 
+const STRONG_TEAM_SIGNALS = new Set(['multi-author-git', 'codeowners', 'pr-template']);
+const WEAK_TEAM_SIGNALS = new Set(['team-git-hooks', 'repo-agent-rules', 'design-system']);
+
+const CODEOWNERS_MARKERS = ['.github/CODEOWNERS', 'CODEOWNERS', '.gitlab/CODEOWNERS'];
+const PR_TEMPLATE_MARKERS = [
+  '.github/PULL_REQUEST_TEMPLATE.md',
+  '.github/pull_request_template.md',
+  '.github/PULL_REQUEST_TEMPLATE',
+  '.gitlab/merge_request_templates',
+];
+const TEAM_HOOK_MARKERS = ['.husky', 'lefthook.yml', '.lefthook.yml', '.pre-commit-config.yaml'];
+const AGENT_RULE_MARKERS = ['AGENTS.md', 'CLAUDE.md', '.cursor/rules', '.github/copilot-instructions.md'];
+
+function statSignature(targetPath) {
+  try {
+    const st = fs.statSync(targetPath);
+    return st.mtimeMs + ':' + st.size;
+  } catch (err) {
+    if (process.env.ASC_DEBUG === '1' && err && err.code !== 'ENOENT') {
+      process.stderr.write('[asc-profile] stat failed: ' + err.message + '\n');
+    }
+    return '0';
+  }
+}
+
 function buildRepoFingerprint(root) {
   const markers = [
-    '.git/HEAD',
-    '.git/logs/HEAD',
-    '.git/index',
-    '.git/packed-refs',
     'package.json',
-    '.github/CODEOWNERS',
-    'CODEOWNERS',
-    '.husky',
-    'AGENTS.md',
-    'CLAUDE.md',
     'components.json',
+    ...CODEOWNERS_MARKERS,
+    ...PR_TEMPLATE_MARKERS,
+    ...TEAM_HOOK_MARKERS,
+    ...AGENT_RULE_MARKERS,
   ];
-  try {
-    const headRaw = fs.readFileSync(path.join(root, '.git', 'HEAD'), 'utf8').trim();
-    if (headRaw.startsWith('ref:')) {
-      markers.push('.git/' + headRaw.slice(4).trim());
-    }
-  } catch (_) {}
-  const parts = [];
-  for (let i = 0; i < markers.length; i++) {
+  const parts = markers.map((rel) => rel + ':' + statSignature(path.join(root, rel)));
+
+  const { gitDir, commonDir } = findGitDirs(root);
+  if (gitDir) {
+    parts.push('git:HEAD:' + statSignature(path.join(gitDir, 'HEAD')));
+    parts.push('git:logs/HEAD:' + statSignature(path.join(gitDir, 'logs', 'HEAD')));
+    parts.push('git:index:' + statSignature(path.join(gitDir, 'index')));
     try {
-      const st = fs.statSync(path.join(root, markers[i]));
-      parts.push(markers[i] + ':' + st.mtimeMs + ':' + st.size);
-    } catch (_) {
-      parts.push(markers[i] + ':0');
+      const headRaw = fs.readFileSync(path.join(gitDir, 'HEAD'), 'utf8').trim();
+      if (headRaw.startsWith('ref:')) {
+        const refRel = headRaw.slice(4).trim();
+        parts.push('git:' + refRel + ':' + statSignature(path.join(gitDir, refRel)));
+        if (commonDir && commonDir !== gitDir) {
+          parts.push('common:' + refRel + ':' + statSignature(path.join(commonDir, refRel)));
+        }
+      }
+    } catch (err) {
+      if (process.env.ASC_DEBUG === '1' && err && err.code !== 'ENOENT') {
+        process.stderr.write('[asc-profile] git HEAD read failed: ' + err.message + '\n');
+      }
     }
+  }
+  if (commonDir) {
+    parts.push('common:packed-refs:' + statSignature(path.join(commonDir, 'packed-refs')));
+    parts.push('common:config:' + statSignature(path.join(commonDir, 'config')));
   }
   return parts.join('|');
 }
 
-function hasMultiAuthorGitHistory(root) {
-  if (!fs.existsSync(path.join(root, '.git'))) return false;
+function inspectGitAuthorHistory(root) {
+  const empty = { hasGitHistory: false, humanCommitCount: 0, distinctHumanAuthors: 0, isMultiAuthor: false };
+  if (!findGitCommonDir(root)) return empty;
   try {
-    const out = execFileSync('git', ['log', '-n', '25', '--format=%an|%ae'], {
+    const out = execFileSync('git', ['log', '-n', '100', '--format=%an|%ae'], {
       cwd: root,
       stdio: 'pipe',
       timeout: 500,
@@ -105,10 +137,34 @@ function hasMultiAuthorGitHistory(root) {
         identities.add('name:' + name);
       }
     }
-    return identities.size >= 2;
-  } catch (_) {
-    return false;
+    return {
+      hasGitHistory: parsedAuthors.length > 0,
+      humanCommitCount: parsedAuthors.length,
+      distinctHumanAuthors: identities.size,
+      isMultiAuthor: identities.size >= 2,
+    };
+  } catch (err) {
+    if (process.env.ASC_DEBUG === '1') {
+      process.stderr.write('[asc-profile] git log inspection failed: ' + err.message + '\n');
+    }
+    return empty;
   }
+}
+
+function classifyRepoProfile(signals, gitHistory = {}) {
+  if (signals.some((s) => STRONG_TEAM_SIGNALS.has(s))) {
+    return 'team-guest';
+  }
+  const weakCount = signals.filter((s) => WEAK_TEAM_SIGNALS.has(s)).length;
+  const provenSingleAuthor = Boolean(
+    gitHistory.hasGitHistory &&
+    gitHistory.distinctHumanAuthors === 1 &&
+    gitHistory.humanCommitCount >= 5
+  );
+  if (weakCount >= 3 && !provenSingleAuthor) {
+    return 'team-guest';
+  }
+  return 'solo';
 }
 
 function detectRepoContext(workspaceRoot) {
@@ -125,27 +181,27 @@ function detectRepoContext(workspaceRoot) {
     return cached.value;
   }
 
-  if (existsAny(root, ['.github/CODEOWNERS', 'CODEOWNERS', '.gitlab/CODEOWNERS'])) {
+  if (existsAny(root, CODEOWNERS_MARKERS)) {
     signals.push('codeowners');
   }
-  if (existsAny(root, ['.husky', 'lefthook.yml', '.lefthook.yml', '.pre-commit-config.yaml'])) {
+  if (existsAny(root, PR_TEMPLATE_MARKERS)) {
+    signals.push('pr-template');
+  }
+  if (existsAny(root, TEAM_HOOK_MARKERS)) {
     signals.push('team-git-hooks');
   }
-  if (existsAny(root, ['AGENTS.md', 'CLAUDE.md', '.cursor/rules', '.github/copilot-instructions.md'])) {
+  if (existsAny(root, AGENT_RULE_MARKERS)) {
     signals.push('repo-agent-rules');
   }
   if (hasDesignSystemSignal(root)) {
     signals.push('design-system');
   }
-  if (hasMultiAuthorGitHistory(root)) {
+  const gitHistory = inspectGitAuthorHistory(root);
+  if (gitHistory.isMultiAuthor) {
     signals.push('multi-author-git');
   }
 
-  const detectedProfile = (
-    signals.includes('multi-author-git') ||
-    signals.includes('codeowners') ||
-    signals.length >= 2
-  ) ? 'team-guest' : 'solo';
+  const detectedProfile = classifyRepoProfile(signals, gitHistory);
 
   const result = { detectedProfile, signals };
   repoContextCache.set(root, { fingerprint, value: result });
@@ -181,9 +237,11 @@ function resolveProjectProfile(workspaceRoot) {
   const loaded = loadProjectConfig(root);
   const cfg = loaded.config || {};
 
-  const effectiveProfile = (cfg.profile === 'team-guest' || cfg.profile === 'solo')
+  const manualOverride = (cfg.profile === 'team-guest' || cfg.profile === 'solo')
     ? cfg.profile
-    : detectedProfile;
+    : null;
+  const effectiveProfile = manualOverride || detectedProfile;
+  const profileMismatch = Boolean(manualOverride && manualOverride !== detectedProfile);
 
   const isTeam = effectiveProfile === 'team-guest';
   const ui = Object.assign(
@@ -217,6 +275,8 @@ function resolveProjectProfile(workspaceRoot) {
   return {
     profile: effectiveProfile,
     detectedProfile,
+    manualOverride,
+    profileMismatch,
     signals,
     configPath: loaded.path,
     effectiveConfigPath: path.join(getProjectConfigDir(root), 'config.json'),
@@ -276,6 +336,7 @@ function addAllowedDependency(workspaceRoot, depName) {
 }
 
 module.exports = {
+  classifyRepoProfile,
   detectRepoContext,
   loadProjectConfig,
   saveProjectConfig,

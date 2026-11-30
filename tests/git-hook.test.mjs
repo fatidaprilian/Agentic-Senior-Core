@@ -458,4 +458,54 @@ module.exports = { calculateTax };`;
     assert.ok(globalCmdSource.includes('--with-git-hook'), 'global.mjs must gate global git hook behind --with-git-hook');
     assert.ok(globalCmdSource.includes('if (withGitHook)'), 'installGlobalGitPreCommitHook must only run when withGitHook is true');
   });
+
+  it('loads out-of-repo dedup-config.json using canonical remote hash and passes node --check', async () => {
+    const tmpDir = await createGitRepo();
+    const tmpCfgHome = await fs.mkdtemp(path.join(os.tmpdir(), 'asc-githook-cfg-'));
+
+    try {
+      execSync('git remote add origin https://github.com/acme/hook-dedup-app.git', { cwd: tmpDir, stdio: 'pipe' });
+      await fs.writeFile(path.join(tmpDir, 'original.js'), DUPLICATE_BLOCK, 'utf8');
+      execSync('git add original.js && git commit -m "add original"', { cwd: tmpDir, stdio: 'pipe' });
+
+      installGitPreCommitHook({ cwd: tmpDir });
+      execSync('node --check .asc/hooks/pre-commit-runner.cjs', { cwd: tmpDir, stdio: 'pipe' });
+
+      const { getProjectConfigDir } = await import('../.agents/plugins/agentic-senior-core/hooks/path-util.cjs');
+      const prevHome = process.env.ASC_CONFIG_HOME;
+      process.env.ASC_CONFIG_HOME = tmpCfgHome;
+      try {
+        const cfgDir = getProjectConfigDir(tmpDir);
+        await fs.mkdir(cfgDir, { recursive: true });
+        await fs.writeFile(
+          path.join(cfgDir, 'dedup-config.json'),
+          JSON.stringify({ allowedDuplicates: [['original.js', 'duplicate.js']] }),
+          'utf8'
+        );
+      } finally {
+        if (prevHome === undefined) delete process.env.ASC_CONFIG_HOME;
+        else process.env.ASC_CONFIG_HOME = prevHome;
+      }
+
+      const duplicateContent = DUPLICATE_BLOCK.replace('processUserData', 'processUserData2');
+      await fs.writeFile(path.join(tmpDir, 'duplicate.js'), duplicateContent, 'utf8');
+      execSync('git add duplicate.js', { cwd: tmpDir, stdio: 'pipe' });
+
+      let exitCode = 0;
+      try {
+        execSync('node .asc/hooks/pre-commit-runner.cjs', {
+          cwd: tmpDir,
+          env: { ...process.env, ASC_CONFIG_HOME: tmpCfgHome },
+          stdio: 'pipe',
+          timeout: 30000,
+        });
+      } catch (err) {
+        exitCode = err.status;
+      }
+      assert.strictEqual(exitCode, 0, 'Runner must resolve out-of-repo remote hash dedup-config.json');
+    } finally {
+      await fs.rm(tmpDir, { recursive: true, force: true });
+      await fs.rm(tmpCfgHome, { recursive: true, force: true });
+    }
+  });
 });

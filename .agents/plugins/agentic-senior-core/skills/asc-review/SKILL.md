@@ -20,13 +20,13 @@ Grounded in: Google Engineering Practices, SonarSource Cognitive Complexity & Cl
 4. **Contract & DTO Isolation (CWE-915):** Separate request/response DTOs from persistence entities; ban unsafe type escape hatches (`any`, `dynamic`, unchecked casts) at trust boundaries.
 5. **Error Integrity & Human Copy (CWE-390):** Never catch exceptions only to return `null`, `[]`, or fake success. Preserve root-cause chains; write user-facing errors in active, single-language plain prose without leaking stack traces.
 6. **Comment & Language Purity:** Use English identifiers for general code (preserving established domain/regulatory terms when no exact English equivalent exists); comment *why* not *what* (`//`, `#`, `/* */`); ban mixed-language hybrid neologisms and parenthetical translation glosses while permitting standard technical terms.
+7. **Local Traceability & Pure Domain Core:** Keep primary business flows readable from one `load -> decide -> persist` entry point (<= 2 hops to pure domain rules), prefer intent-revealing domain names over generic wrappers, reject hidden framework side effects, and keep cross-system contracts and *why* in technical docs or ADRs.
 
 ---
 
 ## 2. On-Demand Reference Library (1-Hop Gate)
 
-> [!IMPORTANT]
-> Paths below are relative to this `SKILL.md` directory (`.../skills/asc-review/`). Prepend this skill's folder path when calling `read_file`.
+Reference paths below are relative to this skill's directory (`.../skills/asc-review/`); prepend its folder path when calling `read_file`.
 
 Before issuing review verdicts on non-trivial diffs, load the applicable reference:
 

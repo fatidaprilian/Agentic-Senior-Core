@@ -1,7 +1,7 @@
 ---
 name: asc-deploy
 description: >
-  Trigger this skill when working on: Docker containers, CI/CD pipelines, Kubernetes manifests, or deploying to Vercel, Cloudflare, Netlify, VPS, Coolify, or cPanel. Also trigger when the user says: "set up Docker", "set up CI", "deploy this", "cara deploy ini", "zero-downtime", "healthcheck". Also trigger on `Dockerfile`, `docker-compose.*`, `.github/workflows/*`, `.gitlab-ci.yml`, `vercel.json`, `wrangler.toml`, `netlify.toml`, `nixpacks.toml`, `.cpanel.yml`.
+  Trigger this skill when working on: Docker containers, CI/CD pipelines, Kubernetes manifests, or deploying to Vercel, Cloudflare, Netlify, VPS, Coolify, or cPanel. Also trigger when the user says: "set up Docker", "set up CI", "deploy this", "cara deploy ini", "bikin dockerfile", "pasang CI", "deploy ke vps", "zero-downtime", "healthcheck". Also trigger on `Dockerfile`, `docker-compose.*`, `.github/workflows/*`, `.gitlab-ci.yml`, `vercel.json`, `wrangler.toml`, `netlify.toml`, `nixpacks.toml`, `.cpanel.yml`.
 ---
 
 # Deployment, Containers & CI/CD (`asc-deploy`)
@@ -21,22 +21,18 @@ Operational baseline for deterministic builds, container hardening, CI/CD pipeli
 
 ---
 
-## 2. Deployment Pre-Flight Gate & Reference Library (BLOCKING)
+## 2. Deployment Pre-Flight Gate & Reference Library
 
-> [!IMPORTANT]
-> **Reference Path Resolution:**
-> Reference files do NOT reside in the user workspace root. They are located adjacent to this `SKILL.md` file:
-> `<skill_directory>/references/<file>.md`
-> Prepend this skill's directory path when calling `read_file`.
+Reference paths below are relative to this skill's directory (`.../skills/asc-deploy/`); prepend its folder path when calling `read_file`.
 
-Before drafting Dockerfiles, CI workflows, or hosting/deployment configurations, call `read_file` on the matching reference:
+Before drafting Dockerfiles, CI workflows, or hosting configurations, read the matching reference:
 
 | Domain | Scope & Trigger | Mandatory Reference Path |
 |---|---|---|
 | **Containers & CI/CD** | Multi-stage Docker, non-root users, 12-factor env validation, liveness/readiness probes, GitHub/GitLab CI | `references/infrastructure.md` |
 | **Hosting Targets** | Auto-detection, Vercel/Cloudflare/Netlify optimization, Coolify/VPS rolling updates, cPanel atomic releases | `references/deployment-targets.md` |
 
-*Do not generate deployment configs, Dockerfiles, or CI pipelines until the applicable reference is loaded.*
+Load the applicable reference before generating deployment configs, Dockerfiles, or CI pipelines.
 
 ---
 

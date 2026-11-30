@@ -118,4 +118,67 @@ describe('Plug-and-Use Codebase Profiler', () => {
       await fs.rm(tmpCfgHome, { recursive: true, force: true });
     }
   });
+
+  it('invalidates codebase-profile cache on git worktree branch switches and .csproj edits', async () => {
+    const tmpRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'asc-prof-wt-inv-'));
+    const tmpWtParent = await fs.mkdtemp(path.join(os.tmpdir(), 'asc-prof-wt-child-'));
+    const tmpCfgHome = await fs.mkdtemp(path.join(os.tmpdir(), 'asc-prof-wt-cfg-'));
+    const prevHome = process.env.ASC_CONFIG_HOME;
+
+    try {
+      process.env.ASC_CONFIG_HOME = tmpCfgHome;
+      const mainRepo = path.join(tmpRoot, 'dotnet-repo');
+      const wtDir = path.join(tmpWtParent, 'feat-wt');
+      await fs.mkdir(path.join(mainRepo, 'src'), { recursive: true });
+      await fs.writeFile(path.join(mainRepo, 'App.csproj'), '<Project Sdk="Microsoft.NET.Sdk"></Project>\n', 'utf8');
+      await fs.writeFile(path.join(mainRepo, 'src', 'OrderService.cs'), 'public class OrderService {}\n', 'utf8');
+      await fs.writeFile(path.join(mainRepo, 'src', 'InvoiceService.cs'), 'public class InvoiceService {}\n', 'utf8');
+      await fs.writeFile(path.join(mainRepo, 'src', 'Program.cs'), 'public class Program {}\n', 'utf8');
+
+      const gitRun = (args, cwd) => {
+        const res = spawnSync('git', args, {
+          cwd,
+          env: {
+            ...process.env,
+            GIT_AUTHOR_NAME: 'Dev',
+            GIT_AUTHOR_EMAIL: 'dev@example.com',
+            GIT_COMMITTER_NAME: 'Dev',
+            GIT_COMMITTER_EMAIL: 'dev@example.com',
+          },
+          encoding: 'utf8',
+        });
+        assert.equal(res.status, 0, res.stderr);
+      };
+
+      gitRun(['init'], mainRepo);
+      gitRun(['add', '.'], mainRepo);
+      gitRun(['commit', '-m', 'init'], mainRepo);
+      gitRun(['worktree', 'add', '-b', 'branch-a', wtDir], mainRepo);
+
+      const first = scanCodebaseProfile(wtDir);
+      assert.equal(first.fromCache, false);
+      assert.equal(scanCodebaseProfile(wtDir).fromCache, true);
+
+      // Switching branches inside worktree must invalidate cache via gitDir/HEAD
+      gitRun(['checkout', '-b', 'branch-b'], wtDir);
+      const afterBranchSwitch = scanCodebaseProfile(wtDir);
+      assert.equal(afterBranchSwitch.fromCache, false);
+      assert.equal(scanCodebaseProfile(wtDir).fromCache, true);
+
+      // Modifying .csproj size/content must invalidate cache
+      await fs.writeFile(
+        path.join(wtDir, 'App.csproj'),
+        '<Project Sdk="Microsoft.NET.Sdk"><ItemGroup><PackageReference Include="Serilog" Version="4.0.0" /></ItemGroup></Project>\n',
+        'utf8'
+      );
+      const afterCsprojEdit = scanCodebaseProfile(wtDir);
+      assert.equal(afterCsprojEdit.fromCache, false);
+    } finally {
+      if (prevHome === undefined) delete process.env.ASC_CONFIG_HOME;
+      else process.env.ASC_CONFIG_HOME = prevHome;
+      await fs.rm(tmpWtParent, { recursive: true, force: true });
+      await fs.rm(tmpRoot, { recursive: true, force: true });
+      await fs.rm(tmpCfgHome, { recursive: true, force: true });
+    }
+  });
 });

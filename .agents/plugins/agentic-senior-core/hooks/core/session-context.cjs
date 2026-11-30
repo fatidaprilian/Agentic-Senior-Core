@@ -70,6 +70,12 @@ function buildSessionContext(workspaceRoot, pluginRoot, options = {}) {
     blocks.push(
       '[ASC Profile: team-guest (zero-footprint)] Follow existing repository conventions and Clean as You Code; do not create .asc/ or .agents/ files in the project root.'
     );
+  } else if (resolved.manualOverride === 'solo' && resolved.detectedProfile === 'team-guest') {
+    blocks.push(
+      '[ASC Profile Notice] Manual profile is locked to solo, but team signals were detected (' +
+      resolved.signals.join(', ') +
+      '). Run `asc profile --reset` to switch to team-guest zero-footprint mode.'
+    );
   }
 
   let detectedLanguages = [];

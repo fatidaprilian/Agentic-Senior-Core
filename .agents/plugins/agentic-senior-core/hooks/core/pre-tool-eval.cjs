@@ -394,7 +394,8 @@ function checkTeamGuestFootprint(filePath, canonicalTool, workspaceRoot) {
   const root = workspaceRoot || process.cwd();
   const resolvedTarget = path.isAbsolute(filePath) ? path.resolve(filePath) : path.resolve(root, filePath);
   const rel = path.relative(root, resolvedTarget).replace(/\\/g, '/').toLowerCase();
-  if (!rel.startsWith('.asc/') && !rel.startsWith('.agents/')) return null;
+  const isFootprintTarget = rel.startsWith('.asc/') || rel.startsWith('.agents/') || rel === 'conventions.md';
+  if (!isFootprintTarget) return null;
   if (fs.existsSync(resolvedTarget)) return null;
   if (resolveProjectProfile(root).profile !== 'team-guest') return null;
   return '[ASC Zero-Footprint] Repository detected as team-guest. Confirm creating new repo-root ' + rel + ' instead of using out-of-repo config.';

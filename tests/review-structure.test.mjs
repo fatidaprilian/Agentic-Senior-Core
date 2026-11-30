@@ -311,4 +311,28 @@ describe('Clean Code, Review Standards & Cross-Stack Language Hygiene', () => {
 
     assert.ok(ascSkill.includes('git grep --no-index --exclude-standard') && ascSkill.includes('no-trigger'), 'asc/SKILL.md must support zero-file chat debt harvesting');
   });
+
+  it('enforces local reasoning, pure domain core, anti-hidden-magic, and documentation boundaries across rules and skills', async () => {
+    const readPluginFile = (...segments) =>
+      fs.readFile(path.join(pluginDir, ...segments), 'utf8');
+
+    const [rulesContent, reviewSkill, complexityRef, reviewProto, devSkill] = await Promise.all([
+      readPluginFile('rules', 'agentic-senior-core.md'),
+      readPluginFile('skills', 'asc-review', 'SKILL.md'),
+      readPluginFile('skills', 'asc-review', 'references', 'clean-code-and-complexity.md'),
+      readPluginFile('skills', 'asc-review', 'references', 'review-protocol.md'),
+      readPluginFile('skills', 'asc-develop', 'SKILL.md'),
+    ]);
+
+    assert.ok(rulesContent.includes('load -> decide -> persist'), 'Rules must enforce local load -> decide -> persist flow');
+    assert.ok(rulesContent.includes('intent-revealing domain names'), 'Rules must enforce intent-revealing domain naming');
+    assert.ok(rulesContent.includes('hidden side effects'), 'Rules must flag hidden framework side effects');
+    assert.ok(rulesContent.includes('Documentation boundary:'), 'Rules must define documentation boundary');
+
+    assert.ok(reviewSkill.includes('Local Traceability & Pure Domain Core'), 'asc-review/SKILL.md must include Local Traceability invariant');
+    assert.ok(complexityRef.includes('Scattered Flow / Action at a Distance'), 'clean-code-and-complexity.md must flag Scattered Flow smell');
+    assert.ok(complexityRef.includes('Functional Core, Imperative Shell'), 'clean-code-and-complexity.md must document Functional Core, Imperative Shell');
+    assert.ok(reviewProto.includes('Local Traceability Check'), 'review-protocol.md must include Local Traceability Check');
+    assert.ok(devSkill.includes('Documentation Boundary:'), 'asc-develop/SKILL.md must include Documentation Boundary guidance');
+  });
 });

@@ -12,7 +12,7 @@ Enforces reproduction-first bugfixing, small verified test increments, root-caus
 
 ## 1. Test-Driven Development Protocol
 
-> **CORE PROTOCOL:** Bugfixes require a failing reproduction test before editing production code. For new features, build in small, steady, test-verified increments (write tests first when contracts are clear, or immediately alongside each small unit; never defer testing until the end).
+> **Core protocol:** Bugfixes require a failing reproduction test before editing production code. For new features, build in small, steady, test-verified increments (write tests first when contracts are clear, or immediately alongside each small unit; deferring testing until the end is disallowed).
 
 Follow the Red-Green-Refactor cycle across focused increments:
 1. **RED:** Write a minimal failing test (mandatory before touching production code on bugfixes; preferred for new contracts). Run it and confirm it fails for the expected reason.
@@ -21,16 +21,11 @@ Follow the Red-Green-Refactor cycle across focused increments:
 
 ---
 
-## 2. The Verification Gate & Pre-Flight Ingestion (BLOCKING)
+## 2. Verification Gate & Reference Loading
 
-> [!IMPORTANT]
-> **Reference Path Resolution:**
-> Reference files do NOT reside in the user workspace root. They are located adjacent to this `SKILL.md` file:
-> `<skill_directory>/references/<file>.md`
-> Prepend this skill's directory path when calling `read_file`.
+Reference paths below are relative to this skill's directory (`.../skills/asc-test/`); prepend its folder path when calling `read_file`.
 
-Before writing tests, running suites, or claiming verification:
-1. **Mandatory Ingestion (BLOCKING GATE):** Call `read_file` on the matching tier reference BEFORE taking action:
+1. **Load Matching Reference First:** Before debugging unfamiliar failures, writing new test suites, or auditing test quality, read the matching tier reference (skip reference loading only when adding a routine assertion to an existing test file whose pattern is already clear):
 
 ### Core References (Load First)
 | Testing Domain / Trigger | Mandatory Reference Path |
@@ -53,7 +48,7 @@ Before writing tests, running suites, or claiming verification:
 | Flaky tests, timing race conditions & bounded repeat stress checks | `references/flaky-tests.md` |
 | AI / LLM feature evaluations, golden datasets, `pass^k` & judge calibration | `references/ai-evals.md` |
 
-*Do NOT write test assertions or declare claims until the matching reference is loaded.*
+Load the matching reference before writing new assertions or declaring test claims.
 
 2. **Never make a claim regarding test status without fresh execution evidence:**
 

@@ -12,30 +12,30 @@ Enforces structural semantics, token reuse, state completeness, accessibility, a
 
 ## 1. The Quality Floor (Non-Negotiable Invariants)
 
-1. **Token & primitive reuse:** Resolve all colors, radii, and spacing through project CSS variables/tokens and existing `components/ui/` primitives. Zero raw hex codes (`#6366f1`) and zero mixed neutral families (never mix `slate` with `stone`).
-2. **Anti-card-soup rule:** Never stack two or more multi-column card grids consecutively on a page, and never render sequential steps (`01`, `02`, `03`), rubrics, or people directories as bordered cards.
-3. **No card-in-card or heavy ghost elevation:** Never nest a bordered rounded card inside another card, and avoid combining borders with heavy drop shadows (`shadow-lg`/`shadow-xl`/`shadow-2xl`). Subtle `border` + `shadow-sm` is valid when matching workspace tokens (e.g., `shadcn/ui`).
-4. **GPU-only motion & reduced motion:** Never use `transition-all` or animate layout geometry (`width`, `height`, `top`, `left`). Respect `@media (prefers-reduced-motion: reduce)`.
-5. **Focus & WCAG 2.2 AA contrast:** Maintain $\ge$ 4.5:1 text contrast (3:1 large text/controls). Never apply `outline-none` without an immediate `:focus-visible` ring replacement.
-6. **Mobile containment & touch targets:** Use `min-h-dvh` (never `100vh`/`h-screen`), `overflow-x: clip` on root shells, at least **24x24px** targets for WCAG 2.2 AA (`SC 2.5.8`), and **44x44px** hit targets on primary touch controls (WCAG 2.2 AAA `SC 2.5.5` / Apple HIG).
-7. **Zero hallucinated proof or ornaments:** Never invent testimonials, partner logos, unbacked KPIs, small-caps eyebrow kickers above headings, purple-to-blue gradients, or terminal cosplay in non-developer apps.
-8. **Single-language microcopy:** Keep every visible string on a surface in one language with natural domain terms—zero mixed-language neologisms and zero literal translation calques.
+1. **Token & primitive reuse:** Resolve all colors, radii, and spacing through project CSS variables/tokens and existing `components/ui/` primitives. Use design tokens instead of raw hex codes (`#6366f1`) and stay within one neutral palette family (keep `slate` separate from `stone`).
+2. **Anti-card-soup rule:** Separate consecutive multi-column sections with tables, lists, or stat strips rather than stacked card grids; render sequential steps (`01`, `02`, `03`), rubrics, or directories as `<ol>` steppers, tables, or `divide-y` rows instead of bordered cards.
+3. **Flat card hierarchy:** Keep cards single-level instead of nesting bordered cards, and use subtle `border` + `shadow-sm` (matching `shadcn/ui`) rather than pairing borders with heavy drop shadows (`shadow-lg`/`shadow-xl`/`shadow-2xl`).
+4. **GPU-only motion & reduced motion:** Animate only `transform` and `opacity` (skip `transition-all` and layout properties like `width`, `height`, `top`, `left`), and honor `@media (prefers-reduced-motion: reduce)`.
+5. **Focus & WCAG 2.2 AA contrast:** Maintain >= 4.5:1 text contrast (3:1 large text/controls), and pair any `outline-none` override with an immediate `:focus-visible` ring.
+6. **Mobile containment & touch targets:** Use `min-h-dvh` (over `100vh`/`h-screen`), `overflow-x: clip` on root shells, >= **24x24px** targets for WCAG 2.2 AA (`SC 2.5.8`), and **44x44px** hit targets on primary touch controls (WCAG 2.2 AAA `SC 2.5.5` / Apple HIG).
+7. **Factual, restraint-first visual craft:** Use only verified workspace facts (skip invented testimonials, partner logos, unbacked KPIs, small-caps eyebrow kickers above headings, purple-to-blue gradients, and terminal cosplay in non-developer apps).
+8. **Single-language microcopy:** Keep every visible string on a surface in one language with natural domain terms instead of mixed-language neologisms or literal translation calques.
 9. **Shell & action boundary invariants:** Page components must never render outer chrome (navbars, duplicate page titles, or root wrapper padding) when an enclosing layout shell exists. Enforce single action boundaries (one primary CTA per viewport region; secondary/row actions use overflow menus).
 10. **Zero data echoing & enterprise tabular rigor:** Never echo identical key-values across adjacent summary and detail panels. Numeric and currency columns in tables must be right-aligned (`text-right font-mono tabular-nums`). Edge-to-edge tables in cards must eliminate outer padding (`CardContent className="p-0"`). Loading skeletons must mirror exact component geometry to prevent layout shift.
 11. **Surface mode & scope discipline:** Match restraint to the surface—**Operate** (dashboards, admin, forms, tools: fixed `rem` scale `1.125–1.2`, one clean sans family, `150–250ms` state transitions, zero page-load choreography), **Read** (docs/articles: `65–75ch` prose measure), or **Persuade** (landing/pricing: clear offer and working primary action in the first viewport). **Refinement preserves; redesign replaces:** narrow edits on existing screens preserve incumbent identity, layout, and factual copy outside the requested scope.
 
 ---
 
-## 2. Pre-Flight & Reuse Gate (BLOCKING)
+## 2. Pre-Flight & Reuse Gate
 
-Before writing or refactoring any UI file (`*.tsx`, `*.jsx`, `*.vue`, `*.svelte`, `*.html`, `*.blade.php`, `*.css`):
+Before building or refactoring non-trivial UI files (`*.tsx`, `*.jsx`, `*.vue`, `*.svelte`, `*.html`, `*.blade.php`, `*.css`) — skip reference loading only for narrow single-line copy or token tweaks:
 
 1. **Audit Workspace Primitives:** Inspect `components/ui/`, shared layouts, `app.css`/`globals.css`, and Tailwind config. Reuse existing tables, dialogs, buttons, and form primitives rather than inventing ad-hoc markup.
-2. **Load Mandatory Reference Branch (1-Hop):**
-   - Building a new page or drafting UI text $\rightarrow$ **MUST** lock one page language, draft a **Copy Deck** & **Data Assignment Table** (`references/copy-deck.md`) before writing markup, and omit system-centered narration or prompt/formula leaks.
-   - Building a new page, dashboard, or multi-section layout $\rightarrow$ **MUST** `read_file` `references/data-to-structure.md` before writing markup.
-   - Implementing async data views, forms, modals, or interactive controls $\rightarrow$ **MUST** `read_file` `references/states-and-a11y.md`.
-   - Adjusting responsive behavior, CSS tokens, or microcopy details $\rightarrow$ **MUST** `read_file` `references/responsive-and-copy.md`.
+2. **Load Matching Reference (1-Hop):**
+   - Building a new page or drafting UI text -> lock one page language, draft a **Copy Deck** & **Data Assignment Table** (`references/copy-deck.md`) before writing markup, and omit system-centered narration or prompt/formula leaks.
+   - Building a new page, dashboard, or multi-section layout -> read `references/data-to-structure.md` before writing markup.
+   - Implementing async data views, forms, modals, or interactive controls -> read `references/states-and-a11y.md`.
+   - Adjusting responsive behavior, CSS tokens, or microcopy details -> read `references/responsive-and-copy.md`.
 
 ---
 
@@ -55,8 +55,7 @@ Never default to `Card` grids as a generic layout wrapper. Select containers str
 
 ## 4. On-Demand Engineering References
 
-> [!IMPORTANT]
-> Paths below are relative to this `SKILL.md` directory (`.../skills/asc-ui/`). Prepend this skill's folder path when calling `read_file`.
+Reference paths below are relative to this skill's directory (`.../skills/asc-ui/`); prepend its folder path when calling `read_file`.
 
 | Engineering Concern | Reference Path |
 | :--- | :--- |

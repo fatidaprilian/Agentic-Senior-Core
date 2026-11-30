@@ -142,28 +142,29 @@ function readOriginUrlFromGitConfig(configPath) {
   return '';
 }
 
-function findGitCommonDir(startDir) {
+function findGitDirs(startDir) {
   let dir = path.resolve(startDir || process.cwd());
   for (let depth = 0; depth < 15; depth++) {
     const dotGit = path.join(dir, '.git');
     try {
       if (fs.existsSync(dotGit)) {
         const st = fs.statSync(dotGit);
-        if (st.isDirectory()) return dotGit;
+        if (st.isDirectory()) return { gitDir: dotGit, commonDir: dotGit };
         if (st.isFile()) {
           const content = fs.readFileSync(dotGit, 'utf8');
           const m = content.match(/^gitdir:\s*(.+)$/im);
           if (m) {
             const rawGitDir = m[1].trim();
             const gitDir = path.isAbsolute(rawGitDir) ? path.resolve(rawGitDir) : path.resolve(dir, rawGitDir);
+            let commonDir = gitDir;
             const commonDirFile = path.join(gitDir, 'commondir');
             if (fs.existsSync(commonDirFile)) {
               const cdRaw = fs.readFileSync(commonDirFile, 'utf8').trim();
               if (cdRaw) {
-                return path.isAbsolute(cdRaw) ? path.resolve(cdRaw) : path.resolve(gitDir, cdRaw);
+                commonDir = path.isAbsolute(cdRaw) ? path.resolve(cdRaw) : path.resolve(gitDir, cdRaw);
               }
             }
-            return gitDir;
+            return { gitDir, commonDir };
           }
         }
       }
@@ -172,7 +173,47 @@ function findGitCommonDir(startDir) {
     if (parent === dir) break;
     dir = parent;
   }
-  return '';
+  return { gitDir: '', commonDir: '' };
+}
+
+function findGitCommonDir(startDir) {
+  return findGitDirs(startDir).commonDir;
+}
+
+/**
+ * Resolves ordered Repo Identity candidates from highest to lowest priority
+ * (`remote` -> `git-common-dir` -> `path`) without spawning git subprocesses.
+ */
+function resolveRepoIdentityChain(projectPath) {
+  const resolved = path.resolve(projectPath || process.cwd());
+  const chain = [];
+  const commonDir = findGitCommonDir(resolved);
+  if (commonDir) {
+    const originUrl = readOriginUrlFromGitConfig(path.join(commonDir, 'config'));
+    const normalizedRemote = normalizeRemoteUrl(originUrl);
+    if (normalizedRemote) {
+      const key = 'remote:' + normalizedRemote;
+      chain.push({
+        hash: crypto.createHash('sha256').update(key).digest('hex').substring(0, 16),
+        source: 'remote',
+        key,
+      });
+    }
+    const normCommon = normalizeFsPathForHash(path.resolve(commonDir));
+    const gitKey = 'git:' + normCommon;
+    chain.push({
+      hash: crypto.createHash('sha256').update(gitKey).digest('hex').substring(0, 16),
+      source: 'git-common-dir',
+      key: gitKey,
+    });
+  }
+  const normalizedPath = normalizeFsPathForHash(resolved);
+  chain.push({
+    hash: crypto.createHash('sha256').update(normalizedPath).digest('hex').substring(0, 16),
+    source: 'path',
+    key: normalizedPath,
+  });
+  return chain;
 }
 
 /**
@@ -182,41 +223,62 @@ function findGitCommonDir(startDir) {
  * 3) normalized workspace path (non-git fallback)
  */
 function resolveRepoIdentity(projectPath) {
-  const resolved = path.resolve(projectPath || process.cwd());
-  const commonDir = findGitCommonDir(resolved);
-  if (commonDir) {
-    const originUrl = readOriginUrlFromGitConfig(path.join(commonDir, 'config'));
-    const normalizedRemote = normalizeRemoteUrl(originUrl);
-    if (normalizedRemote) {
-      const key = 'remote:' + normalizedRemote;
-      return {
-        hash: crypto.createHash('sha256').update(key).digest('hex').substring(0, 16),
-        source: 'remote',
-        key,
-      };
-    }
-    const normCommon = normalizeFsPathForHash(path.resolve(commonDir));
-    const key = 'git:' + normCommon;
-    return {
-      hash: crypto.createHash('sha256').update(key).digest('hex').substring(0, 16),
-      source: 'git-common-dir',
-      key,
-    };
-  }
-  const normalizedPath = normalizeFsPathForHash(resolved);
-  return {
-    hash: crypto.createHash('sha256').update(normalizedPath).digest('hex').substring(0, 16),
-    source: 'path',
-    key: normalizedPath,
-  };
+  return resolveRepoIdentityChain(projectPath)[0];
 }
 
 function getProjectHash(projectPath) {
   return resolveRepoIdentity(projectPath).hash;
 }
 
+/**
+ * Migrates out-of-repo project config once when a project advances from `path` -> `git-common-dir` -> `remote`.
+ * Skips temp workspaces unless ASC_CONFIG_HOME is explicitly set to keep disk footprints zero.
+ */
+function migrateLegacyProjectConfigDir(projectPath) {
+  const chain = resolveRepoIdentityChain(projectPath);
+  const projectsRoot = path.join(getAscConfigRoot(), 'projects');
+  const currentDir = path.join(projectsRoot, chain[0].hash);
+
+  if (chain.length <= 1 || !shouldPersistProjectStore(projectPath) || fs.existsSync(currentDir)) {
+    return { migrated: false, dir: currentDir };
+  }
+
+  for (let i = 1; i < chain.length; i++) {
+    const fallbackDir = path.join(projectsRoot, chain[i].hash);
+    try {
+      if (!fs.existsSync(fallbackDir)) continue;
+      if (!fs.statSync(fallbackDir).isDirectory()) continue;
+      if (fs.readdirSync(fallbackDir).length === 0) continue;
+
+      fs.mkdirSync(projectsRoot, { recursive: true });
+      try {
+        fs.renameSync(fallbackDir, currentDir);
+      } catch (renameErr) {
+        if (process.env.ASC_DEBUG === '1') {
+          process.stderr.write('[asc-path] renameSync fallback to copy: ' + renameErr.message + '\n');
+        }
+        fs.cpSync(fallbackDir, currentDir, { recursive: true });
+        try {
+          fs.rmSync(fallbackDir, { recursive: true, force: true });
+        } catch (rmErr) {
+          if (process.env.ASC_DEBUG === '1') {
+            process.stderr.write('[asc-path] legacy dir cleanup failed: ' + rmErr.message + '\n');
+          }
+        }
+      }
+      return { migrated: true, from: fallbackDir, dir: currentDir };
+    } catch (err) {
+      if (process.env.ASC_DEBUG === '1') {
+        process.stderr.write('[asc-path] project dir migration failed: ' + err.message + '\n');
+      }
+    }
+  }
+
+  return { migrated: false, dir: currentDir };
+}
+
 function getProjectConfigDir(projectPath) {
-  return path.join(getAscConfigRoot(), 'projects', getProjectHash(projectPath));
+  return migrateLegacyProjectConfigDir(projectPath).dir;
 }
 
 /**
@@ -464,8 +526,12 @@ module.exports = {
   isTempWorkspacePath,
   shouldPersistProjectStore,
   normalizeRemoteUrl,
+  findGitDirs,
+  findGitCommonDir,
+  resolveRepoIdentityChain,
   resolveRepoIdentity,
   getProjectHash,
+  migrateLegacyProjectConfigDir,
   getProjectConfigDir,
   getWorkflowGatePath,
   resolveExplicitHost,

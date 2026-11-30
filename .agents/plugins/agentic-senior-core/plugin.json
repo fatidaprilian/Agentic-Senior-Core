@@ -2,7 +2,7 @@
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "agentic-senior-core",
   "displayName": "Agentic Senior Core",
-  "version": "6.27.2",
+  "version": "6.27.3",
   "description": "Universal AI coding rules and workflows. Write code like a staff engineer.",
   "author": "fatidaprilian",
   "homepage": "https://github.com/fatidaprilian/Agentic-Senior-Core#readme",

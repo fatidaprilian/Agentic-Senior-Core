@@ -4,7 +4,7 @@
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
-const { getProjectConfigDir, shouldPersistProjectStore } = require('./path-util.cjs');
+const { getProjectConfigDir, shouldPersistProjectStore, findGitDirs } = require('./path-util.cjs');
 const { SOURCE_EXTENSIONS, FRAMEWORK_CONVENTIONAL_BASENAMES } = require('./constants.cjs');
 
 const PROFILER_VERSION = '1.0.0';
@@ -52,28 +52,63 @@ function walkWorkspace(root, depth, state) {
   }
 }
 
+function collectCsprojFiles(workspaceRoot) {
+  const found = [];
+  try {
+    const entries = fs.readdirSync(workspaceRoot, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name));
+    for (let i = 0; i < entries.length && found.length < 10; i++) {
+      const e = entries[i];
+      if (e.isFile() && e.name.endsWith('.csproj')) {
+        found.push(e.name);
+      } else if (e.isDirectory() && !isIgnoredDir(e.name)) {
+        try {
+          const sub = fs.readdirSync(path.join(workspaceRoot, e.name), { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name));
+          for (let j = 0; j < sub.length && found.length < 10; j++) {
+            if (sub[j].isFile() && sub[j].name.endsWith('.csproj')) {
+              found.push(e.name + '/' + sub[j].name);
+            }
+          }
+        } catch (err) {
+          if (process.env.ASC_DEBUG === '1') process.stderr.write('[asc-profiler] csproj subdir read failed: ' + err.message + '\n');
+        }
+      }
+    }
+  } catch (err) {
+    if (process.env.ASC_DEBUG === '1') process.stderr.write('[asc-profiler] csproj scan failed: ' + err.message + '\n');
+  }
+  return found;
+}
+
 function computeFingerprint(workspaceRoot) {
   const parts = [];
-  const headPath = path.join(workspaceRoot, '.git', 'HEAD');
+  const { gitDir } = findGitDirs(workspaceRoot);
+  const headPath = gitDir ? path.join(gitDir, 'HEAD') : path.join(workspaceRoot, '.git', 'HEAD');
   try {
     if (fs.existsSync(headPath)) {
       parts.push('HEAD:' + fs.readFileSync(headPath, 'utf8').trim());
     }
-  } catch (_) {}
+  } catch (err) {
+    if (process.env.ASC_DEBUG === '1') process.stderr.write('[asc-profiler] HEAD read failed: ' + err.message + '\n');
+  }
 
   try {
     const topEntries = fs.readdirSync(workspaceRoot).filter((n) => !n.startsWith('.')).sort().slice(0, 40);
     parts.push('TOP:' + topEntries.join(','));
-  } catch (_) {}
+  } catch (err) {
+    if (process.env.ASC_DEBUG === '1') process.stderr.write('[asc-profiler] top entries failed: ' + err.message + '\n');
+  }
 
-  for (let i = 0; i < KNOWN_MANIFESTS.length; i++) {
-    const mp = path.join(workspaceRoot, KNOWN_MANIFESTS[i]);
+  const manifestCandidates = [...KNOWN_MANIFESTS, ...collectCsprojFiles(workspaceRoot)];
+  for (let i = 0; i < manifestCandidates.length; i++) {
+    const mp = path.join(workspaceRoot, manifestCandidates[i]);
     try {
       if (fs.existsSync(mp)) {
         const st = fs.statSync(mp);
-        parts.push(KNOWN_MANIFESTS[i] + ':' + st.size + ':' + Math.round(st.mtimeMs));
+        parts.push(manifestCandidates[i] + ':' + st.size + ':' + Math.round(st.mtimeMs));
       }
-    } catch (_) {}
+    } catch (err) {
+      if (process.env.ASC_DEBUG === '1') process.stderr.write('[asc-profiler] manifest stat failed: ' + err.message + '\n');
+    }
   }
 
   return crypto.createHash('sha256').update(parts.join('|')).digest('hex').slice(0, 16);

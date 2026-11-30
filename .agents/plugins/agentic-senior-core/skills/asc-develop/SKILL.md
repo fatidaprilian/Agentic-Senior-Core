@@ -10,15 +10,14 @@ Workflow for greenfield scaffolding, feature planning, isolated subagent orchest
 
 ---
 
-## 0. Mandatory 1-Hop Pre-Flight Gate (BLOCKING)
+## 0. 1-Hop Pre-Flight Gate
 
-> [!IMPORTANT]
-> Paths below are relative to this `SKILL.md` directory (`.../skills/asc-develop/`). Prepend this skill's folder path when calling `read_file`.
+Reference paths below are relative to this skill's directory (`.../skills/asc-develop/`); prepend its folder path when calling `read_file`.
 
-Before drafting multi-step plans, asking clarifying questions, or dispatching subagents:
-1. **Multi-step feature, architecture plan, or continuous task execution** $\rightarrow$ **MUST** `read_file` `references/execution-plans.md` first (*Look Before You Ask*, exact signatures, and *Rulings, Not Stalls*).
-2. **Executing $\ge$ 2 independent module tasks or parallel branches** $\rightarrow$ **MUST** `read_file` `references/subagent-orchestration.md` first (fresh context isolation, 2-pass review gate).
-3. **Parallel subagent branches, major refactors, or risky migrations** $\rightarrow$ **MUST** `read_file` `references/git-worktrees.md` (Step 0 detection, isolated workspace, subproject guards; routine sequential edits by a single agent across a few files do not require a worktree).
+Before non-trivial planning, clarifying questions, or subagent dispatch (skip for trivial single-file edits whose contract is already explicit):
+1. **Multi-step feature, architecture plan, or continuous execution** -> read `references/execution-plans.md` first (*Look Before You Ask*, exact signatures, and *Rulings, Not Stalls*).
+2. **>= 2 independent module tasks or parallel branches** -> read `references/subagent-orchestration.md` first (fresh context isolation, 2-pass review gate).
+3. **Parallel subagent branches, major refactors, or risky migrations** -> read `references/git-worktrees.md` (Step 0 detection, isolated workspace, subproject guards; routine sequential edits by a single agent across a few files do not require a worktree).
 
 ---
 
@@ -30,11 +29,11 @@ Before drafting multi-step plans, asking clarifying questions, or dispatching su
 3. Propose top-level directory layout and exact module contracts; confirm alignment before writing files.
 
 ### Step 2: Architecture & Implementation Hierarchy
-1. Apply the 1–6 Decision Ladder to every module (needed $\rightarrow$ reuse $\rightarrow$ stdlib $\rightarrow$ installed dep $\rightarrow$ single function $\rightarrow$ minimal code).
+1. Apply the 1–6 Decision Ladder to every module (needed -> reuse -> stdlib -> installed dep -> single function -> minimal code).
 2. For system-level architecture choices (monolith vs services, caching, async queues/outbox, multi-tenancy, scaling), consult `/asc-backend` (`references/system-design.md`) and draft a 6-step Lightweight ADR first.
-3. Implement core domain models and services before transport controllers.
-3. For frontend views, follow `/asc-ui` and honor enclosing layout shell boundaries (zero duplicate navbars, headers, or root wrappers). Keep UI text concise and single-language.
-4. Add an automated quality gate workflow (lint, type-check, test).
+3. Implement pure domain decisions separately from I/O shells (`load -> decide -> persist`), keeping each primary business flow traceable from one entry point (<= 2 hops) with intent-revealing domain names before wiring transport controllers.
+4. For frontend views, follow `/asc-ui` and honor enclosing layout shell boundaries (zero duplicate navbars, headers, or root wrappers). Keep UI text concise and single-language.
+5. Add an automated quality gate workflow (lint, type-check, test).
 
 ---
 
@@ -42,14 +41,15 @@ Before drafting multi-step plans, asking clarifying questions, or dispatching su
 
 ### Step 1: Research & Reuse Inventory
 1. Inspect analogous modules for layer splits, naming conventions, validation, and error handling.
-2. Identify existing components (`components/ui/`), layout shells, helpers, and notification providers that must **NOT** be rebuilt or duplicated.
+2. Identify existing components (`components/ui/`), layout shells, helpers, and notification providers to reuse instead of rebuilding or duplicating.
 
 ### Step 2: Right-Sized Plan & Fallback Matrix
 1. Break work into testable atomic tasks with exact file paths and function signatures (`references/execution-plans.md`).
 2. Define failure handling: network/DB failure recovery, pending UI states, single action boundaries (one primary CTA per viewport region), and structured error responses (RFC 9457 by default on new APIs; match existing error contract on brownfield APIs).
+3. **Documentation Boundary:** Keep *what/how* in local readable code and behavioral tests; update technical docs or an ADR only for cross-system flows, public contracts, or non-obvious *why* decisions.
 
 ### Step 3: TDD Implementation & Autonomous Rulings
-1. Execute each task via `/asc-test` (failing reproduction test first for bugfixes; small test-verified `RED` $\rightarrow$ `GREEN` $\rightarrow$ `REFACTOR` increments for new features).
+1. Execute each task via `/asc-test` (failing reproduction test first for bugfixes; small test-verified `RED` -> `GREEN` -> `REFACTOR` increments for new features).
 2. Resolve minor spec ambiguities autonomously using inline `Ruling:` notes (`references/execution-plans.md`); stop only for destructive, security, or external side effects.
 3. Run the test suite fresh (`ascx npm test`, `ascx pytest`, `ascx cargo test`) and confirm `exit 0`.
 

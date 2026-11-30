@@ -1,7 +1,7 @@
 ---
 name: asc-backend
 description: >
-  Trigger this skill when working on: system design, REST or GraphQL APIs, SQL queries, caching, message queues, multi-tenancy, database indexing, transactions, migrations, or service resilience. Also trigger when the user says: "system design", "architecture", "design this API", "optimize query", "database transaction", "add retry logic", "add pagination", "rate limit", "outbox", "scaling", "handle errors", "desain sistem", "arsitektur", "kok lambat banget". Also trigger when editing files matching: `*.sql` or database migration files.
+  Trigger this skill when working on: system design, REST or GraphQL APIs, SQL queries, caching, message queues, multi-tenancy, database indexing, transactions, migrations, or service resilience. Also trigger when the user says: "system design", "architecture", "design this API", "optimize query", "database transaction", "add retry logic", "add pagination", "rate limit", "outbox", "scaling", "handle errors", "desain sistem", "arsitektur", "bikin API", "desain database", "query lambat", "migrasi db", "kok lambat banget". Also trigger when editing files matching: `*.sql` or database migration files.
 ---
 
 # Backend API, Database & Resilience (`asc-backend`)
@@ -27,15 +27,11 @@ Backend changes should satisfy these baseline invariants, scaled to project crit
 
 ---
 
-## 2. Backend Pre-Flight Gate & Reference Library (BLOCKING)
+## 2. Backend Pre-Flight Gate & Reference Library
 
-> [!IMPORTANT]
-> **Reference Path Resolution:**
-> Reference files do NOT reside in the user workspace root. They are located adjacent to this `SKILL.md` file:
-> `<skill_directory>/references/<file>.md`
-> Prepend this skill's directory path when calling `read_file`.
+Reference paths below are relative to this skill's directory (`.../skills/asc-backend/`); prepend its folder path when calling `read_file`.
 
-Before modifying database schemas, writing API contracts, or writing retry logic, call `read_file` on the matching domain reference:
+Before modifying database schemas, designing new API contracts, or adding retry/resilience logic, read the matching domain reference:
 
 | Domain | Scope & Trigger | Mandatory Reference Path |
 |---|---|---|
@@ -44,7 +40,7 @@ Before modifying database schemas, writing API contracts, or writing retry logic
 | **Database** | B-Tree indexing, N+1 prevention, row locking (`FOR UPDATE`), expand-and-contract migrations | `references/database.md` |
 | **Resilience** | Outbound timeouts, full jitter backoff, circuit breakers, hard vs soft dependencies | `references/resilience.md` |
 
-*Do not generate migrations, endpoint signatures, or network clients until the applicable reference is loaded.*
+Load the applicable reference before generating migrations, endpoint signatures, or network clients.
 
 ---
 

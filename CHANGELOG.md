@@ -1,5 +1,20 @@
 # Changelog
 
+## 6.27.3
+
+### Added & Refined
+- **Local Reasoning, Pure Domain Core & Documentation Boundaries (`rules/agentic-senior-core.md`, `skills/asc-review/SKILL.md`, `skills/asc-review/references/{clean-code-and-complexity,review-protocol}.md`, `skills/asc-develop/SKILL.md`)**:
+  - Enforced local business-flow traceability (`load -> decide -> persist`, `<= 2` hops to pure domain rules), intent-revealing domain naming over generic `process`/`handle`/`Manager`/`Helper` wrappers, flagging hidden framework side effects, and explicit documentation boundaries (*what/how* in local code and behavioral tests, non-obvious *why* in rationale comments, cross-system contracts and decisions in technical docs or ADRs).
+  - Added `Scattered Flow / Action at a Distance` smell and `Local Traceability Check` to `asc-review` alongside structural test coverage in `tests/review-structure.test.mjs`.
+- **Wording & Instruction-Ergonomics Calibration (`rules/agentic-senior-core.md`, `hooks/hosts/antigravity/ladder-pulse.js`, `skills/*/SKILL.md`, `docs/`, `benchmarks/RESULTS.md`, `README.md`)**:
+  - Replaced `BLOCKING`/`MUST` phrasing with scope-gated reference loading across `SKILL.md` routers, reframed UI style rules affirmatively (`-58%` negations in `asc-ui/SKILL.md`), aligned single-language override instructions between `rules/agentic-senior-core.md` and `ladder-pulse.js`, broke semicolon-dense rule blocks into labeled bullets, normalized `->`/`>=` syntax, expanded Indonesian triggers in `asc-backend`/`asc-deploy`, and synchronized `CONVENTIONS.md` zero-footprint hygiene.
+  - Added Wave 3 isolated 3-arm `agy:gemini-3.8-flash-medium` pilot results (`n=1` directional) to `benchmarks/RESULTS.md` and updated `README.md`, `docs/CONFIGURATION.md`, and `docs/GROUNDING.md`.
+
+### Fixed & Hardened
+- **Solo vs. `team-guest` Detection, Identity Migration & Worktree Parity (`hooks/project-profile.cjs`, `hooks/path-util.cjs`, `hooks/core/{session-context,pre-tool-eval}.cjs`, `hooks/codebase-profiler.cjs`, `lib/cli/commands/{profile,git-hook-generator}.mjs`, `lib/core/adaptive-preferences.mjs`, `lib/opencode-plugin/agentic-senior-core.js`)**:
+  - Split repository detection into strong (`multi-author-git`, `codeowners`, `pr-template`) vs. weak signals (`team-git-hooks`, `repo-agent-rules`, `design-system`) with proven single-author history protection (`>= 5` commits) to eliminate false `team-guest` alerts on solo starters, expanded `git log` author inspection from `25` to `100` commits, and surfaced `[ASC Profile Notice]` when a manual `solo` override conflicts with detected team signals.
+  - Added automatic out-of-repo store migration (`path -> git-common-dir -> remote`) in `path-util.cjs` (shared with `adaptive-preferences.mjs`) plus read-only legacy fallback in `lib/opencode-plugin/agentic-senior-core.js`, aligned generated pre-commit runner hashing and Linux `XDG_CONFIG_HOME` resolution in `git-hook-generator.mjs`, fixed git worktree `HEAD` and `.csproj` cache invalidation in `codebase-profiler.cjs`, and extended `team-guest` zero-footprint write guards to new root `CONVENTIONS.md` files.
+
 ## 6.27.2
 
 ### Added & Refined
