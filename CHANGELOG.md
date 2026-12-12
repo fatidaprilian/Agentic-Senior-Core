@@ -1,5 +1,18 @@
 # Changelog
 
+## 6.29.0
+
+### Added & Refined
+- **Scoped BM25 Preference Retrieval, Staleness Decay & High-Signal Friction Learning (`hooks/core/{evidence-store,session-context}.cjs`, `hooks/core/post-edit-eval.cjs`, `hooks/hosts/antigravity/{session-start,ladder-pulse}.js`)**:
+  - Replaced static 900-char preference truncation with local BM25/keyword relevance scoring (`retrieveScopedPreferences`), 60-day staleness decay + missing-path penalty, and `touchMatchedRules` tracking (`lastMatchedAt`, `matchCount`) triggered only when previously unseen rules are injected in `ladder-pulse.js` (also forwarding `lastUserInput` from `session-start.js`).
+  - Added high-signal `friction_signal` capture (`fail_to_pass` verification recovery preserving `recentRules`, `edit_churn >= 3` edits per window on non-test source files) and turn-start English/Indonesian chat correction staging (`detectCorrectionIntent` / `captureChatCorrectionCandidate`), surfaced in `asc insights` nudges and `--scout-payload`.
+- **Bounded Review Convergence & Deterministic Backend Anti-Hardcode / Outbound Timeout Gates (`skills/asc-review/{SKILL.md,references/review-protocol.md}`, `skills/asc-backend/SKILL.md`, `hooks/lib/known-stub-patterns.json`, `hooks/core/post-edit-eval.cjs`)**:
+  - Added `Approval Baseline & Pass Limits` (Approve-by-Default, Pass-1 max 3 non-blocking items, Pass-2 Scope Freeze, and `VERDICT: CLEAN / APPROVE` hard stop) plus `Concrete Proof Rule` in `asc-review`.
+  - Added the 5-point `Pre-Implementation Contract` in `asc-backend/SKILL.md`, deterministic stub rules (`backend-mock-data-literal` with case-sensitive matching and `ASC-STUB`/`ASC-DEBT` opt-out, `backend-hardcoded-dummy-id`, `backend-stub-not-implemented`), and `backend-outbound-no-timeout` checks for `fetch`, Python `requests`, and Go `http`.
+- **Seamless Update CLI & Global-Only Auto-Sync (`lib/cli/commands/{update,global,adapter}.mjs`, `scripts/postinstall.mjs`, `bin/agentic-senior-core.js`, `package.json`, `README.md`)**:
+  - Added `asc update` (`--sync-only`, `--global-only`, `--dry-run`) to upgrade the global npm package and re-sync only already-installed global host targets and existing workspace adapters without touching unconfigured IDEs or non-ASC files.
+  - Added a safe global-only `postinstall` hook (`scripts/postinstall.mjs`) gated on `npm_config_global === 'true'` (skipping `CI` and `ASC_SKIP_POSTINSTALL=1`) so `npm install -g @ryuenn3123/agentic-senior-core@latest` automatically refreshes existing global ASC installations.
+
 ## 6.28.4
 
 ### Added & Refined

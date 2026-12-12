@@ -1260,5 +1260,98 @@ describe('Antigravity Hooks Schema & Runtime Contracts', () => {
       await fs.rm(tmpDir, { recursive: true, force: true });
     }
   });
+
+  it('PreInvocation ladder-pulse injects Scoped Preferences once per transcript and stages chat corrections on turn start', async () => {
+    const pulseScript = path.join(pluginRoot, 'hooks', 'ladder-pulse.js');
+    const pathUtil = (await import('node:module')).createRequire(import.meta.url)('../.agents/plugins/agentic-senior-core/hooks/path-util.cjs');
+    const evidenceStore = (await import('node:module')).createRequire(import.meta.url)('../.agents/plugins/agentic-senior-core/hooks/core/evidence-store.cjs');
+    const { addRule } = await import('../lib/core/adaptive-preferences.mjs');
+
+    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'agy-scoped-pulse-'));
+    const tmpCfgHome = await fs.mkdtemp(path.join(os.tmpdir(), 'agy-scoped-cfg-'));
+    const prevCfgHome = process.env.ASC_CONFIG_HOME;
+
+    try {
+      process.env.ASC_CONFIG_HOME = tmpCfgHome;
+      addRule({
+        cwd: tmpDir,
+        scope: 'project',
+        rule: {
+          pattern: 'sql-transaction-orders',
+          type: 'taste',
+          reason: 'Wrap multi-table order mutations inside an explicit SQL transaction',
+          contextFree: true,
+        },
+      });
+
+      const res1 = spawnSync(process.execPath, [pulseScript], {
+        cwd: pluginRoot,
+        env: { ...process.env, ASC_CONFIG_HOME: tmpCfgHome },
+        input: JSON.stringify({
+          invocationNum: 0,
+          initialNumSteps: 0,
+          workspacePaths: [tmpDir],
+          lastUserInput: 'Never hardcode dummy tenant IDs in order handlers. Implement order SQL transaction.',
+        }),
+        encoding: 'utf8',
+      });
+      assert.equal(res1.status, 0);
+      const out1 = JSON.parse(res1.stdout.trim());
+      assert.ok(Array.isArray(out1.injectSteps) && out1.injectSteps.length === 1);
+      assert.match(out1.injectSteps[0].systemMessage.systemMessage, /\[ASC Scoped Preferences\]/);
+      assert.match(out1.injectSteps[0].systemMessage.systemMessage, /explicit SQL transaction/);
+
+      // Verify chat correction was staged once on turn start
+      const pending = evidenceStore.listPendingCandidates(tmpDir);
+      assert.equal(pending.length, 1);
+      assert.match(pending[0].summary, /Never hardcode dummy tenant IDs/);
+
+      // When transcript already contains the matched rule text and a PLANNER_RESPONSE, do NOT re-inject or re-stage
+      const transcriptPath = path.join(tmpDir, 'transcript.jsonl');
+      await fs.writeFile(
+        transcriptPath,
+        JSON.stringify({
+          step_index: 0,
+          type: 'SYSTEM_MESSAGE',
+          content: '[ASC Active Preferences]\n- Wrap multi-table order mutations inside an explicit SQL transaction',
+        }) + '\n' + JSON.stringify({
+          step_index: 1,
+          type: 'USER_INPUT',
+          content: 'Never hardcode dummy tenant IDs in order handlers. Implement order SQL transaction.',
+        }) + '\n' + JSON.stringify({
+          step_index: 2,
+          type: 'PLANNER_RESPONSE',
+          tool_calls: [],
+        }) + '\n',
+        'utf8'
+      );
+
+      const res2 = spawnSync(process.execPath, [pulseScript], {
+        cwd: pluginRoot,
+        env: { ...process.env, ASC_CONFIG_HOME: tmpCfgHome },
+        input: JSON.stringify({
+          invocationNum: 1,
+          initialNumSteps: 3,
+          workspacePaths: [tmpDir],
+          transcriptPath,
+          lastUserInput: 'Never hardcode dummy tenant IDs in order handlers. Implement order SQL transaction.',
+        }),
+        encoding: 'utf8',
+      });
+      assert.equal(res2.status, 0);
+      assert.deepEqual(JSON.parse(res2.stdout.trim()), {});
+      assert.equal(evidenceStore.listPendingCandidates(tmpDir)[0].evidenceCount, 1);
+      const prefsPath = path.join(pathUtil.getProjectConfigDir(tmpDir), 'adaptive_preferences.json');
+      const savedPrefs = JSON.parse(await fs.readFile(prefsPath, 'utf8'));
+      const sqlRule = savedPrefs.rules.find((r) => r.pattern === 'sql-transaction-orders');
+      assert.equal(sqlRule.matchCount, 1);
+      assert.ok(pathUtil.getProjectConfigDir(tmpDir));
+    } finally {
+      if (prevCfgHome === undefined) delete process.env.ASC_CONFIG_HOME;
+      else process.env.ASC_CONFIG_HOME = prevCfgHome;
+      await fs.rm(tmpDir, { recursive: true, force: true });
+      await fs.rm(tmpCfgHome, { recursive: true, force: true });
+    }
+  });
 });
 

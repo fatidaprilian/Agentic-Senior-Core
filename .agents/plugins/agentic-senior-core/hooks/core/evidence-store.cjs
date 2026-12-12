@@ -22,6 +22,9 @@ const DEFAULT_TUNING_WINDOW_DAYS = 60;
 const NUDGE_COOLDOWN_MS = 24 * 60 * 60 * 1000;
 const NUDGE_DISMISS_DAYS = 14;
 const MAX_FROZEN_PREFS_CHARS = 900;
+const MAX_SCOPED_PREFS_CHARS = 1200;
+const RULE_DECAY_HALF_LIFE_DAYS = 60;
+const SCOPED_MATCH_MIN_SCORE = 0.25;
 const BLOCK_DEMOTE_THRESHOLD = 0.15;
 const ADVISORY_TIGHTEN_THRESHOLD = 0.30;
 const AUTO_ALLOWLIST_THRESHOLD = 3;
@@ -30,6 +33,10 @@ const MAX_ROLLUP_WEEKS = 52;
 const MAX_RECENT_PRETOOL_HITS = 10;
 const PRETOOL_HIT_TTL_MS = 15 * 60 * 1000;
 const VERIFICATION_CORRELATION_MS = 10 * 60 * 1000;
+const VERIFICATION_RECOVERY_WINDOW_MS = 30 * 60 * 1000;
+const EDIT_CHURN_WINDOW_MS = 30 * 60 * 1000;
+const EDIT_CHURN_THRESHOLD = 3;
+const FRICTION_NUDGE_MIN_COUNT = 2;
 const NOISY_IGNORE_THRESHOLD = 0.75;
 const NOISY_MIN_SAMPLE = 10;
 const MAX_ACTIVE_NUDGES = 2;
@@ -37,9 +44,9 @@ const CANDIDATE_NUDGE_MIN_COUNT = 2;
 const SCOUT_MIN_DELTA_EVENTS = 10;
 const SCOUT_DIGEST_INTERVAL_MS = 7 * 24 * 60 * 60 * 1000;
 
-const ALLOWED_EVENT_KINDS = new Set(['hook_hit', 'hook_outcome', 'git_revert', 'explicit_correction', 'verification_outcome']);
+const ALLOWED_EVENT_KINDS = new Set(['hook_hit', 'hook_outcome', 'git_revert', 'explicit_correction', 'verification_outcome', 'friction_signal']);
 const ALLOWED_OUTCOMES = new Set(['confirmed_fix', 'explicit_override', 'unaddressed']);
-const BUILTIN_RULE_ID_RE = /^(?:pre-write-|shell-|git-|sec-|dep-|writing-gate-|team-guest-|loc-delta|new-file-size|session-drift|ladder-pulse|ui-|page-copy-|code-|copy-|stub-|linter|test-integrity|dedup-clone|post-edit)/i;
+const BUILTIN_RULE_ID_RE = /^(?:pre-write-|shell-|git-|sec-|dep-|writing-gate-|team-guest-|loc-delta|new-file-size|session-drift|ladder-pulse|ui-|page-copy-|code-|copy-|stub-|backend-|linter|test-integrity|dedup-clone|post-edit)/i;
 const PROTECTED_SECURITY_RULES = new Set([
   'pre-write-secret',
   'shell-pipe-to-shell',
@@ -107,6 +114,8 @@ function defaultLearningState() {
     nudgeCooldowns: {},
     nudgeLastShownAt: {},
     revertsDismissedCount: 0,
+    lastVerification: null,
+    sessionEditChurn: {},
   };
 }
 
@@ -205,6 +214,7 @@ function buildSanitizedEvent(event) {
     kind: event.kind,
   };
   if (event.host) out.host = sanitizeText(event.host, 24).toLowerCase();
+  if (event.subtype) out.subtype = sanitizeText(event.subtype, 32).toLowerCase();
   if (event.rule) out.rule = sanitizeText(event.rule, 80);
   if (event.severity) out.severity = sanitizeText(event.severity, 20);
   if (event.outcome) out.outcome = event.outcome;
@@ -227,11 +237,12 @@ function buildSanitizedEvent(event) {
     out.tool = sanitizeText(event.tool || 'unknown', 32).toLowerCase();
     out.passed = Boolean(event.passed);
     out.exitCode = Number.isFinite(event.exitCode) ? event.exitCode : (out.passed ? 0 : 1);
-    if (Array.isArray(event.recentRules) && event.recentRules.length > 0) {
-      out.recentRules = Array.from(new Set(
-        event.recentRules.map((r) => sanitizeText(r, 80)).filter(Boolean)
-      )).slice(0, 8);
-    }
+  }
+  if ((event.kind === 'verification_outcome' || event.kind === 'friction_signal')
+    && Array.isArray(event.recentRules) && event.recentRules.length > 0) {
+    out.recentRules = Array.from(new Set(
+      event.recentRules.map((r) => sanitizeText(r, 80)).filter(Boolean)
+    )).slice(0, 8);
   }
   return out;
 }
@@ -905,7 +916,7 @@ function recordVerificationOutcome(workspaceRoot, { tool = 'unknown', passed = f
   } catch (err) {
     debugLog('recordVerificationOutcome', err);
   }
-  return recordEvidence(workspaceRoot, {
+  const payload = recordEvidence(workspaceRoot, {
     kind: 'verification_outcome',
     host,
     tool,
@@ -913,6 +924,101 @@ function recordVerificationOutcome(workspaceRoot, { tool = 'unknown', passed = f
     exitCode: Number.isFinite(exitCode) ? exitCode : (passed ? 0 : 1),
     recentRules: Array.from(recentRulesSet),
   });
+
+  try {
+    const state = loadLearningState(workspaceRoot);
+    const prevVer = state.lastVerification;
+    if (Boolean(passed) && prevVer && prevVer.passed === false) {
+      const prevMs = Date.parse(prevVer.ts || '');
+      if (!Number.isNaN(prevMs) && (nowMs - prevMs) <= VERIFICATION_RECOVERY_WINDOW_MS) {
+        const mergedRules = Array.from(new Set([
+          ...(Array.isArray(prevVer.recentRules) ? prevVer.recentRules : []),
+          ...Array.from(recentRulesSet),
+        ])).slice(0, 8);
+        recordEvidence(workspaceRoot, {
+          kind: 'friction_signal',
+          subtype: 'fail_to_pass',
+          host,
+          target: sanitizeText(tool || 'unknown', 32).toLowerCase(),
+          summary: 'Verification recovered from fail to pass',
+          recentRules: mergedRules,
+        });
+      }
+    }
+    if (getLearningMode(workspaceRoot) === 'on') {
+      saveLearningState(workspaceRoot, {
+        lastVerification: {
+          passed: Boolean(passed),
+          tool: sanitizeText(tool || 'unknown', 32).toLowerCase(),
+          ts: new Date(nowMs).toISOString(),
+          recentRules: Array.from(recentRulesSet),
+        },
+      });
+    }
+  } catch (err) {
+    debugLog('recordVerificationOutcome.friction', err);
+  }
+
+  return payload;
+}
+
+function trackFileEditChurn(workspaceRoot, filePath, { host = '', nowMs = Date.now() } = {}) {
+  if (!isLearningEnabled(workspaceRoot) || !shouldPersistProjectStore(workspaceRoot) || !filePath) {
+    return { count: 0, signaled: false };
+  }
+  const key = normalizeFileKey(workspaceRoot, filePath);
+  const state = loadLearningState(workspaceRoot);
+  const prevMap = state.sessionEditChurn && typeof state.sessionEditChurn === 'object' ? state.sessionEditChurn : {};
+  const nextMap = {};
+
+  Object.keys(prevMap).forEach((k) => {
+    const entry = prevMap[k];
+    if (!entry || !entry.lastTs) return;
+    const ms = Date.parse(entry.lastTs);
+    if (!Number.isNaN(ms) && (nowMs - ms) < EDIT_CHURN_WINDOW_MS) {
+      nextMap[k] = entry;
+    }
+  });
+
+  const existing = nextMap[key];
+  const count = (existing && typeof existing.count === 'number' ? existing.count : 0) + 1;
+  let signaled = Boolean(existing && existing.signaled);
+  let newlySignaled = false;
+  if (count >= EDIT_CHURN_THRESHOLD && !signaled) {
+    signaled = true;
+    newlySignaled = true;
+  }
+
+  nextMap[key] = {
+    count,
+    firstTs: (existing && existing.firstTs) || new Date(nowMs).toISOString(),
+    lastTs: new Date(nowMs).toISOString(),
+    target: path.basename(filePath),
+    signaled,
+  };
+
+  const keys = Object.keys(nextMap);
+  if (keys.length > MAX_RECENT_TRACKED_FILES) {
+    keys.sort((a, b) => Date.parse(nextMap[a].lastTs || 0) - Date.parse(nextMap[b].lastTs || 0));
+    while (keys.length > MAX_RECENT_TRACKED_FILES) {
+      delete nextMap[keys.shift()];
+    }
+  }
+
+  if (getLearningMode(workspaceRoot) === 'on') {
+    saveLearningState(workspaceRoot, { sessionEditChurn: nextMap });
+  }
+  if (newlySignaled) {
+    recordEvidence(workspaceRoot, {
+      kind: 'friction_signal',
+      subtype: 'edit_churn',
+      host,
+      target: path.basename(filePath),
+      filesCount: count,
+      summary: `Repeated edits (${count}x) to ${path.basename(filePath)} within session window`,
+    });
+  }
+  return { count, signaled: newlySignaled };
 }
 
 function reconcileFileOutcomes(workspaceRoot, filePath, activeRuleIds = [], options = {}) {
@@ -1074,27 +1180,32 @@ const TOKEN_STOP_WORDS = new Set([
 ]);
 const NEGATIVE_TOKENS = new Set(['no', 'never', 'avoid', 'dont', 'not', 'ban', 'forbid', 'prevent', 'skip']);
 
-function extractNormalizedTokens(text) {
+function tokenizeTerms(text) {
   const words = String(text || '')
     .toLowerCase()
     .split(/[^a-z0-9]+/)
     .filter(Boolean);
-  const tokens = new Set();
+  const terms = [];
   let hasNegation = false;
   for (let i = 0; i < words.length; i++) {
     let w = words[i];
     if (TOKEN_STOP_WORDS.has(w)) continue;
     if (NEGATIVE_TOKENS.has(w)) {
       hasNegation = true;
-      tokens.add('no');
+      terms.push('no');
       continue;
     }
     if (w.length > 3 && w.endsWith('s') && !w.endsWith('ss')) {
       w = w.slice(0, -1);
     }
-    if (w.length > 1) tokens.add(w);
+    if (w.length > 1) terms.push(w);
   }
-  return { tokens, hasNegation };
+  return { terms, hasNegation };
+}
+
+function extractNormalizedTokens(text) {
+  const { terms, hasNegation } = tokenizeTerms(text);
+  return { tokens: new Set(terms), hasNegation };
 }
 
 function tokenJaccard(setA, setB) {
@@ -1400,7 +1511,7 @@ function getPreferenceProvenanceRank(source) {
   return 0;
 }
 
-function buildFrozenPreferencesBlock(workspaceRoot, detectedLanguages = []) {
+function loadMergedActiveRules(workspaceRoot, detectedLanguages = []) {
   const langs = Array.isArray(detectedLanguages) ? detectedLanguages.map((l) => String(l).toLowerCase()) : [];
   const globalPrefs = readJsonSafe(path.join(getAscConfigRoot(), 'adaptive_preferences.json'), { rules: [] });
   const projectPrefs = readJsonSafe(path.join(getProjectConfigDir(workspaceRoot), 'adaptive_preferences.json'), { rules: [] });
@@ -1431,6 +1542,236 @@ function buildFrozenPreferencesBlock(workspaceRoot, detectedLanguages = []) {
     }
   });
 
+  return { active: Array.from(merged.values()), langs };
+}
+
+function extractPathHints(filePaths = []) {
+  if (!Array.isArray(filePaths) || filePaths.length === 0) return [];
+  const hints = [];
+  for (let i = 0; i < filePaths.length; i++) {
+    const raw = String(filePaths[i] || '').trim();
+    if (!raw) continue;
+    const forward = raw.replace(/\\/g, '/');
+    const ext = path.extname(forward).slice(1).toLowerCase();
+    if (ext) hints.push(ext);
+    const parts = forward.split('/').filter(Boolean);
+    const tail = parts.slice(-4);
+    for (let j = 0; j < tail.length; j++) {
+      const base = tail[j].replace(/\.[^.]+$/, '');
+      const { terms } = tokenizeTerms(base);
+      for (let k = 0; k < terms.length; k++) hints.push(terms[k]);
+    }
+  }
+  return hints;
+}
+
+function hasMissingReferencedRepoPath(workspaceRoot, ruleText) {
+  if (!workspaceRoot || !ruleText) return false;
+  let rootExists = false;
+  try {
+    rootExists = fs.existsSync(workspaceRoot);
+  } catch (_) {
+    return false;
+  }
+  if (!rootExists) return false;
+  const re = /\b((?:src|lib|app|components|pages|api|server|services|routes|hooks)\/[A-Za-z0-9._/-]+\.[a-z0-9]{1,8})\b/gi;
+  let m;
+  while ((m = re.exec(String(ruleText))) !== null) {
+    try {
+      if (!fs.existsSync(path.join(workspaceRoot, m[1]))) return true;
+    } catch (_) {}
+  }
+  return false;
+}
+
+function touchMatchedRules(workspaceRoot, matchedPatterns = [], nowMs = Date.now()) {
+  if (!Array.isArray(matchedPatterns) || matchedPatterns.length === 0) return 0;
+  if (!isLearningEnabled(workspaceRoot) || getLearningMode(workspaceRoot) !== 'on' || !shouldPersistProjectStore(workspaceRoot)) {
+    return 0;
+  }
+  const targetSet = new Set(matchedPatterns.map((p) => String(p || '').trim().toLowerCase()).filter(Boolean));
+  if (targetSet.size === 0) return 0;
+
+  const prefsPath = path.join(getProjectConfigDir(workspaceRoot), 'adaptive_preferences.json');
+  const prefs = readJsonSafe(prefsPath, { version: '1.0.0', rules: [] });
+  if (!Array.isArray(prefs.rules) || prefs.rules.length === 0) return 0;
+
+  let touched = 0;
+  const nowIso = new Date(nowMs).toISOString();
+  for (let i = 0; i < prefs.rules.length; i++) {
+    const r = prefs.rules[i];
+    if (!r) continue;
+    const key = String(r.pattern || r.reason || '').trim().toLowerCase();
+    if (!targetSet.has(key)) continue;
+    r.lastMatchedAt = nowIso;
+    r.matchCount = (typeof r.matchCount === 'number' ? r.matchCount : 0) + 1;
+    touched++;
+  }
+  if (touched > 0) {
+    writeJsonSafe(prefsPath, prefs);
+  }
+  return touched;
+}
+
+function scoreRulesByBm25(rules, workspaceRoot, { queryText = '', filePaths = [], nowMs = Date.now() } = {}) {
+  const queryTerms = new Set([
+    ...tokenizeTerms(queryText).terms,
+    ...extractPathHints(filePaths),
+  ]);
+  if (queryTerms.size === 0 || !Array.isArray(rules) || rules.length === 0) {
+    return new Map();
+  }
+
+  const docs = rules.map((r) => {
+    const tags = normalizeStackTags(r.stackTags).join(' ');
+    const text = `${r.pattern || ''} ${r.reason || ''} ${tags}`;
+    const { terms } = tokenizeTerms(text);
+    const tf = new Map();
+    for (let i = 0; i < terms.length; i++) {
+      tf.set(terms[i], (tf.get(terms[i]) || 0) + 1);
+    }
+    return { rule: r, text, tf, dl: terms.length || 1 };
+  });
+
+  const N = docs.length;
+  const avgdl = docs.reduce((acc, d) => acc + d.dl, 0) / N;
+  const df = new Map();
+  queryTerms.forEach((qt) => {
+    let count = 0;
+    for (let i = 0; i < docs.length; i++) {
+      if (docs[i].tf.has(qt)) count++;
+    }
+    df.set(qt, count);
+  });
+
+  const k1 = 1.2;
+  const b = 0.75;
+  const scores = new Map();
+
+  for (let i = 0; i < docs.length; i++) {
+    const d = docs[i];
+    let bm25 = 0;
+    queryTerms.forEach((qt) => {
+      const freq = d.tf.get(qt) || 0;
+      if (freq === 0) return;
+      const docFreq = df.get(qt) || 0;
+      const rawIdf = Math.log(1 + ((N - docFreq + 0.5) / (docFreq + 0.5)));
+      const idf = Math.max(N <= 2 ? 0.6 : 0, rawIdf);
+      const denom = freq + k1 * (1 - b + b * (d.dl / avgdl));
+      bm25 += idf * ((freq * (k1 + 1)) / denom);
+    });
+
+    if (bm25 > 0) {
+      const tsMs = Date.parse(d.rule.lastMatchedAt || d.rule.lastReinforcedAt || d.rule.createdAt || '');
+      const ageDays = Number.isNaN(tsMs) ? 0 : Math.max(0, (nowMs - tsMs) / 86400000);
+      const decay = 1 / (1 + ageDays / RULE_DECAY_HALF_LIFE_DAYS);
+      const scopeBoost = d.rule._scope === 'project' ? 1.15 : 1.0;
+      const reinCount = typeof d.rule.reinforcedCount === 'number' ? d.rule.reinforcedCount : 1;
+      const reinBoost = 1 + Math.min(0.3, Math.max(0, (reinCount - 1) * 0.1));
+      const deadPathPenalty = hasMissingReferencedRepoPath(workspaceRoot, d.text) ? 0.5 : 1.0;
+      bm25 = bm25 * decay * scopeBoost * reinBoost * deadPathPenalty;
+    }
+
+    const key = String(d.rule.pattern || d.rule.reason).trim().toLowerCase();
+    scores.set(key, bm25);
+  }
+
+  return scores;
+}
+
+function retrieveScopedPreferences(workspaceRoot, options = {}) {
+  const {
+    queryText = '',
+    filePaths = [],
+    detectedLanguages = [],
+    maxChars = MAX_SCOPED_PREFS_CHARS,
+    maxRules = 4,
+    excludePatterns = [],
+    nowMs = Date.now(),
+    recordMatches = false,
+  } = options;
+
+  const { active } = loadMergedActiveRules(workspaceRoot, detectedLanguages);
+  if (active.length === 0) {
+    return { text: '', rules: [], matchedCount: 0, estimatedTokens: 0 };
+  }
+
+  const scores = scoreRulesByBm25(active, workspaceRoot, { queryText, filePaths, nowMs });
+  if (scores.size === 0) {
+    return { text: '', rules: [], matchedCount: 0, estimatedTokens: 0 };
+  }
+
+  const excludeSet = new Set(
+    (Array.isArray(excludePatterns) ? excludePatterns : [])
+      .map((p) => String(p || '').trim().toLowerCase())
+      .filter(Boolean)
+  );
+
+  const scored = [];
+  for (let i = 0; i < active.length; i++) {
+    const r = active[i];
+    const patKey = String(r.pattern || '').trim().toLowerCase();
+    const reasonKey = String(r.reason || '').trim().toLowerCase();
+    const key = patKey || reasonKey;
+    if (excludeSet.has(patKey) || (reasonKey && excludeSet.has(reasonKey))) continue;
+    const score = scores.get(key) || 0;
+    if (score >= SCOPED_MATCH_MIN_SCORE) {
+      scored.push({ rule: r, key, score });
+    }
+  }
+
+  if (scored.length === 0) {
+    return { text: '', rules: [], matchedCount: 0, estimatedTokens: 0 };
+  }
+
+  scored.sort((a, b) => b.score - a.score || a.key.localeCompare(b.key));
+  const capped = scored.slice(0, Math.max(1, maxRules));
+
+  const header = '[ASC Scoped Preferences]';
+  let block = header;
+  const keptRules = [];
+
+  for (let i = 0; i < capped.length; i++) {
+    const line = `- ${capped[i].rule.reason || capped[i].rule.pattern}`;
+    const candidate = `${block}\n${line}`;
+    if (maxChars > 0 && candidate.length > maxChars) {
+      if (keptRules.length === 0) continue;
+      break;
+    }
+    block = candidate;
+    keptRules.push(Object.assign({}, capped[i].rule, { _score: Number(capped[i].score.toFixed(4)) }));
+  }
+
+  if (keptRules.length === 0) {
+    return { text: '', rules: [], matchedCount: 0, estimatedTokens: 0 };
+  }
+
+  if (recordMatches) {
+    touchMatchedRules(
+      workspaceRoot,
+      keptRules.map((r) => String(r.pattern || r.reason || '').trim().toLowerCase()),
+      nowMs
+    );
+  }
+
+  return {
+    text: block,
+    rules: keptRules,
+    matchedCount: keptRules.length,
+    estimatedTokens: Math.ceil(block.length / 4),
+  };
+}
+
+function buildFrozenPreferencesBlock(workspaceRoot, detectedLanguages = [], options = {}) {
+  const { active: mergedActive, langs } = loadMergedActiveRules(workspaceRoot, detectedLanguages);
+  if (mergedActive.length === 0) return { text: '', ruleCount: 0, estimatedTokens: 0, includedPatterns: [] };
+
+  const queryText = options && typeof options.queryText === 'string' ? options.queryText : '';
+  const filePaths = options && Array.isArray(options.filePaths) ? options.filePaths : [];
+  const scores = (queryText || filePaths.length > 0)
+    ? scoreRulesByBm25(mergedActive, workspaceRoot, { queryText, filePaths })
+    : new Map();
+
   const hasStackMatch = (r) => {
     if (langs.length === 0) return 0;
     const tags = normalizeStackTags(r.stackTags);
@@ -1441,7 +1782,14 @@ function buildFrozenPreferencesBlock(workspaceRoot, detectedLanguages = []) {
     return Number.isNaN(ms) ? 0 : ms;
   };
 
-  const active = Array.from(merged.values()).sort((a, b) => {
+  const active = mergedActive.sort((a, b) => {
+    if (scores.size > 0) {
+      const keyA = String(a.pattern || a.reason).trim().toLowerCase();
+      const keyB = String(b.pattern || b.reason).trim().toLowerCase();
+      const sA = (scores.get(keyA) || 0) >= SCOPED_MATCH_MIN_SCORE ? (scores.get(keyA) || 0) : 0;
+      const sB = (scores.get(keyB) || 0) >= SCOPED_MATCH_MIN_SCORE ? (scores.get(keyB) || 0) : 0;
+      if (sB !== sA) return sB - sA;
+    }
     const scopeDiff = (b._scope === 'project' ? 1 : 0) - (a._scope === 'project' ? 1 : 0);
     if (scopeDiff !== 0) return scopeDiff;
     const stackDiff = hasStackMatch(b) - hasStackMatch(a);
@@ -1453,12 +1801,12 @@ function buildFrozenPreferencesBlock(workspaceRoot, detectedLanguages = []) {
     if (provDiff !== 0) return provDiff;
     return recencyMs(b) - recencyMs(a);
   });
-  if (active.length === 0) return { text: '', ruleCount: 0, estimatedTokens: 0 };
 
   const lines = active.map((r) => `- ${r.reason || r.pattern}`);
   const header = '[ASC Active Preferences]';
   let block = header;
   let keptCount = 0;
+  const includedPatterns = [];
 
   for (let i = 0; i < lines.length; i++) {
     const candidate = `${block}\n${lines[i]}`;
@@ -1467,10 +1815,12 @@ function buildFrozenPreferencesBlock(workspaceRoot, detectedLanguages = []) {
     if (candidate.length + overflowReserve.length <= MAX_FROZEN_PREFS_CHARS) {
       block = candidate;
       keptCount++;
+      includedPatterns.push(String(active[i].pattern || active[i].reason || '').trim().toLowerCase());
     } else {
       if (keptCount === 0) {
         block = candidate.slice(0, MAX_FROZEN_PREFS_CHARS - 3) + '...';
         keptCount = 1;
+        includedPatterns.push(String(active[i].pattern || active[i].reason || '').trim().toLowerCase());
       }
       break;
     }
@@ -1488,7 +1838,57 @@ function buildFrozenPreferencesBlock(workspaceRoot, detectedLanguages = []) {
     ruleCount: keptCount,
     totalRuleCount: active.length,
     estimatedTokens: Math.ceil(block.length / 4),
+    includedPatterns,
   };
+}
+
+function detectCorrectionIntent(promptText) {
+  const raw = String(promptText || '').trim();
+  if (!raw || raw.endsWith('?')) return null;
+
+  const head = raw.slice(0, 400);
+  const clauses = head.split(/[\r\n.!]+/);
+  const enRe = /^(?:please\s+)?((?:never|always|do not|don't|stop)\s+(?:use|add|create|write|put|generate|hardcode|return|leave|modify)\s+[^?\r\n]{6,140})$/i;
+  const idRe = /^(?:tolong\s+)?((?:jangan(?:\s+pernah)?|selalu|harusnya|seharusnya|stop)\s+(?:pakai|gunakan|buat|bikin|tulis|tambah|hardcode|taruh|ubah)\s+[^?\r\n]{6,140})$/i;
+
+  for (let i = 0; i < clauses.length; i++) {
+    const clause = clauses[i].trim();
+    if (!clause || clause.includes('?')) continue;
+    const match = clause.match(enRe) || clause.match(idRe);
+    if (match && match[1]) {
+      const cleaned = sanitizeText(match[1], 160);
+      if (cleaned.length >= 12) return cleaned;
+    }
+  }
+  return null;
+}
+
+function captureChatCorrectionCandidate(workspaceRoot, promptText, { host = '' } = {}) {
+  const summary = detectCorrectionIntent(promptText);
+  if (!summary) return { captured: false, reason: 'no_correction_intent' };
+  if (!isLearningEnabled(workspaceRoot) || getLearningMode(workspaceRoot) !== 'on' || !shouldPersistProjectStore(workspaceRoot)) {
+    return { captured: false, reason: 'disabled_or_temp' };
+  }
+
+  const { active } = loadMergedActiveRules(workspaceRoot);
+  const normSummary = summary.toLowerCase();
+  const normPattern = normSummary.replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 160);
+  const alreadyCodified = active.some((r) => {
+    const p = String(r.pattern || '').trim().toLowerCase();
+    const reas = String(r.reason || '').trim().toLowerCase();
+    return p === normPattern || reas === normSummary;
+  });
+  if (alreadyCodified) {
+    return { captured: false, reason: 'already_codified' };
+  }
+
+  const staged = stageCandidateRule(workspaceRoot, {
+    summary,
+    pattern: normPattern,
+    source: host ? `chat-${sanitizeText(host, 16).toLowerCase()}` : 'chat-correction',
+    evidenceCount: 1,
+  });
+  return { captured: true, summary, candidate: staged.candidate, deduped: staged.deduped };
 }
 
 function computeNudgeFromData(workspaceRoot, events, reverts, corrections, autoDemotedRules, candidateDisableRules, autoAllowlistedTargets = []) {
@@ -1524,6 +1924,15 @@ function computeNudgeFromData(workspaceRoot, events, reverts, corrections, autoD
       key: `corrections:${uncaptured.length}`,
       tier: 3,
       text: `[ASC Learning] ${uncaptured.length} repeated corrections ready to codify (confirm 1-click or run \`asc learn record\`).`.slice(0, 220),
+    });
+  }
+
+  const frictionSignals = Array.isArray(events) ? events.filter((e) => e && e.kind === 'friction_signal') : [];
+  if (frictionSignals.length >= FRICTION_NUDGE_MIN_COUNT) {
+    candidates.push({
+      key: `friction:${frictionSignals.length}`,
+      tier: 3,
+      text: `[ASC Learning] ${frictionSignals.length} friction signal(s) detected (edit churn / fail-to-pass). Capture reusable rule via \`asc learn record\` or \`/asc learn\`.`.slice(0, 220),
     });
   }
 
@@ -1772,6 +2181,13 @@ function buildScoutDeltaPayload(workspaceRoot, { markDistilled = false, maxEvent
       target: stripControls(r.target || '', 80),
       ext: stripControls(r.ext || '', 16),
     })),
+    frictionSignals: deltaEvents.filter((e) => e.kind === 'friction_signal').slice(-20).map((f) => ({
+      ts: f.ts,
+      subtype: stripControls(f.subtype || '', 32),
+      target: stripControls(f.target || '', 80),
+      summary: stripControls(f.summary || '', 160),
+      ...(Array.isArray(f.recentRules) && f.recentRules.length > 0 ? { recentRules: f.recentRules } : {}),
+    })),
     pendingCandidates: listPendingCandidates(workspaceRoot),
     unclusteredProjectRules,
     recentEvents,
@@ -1824,6 +2240,11 @@ module.exports = {
   DEFAULT_TUNING_WINDOW_DAYS,
   NUDGE_COOLDOWN_MS,
   MAX_FROZEN_PREFS_CHARS,
+  MAX_SCOPED_PREFS_CHARS,
+  RULE_DECAY_HALF_LIFE_DAYS,
+  SCOPED_MATCH_MIN_SCORE,
+  EDIT_CHURN_THRESHOLD,
+  FRICTION_NUDGE_MIN_COUNT,
   BLOCK_DEMOTE_THRESHOLD,
   ADVISORY_TIGHTEN_THRESHOLD,
   AUTO_ALLOWLIST_THRESHOLD,
@@ -1868,6 +2289,11 @@ module.exports = {
   approveCandidateRule,
   rejectCandidateRule,
   buildFrozenPreferencesBlock,
+  retrieveScopedPreferences,
+  touchMatchedRules,
+  trackFileEditChurn,
+  detectCorrectionIntent,
+  captureChatCorrectionCandidate,
   buildLearningNudge,
   dismissLearningNudge,
   buildAnonymizedInsights,

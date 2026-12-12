@@ -37,6 +37,9 @@ npm install -g @ryuenn3123/agentic-senior-core@latest
 # Configure one host (zero per-project files)
 asc global --antigravity   # or --claude, --codex, --copilot, --opencode, --roo
 
+# Update CLI and automatically re-sync only already-installed hosts/adapters
+asc update   # npm install -g @ryuenn3123/agentic-senior-core@latest also auto-syncs global installs
+
 # Or generate project-local rules for an instruction-tier editor in one repo
 npx @ryuenn3123/agentic-senior-core adapter --cursor   # or --windsurf, --cline, --zed, --roo
 ```

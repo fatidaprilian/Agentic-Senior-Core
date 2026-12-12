@@ -6,6 +6,11 @@ const { readStdinJson } = require('../../core/io.cjs');
 const { getThresholds } = require('../../constants.cjs');
 const { resolveWorkspaceRoot, makeSystemMessageStep } = require('../../path-util.cjs');
 const { scanComponentRegistry } = require('../../component-registry.cjs');
+const {
+  retrieveScopedPreferences,
+  touchMatchedRules,
+  captureChatCorrectionCandidate,
+} = require('../../core/evidence-store.cjs');
 
 const PULSE_COOLDOWN_STEPS = 12;
 const EDIT_TOOLS = new Set([
@@ -16,13 +21,17 @@ const EDIT_TOOLS = new Set([
 function readTranscriptTurnInfo(transcriptPath) {
   const info = {
     hasEditsSinceLastUserInput: false,
+    hasPlannerResponseSinceLastUserInput: false,
     hasPulseSinceLastUserInput: false,
     hasRegistryInTranscript: false,
     stepsSinceLastPulse: Infinity,
+    editedFilePaths: [],
+    rawTranscript: '',
   };
   if (!transcriptPath || !fs.existsSync(transcriptPath)) return info;
   try {
     const raw = fs.readFileSync(transcriptPath, 'utf8');
+    info.rawTranscript = raw;
     if (raw.includes('[ASC Component Registry') || raw.includes('[ASC Layout Shell Active]')) {
       info.hasRegistryInTranscript = true;
     }
@@ -44,18 +53,26 @@ function readTranscriptTurnInfo(transcriptPath) {
     if (lastPulseLineIdx !== -1) {
       info.stepsSinceLastPulse = lines.length - 1 - lastPulseLineIdx;
     }
+    const seenPaths = new Set();
     for (let i = startIdx; i < lines.length; i++) {
       if (lines[i].includes('ASC LADDER PULSE')) {
         info.hasPulseSinceLastUserInput = true;
       }
       const step = parsedSteps[i];
-      if (!step || step.type !== 'PLANNER_RESPONSE' || !Array.isArray(step.tool_calls)) continue;
+      if (!step || step.type !== 'PLANNER_RESPONSE') continue;
+      info.hasPlannerResponseSinceLastUserInput = true;
+      if (!Array.isArray(step.tool_calls)) continue;
       for (let j = 0; j < step.tool_calls.length; j++) {
         const tc = step.tool_calls[j];
         if (!tc || !EDIT_TOOLS.has(tc.name)) continue;
         const args = tc.args || {};
         if (args.ArtifactMetadata || args.IsArtifact) continue;
         info.hasEditsSinceLastUserInput = true;
+        const fp = args.Path || args.file_path || args.TargetFile || args.filePath || '';
+        if (fp && !seenPaths.has(fp)) {
+          seenPaths.add(fp);
+          info.editedFilePaths.push(fp);
+        }
       }
     }
   } catch (_) {}
@@ -85,20 +102,53 @@ function run(payload) {
     const isUiTask = /\b(ui|page|landing|hero|redesign|dashboard|component|form|table|modal|card|navbar|sidebar|layout|css|tsx|jsx|vue|svelte|razor|tampilan|halaman|komponen)\b/i.test(promptHead);
     const isPulseSlot = invNum > 0 && invNum % interval === 0;
 
-    if (!isPulseSlot && !isUiTask) {
+    const transcriptPath = payload && typeof payload.transcriptPath === 'string' ? payload.transcriptPath : '';
+    const hasTranscript = Boolean(transcriptPath && fs.existsSync(transcriptPath));
+    const turnInfo = hasTranscript ? readTranscriptTurnInfo(transcriptPath) : {
+      hasEditsSinceLastUserInput: false,
+      hasPlannerResponseSinceLastUserInput: false,
+      hasPulseSinceLastUserInput: false,
+      hasRegistryInTranscript: false,
+      stepsSinceLastPulse: Infinity,
+      editedFilePaths: [],
+      rawTranscript: '',
+    };
+
+    const isTurnStart = invNum === 0 || (hasTranscript && !turnInfo.hasPlannerResponseSinceLastUserInput);
+    if (isTurnStart && promptHead) {
+      captureChatCorrectionCandidate(workspaceRoot, promptHead, { host: 'antigravity' });
+    }
+
+    let scopedBlock = '';
+    if (promptHead || turnInfo.editedFilePaths.length > 0) {
+      const scoped = retrieveScopedPreferences(workspaceRoot, {
+        queryText: promptHead,
+        filePaths: turnInfo.editedFilePaths,
+        maxChars: 900,
+        maxRules: 3,
+        recordMatches: false,
+      });
+      if (scoped.matchedCount > 0) {
+        const unseen = scoped.rules.filter((r) => {
+          const text = String(r.reason || r.pattern || '');
+          return text && !turnInfo.rawTranscript.includes(text);
+        });
+        if (unseen.length > 0) {
+          touchMatchedRules(
+            workspaceRoot,
+            unseen.map((r) => String(r.pattern || r.reason || '').trim().toLowerCase())
+          );
+          scopedBlock = '[ASC Scoped Preferences]\n' + unseen.map((r) => `- ${r.reason || r.pattern}`).join('\n');
+        }
+      }
+    }
+
+    if (!isPulseSlot && !isUiTask && !scopedBlock) {
       process.stdout.write('{}\n');
       process.exit(0);
       return;
     }
 
-    const transcriptPath = payload && typeof payload.transcriptPath === 'string' ? payload.transcriptPath : '';
-    const hasTranscript = Boolean(transcriptPath && fs.existsSync(transcriptPath));
-    const turnInfo = hasTranscript ? readTranscriptTurnInfo(transcriptPath) : {
-      hasEditsSinceLastUserInput: false,
-      hasPulseSinceLastUserInput: false,
-      hasRegistryInTranscript: false,
-      stepsSinceLastPulse: Infinity,
-    };
     const hasEdits = turnInfo.hasEditsSinceLastUserInput;
     let shouldPulse = isPulseSlot;
 
@@ -110,7 +160,7 @@ function run(payload) {
 
     const shouldInjectRegistry = isUiTask && !(hasTranscript && turnInfo.hasRegistryInTranscript);
 
-    if (shouldPulse || shouldInjectRegistry) {
+    if (shouldPulse || shouldInjectRegistry || scopedBlock) {
       const parts = [];
       if (shouldPulse) {
         parts.push('**ASC LADDER PULSE**: Review the 1-6 decision ladder before writing new abstractions. Document deferred debt if taking shortcuts.\n\n' + SECURITY_REMINDER);
@@ -118,6 +168,9 @@ function run(payload) {
       if (shouldInjectRegistry) {
         const registry = scanComponentRegistry(workspaceRoot);
         if (registry.formatted) parts.push(registry.formatted);
+      }
+      if (scopedBlock) {
+        parts.push(scopedBlock);
       }
       if (parts.length > 0) {
         process.stdout.write(JSON.stringify({

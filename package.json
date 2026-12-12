@@ -1,6 +1,6 @@
 {
   "name": "@ryuenn3123/agentic-senior-core",
-  "version": "6.28.4",
+  "version": "6.29.0",
   "type": "module",
   "description": "Agentic Senior Core: Universal AI coding rules and workflows. Write code like a staff engineer, not a junior.",
   "bin": {
@@ -17,6 +17,7 @@
     "plugin.yaml",
     "__init__.py",
     "scripts/uninstall.js",
+    "scripts/postinstall.mjs",
     "README.md",
     "LICENSE",
     "CONTRIBUTING.md"
@@ -58,6 +59,7 @@
     "agentic"
   ],
   "scripts": {
-    "test": "node --test ./tests/*.test.mjs"
+    "test": "node --test ./tests/*.test.mjs",
+    "postinstall": "node scripts/postinstall.mjs"
   }
 }

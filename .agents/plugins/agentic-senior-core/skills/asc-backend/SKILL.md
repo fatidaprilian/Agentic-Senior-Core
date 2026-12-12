@@ -43,6 +43,16 @@ Before modifying database schemas, designing new API contracts, or adding retry/
 
 Load the applicable reference before generating migrations, endpoint signatures, or network clients.
 
+### Pre-Implementation Contract
+
+Before writing code for any non-trivial endpoint, mutation, or data-access flow, lock this 5-point contract first:
+
+1. **DTO & Schema Source:** Declare the authoritative schema/validator (OpenAPI, Zod, Prisma/Drizzle, Pydantic, Go struct) and separate request/response DTOs.
+2. **Authz & Tenant Ownership:** Define the explicit principal-to-resource/tenant ownership check (never rely on authentication alone).
+3. **Transaction & Query Boundary:** Specify explicit `BEGIN/COMMIT`, row locking (`FOR UPDATE`), bounded read limits/pagination, and N+1 prevention.
+4. **Config, Error & Dependency Policy:** Name environment/config keys (zero hardcoded values or dummy IDs), hard vs. soft dependency handling, and RFC 9457 / brownfield error mapping.
+5. **Failing Test First:** Define or write at least one failing happy-path and one failure-mode contract/integration test before implementation so hardcoded shortcuts fail immediately.
+
 ---
 
 ## 3. Dependency Classification: Hard vs. Soft
@@ -63,3 +73,4 @@ Before completing backend work:
 2. Verify query execution plan (`EXPLAIN ANALYZE`) for newly introduced SQL queries when a local or staging database is accessible; otherwise document it under `Not checked:`.
 3. Verify all outbound network calls have timeout parameters.
 4. Confirm migrations run cleanly in both `up` and `down` directions when a database runner is available.
+5. Confirm zero hardcoded dummy IDs, static mock arrays, or untagged fallback stubs remain in production route, controller, or service paths.

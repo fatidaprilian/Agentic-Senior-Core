@@ -36,6 +36,20 @@ Label every review finding explicitly so authors know immediately what blocks me
 - **Numbered Findings & Consequence:** Number findings sequentially (`1.`, `2.`, `3.`...) across severity groups and state what breaks if skipped so authors can act selectively (for example, *"fix 2 and 4"*).
 - **Mandatory `Not checked:` Footer:** Close every review with a `Not checked:` line naming unread modules or unexecuted runtime checks.
 
+### Re-Review Scope & Termination
+
+- **Approve-by-Default Framing:** Treat merge approval as the baseline; require falsifiable evidence before downgrading to `CHANGES REQUESTED`.
+- **Concrete Proof Rule:** Every `Critical` or `High` finding must cite a concrete triggering input, broken caller (`file:line`), or failing test case; drop speculative phrasing automatically.
+- **Pass-1 / Pass-2 Freeze & Escalation:** Pass 1 = full audit (all blocking + max 3 non-blocking); Pass 2 = verify Pass-1 fixes + check regressions only (scope frozen — zero new nitpicks or refactors). If a blocking fix still fails on Pass 2, halt the loop and escalate the design decision to the author.
+- **Clean Exit Template:** When `0` blocking issues exist and verification passes, emit:
+
+```text
+VERDICT: CLEAN / APPROVE
+Checked: <files/diff>
+Verified: <command> (exit code 0)
+Not checked: <unread modules or unrun checks, or "none">
+```
+
 ### Human-Tone PR Review Comments
 
 Write review comments as a direct colleague rather than a template generator:

@@ -20,6 +20,7 @@ const {
   isProtectedSecurityRule,
   getEffectiveRuleMode,
   trackRecentHit,
+  trackFileEditChurn,
   reconcileFileOutcomes,
 } = require('./evidence-store.cjs');
 
@@ -503,12 +504,55 @@ function checkStubPatterns(toolName, toolInput, filePath, findings) {
         const langs = p.languages || [];
         const isUniversal = langs.length === 0 || langs.indexOf('universal') !== -1;
         if (!isUniversal && langs.indexOf(ext) === -1) return;
-        const regex = new RegExp(p.regex, 'im');
+        const regex = new RegExp(p.regex, p.caseSensitive ? 'm' : 'im');
         const isMatch = regex.test(target);
         logPatternCheck(p.id || 'stub-pattern', isMatch);
         if (isMatch) pushTaggedFinding(findings, p.id || 'stub-pattern', '[ASC Stub/Fake-Done Alert] ' + p.message);
       } catch (_) {}
     });
+  }
+}
+
+function checkBackendResiliencePatterns(toolName, toolInput, filePath, ext, findings) {
+  if (isTestOrCatalogFixture(filePath) || isUiMarkupFile(filePath, ext) || !SOURCE_EXTENSIONS.has(ext)) return;
+  const snippet = toolName === 'Edit'
+    ? (toolInput.new_string || toolInput.ReplacementContent || '')
+    : (toolInput.content || toolInput.CodeContent || '');
+  if (!snippet) return;
+
+  const fileExt = (ext || path.extname(filePath).slice(1)).toLowerCase();
+  const fullTarget = readInspectTarget(filePath, snippet);
+  const maskedSnippet = maskStringLiterals(snippet, fileExt);
+  let missingTimeout = false;
+
+  if (fileExt === 'js' || fileExt === 'ts' || fileExt === 'mjs' || fileExt === 'cjs') {
+    const hasFetch = /(?:^|[^.\w$]|\b(?:globalThis|window)\.)fetch\s*\(/.test(maskedSnippet);
+    const hasHttpUrl = /\bfetch\s*\(\s*['"`]https?:\/\//i.test(snippet);
+    const inBackendDir = /(?:^|[\/\\])(?:api|server|backend|routes|controllers|services|handlers|workers|jobs|clients)[\/\\]/i.test(filePath);
+    if (hasFetch && (hasHttpUrl || inBackendDir)
+      && !/\b(?:AbortSignal\.timeout|AbortController|timeout)\b|\bsignal\s*:/i.test(fullTarget)) {
+      missingTimeout = true;
+    }
+  } else if (fileExt === 'py') {
+    if (/\brequests\.(?:get|post|put|patch|delete|request)\s*\(/.test(maskedSnippet)
+      && !/\btimeout\s*=/.test(maskedSnippet)) {
+      missingTimeout = true;
+    }
+  } else if (fileExt === 'go') {
+    if (/&http\.Client\s*\{\s*\}|\bhttp\.(?:Get|Post|PostForm|Head)\s*\(/.test(maskedSnippet)) {
+      missingTimeout = true;
+    }
+  }
+
+  logPatternCheck('backend-outbound-no-timeout', missingTimeout);
+  if (missingTimeout) {
+    pushTaggedFinding(
+      findings,
+      'backend-outbound-no-timeout',
+      '[ASC Backend Resilience] Outbound HTTP call without explicit timeout detected in '
+      + path.basename(filePath) + '. Add AbortSignal.timeout/signal, requests timeout=, or http.Client{Timeout: ...}.',
+      'advisory'
+    );
   }
 }
 
@@ -654,6 +698,7 @@ function inspectFileActiveRules(filePath, workspaceRoot) {
 
     checkSecurityPatterns('Write', mappedInput, filePath, rawFindings);
     checkStubPatterns('Write', mappedInput, filePath, rawFindings);
+    checkBackendResiliencePatterns('Write', mappedInput, filePath, ext, rawFindings);
     if (isUiMarkupFile(filePath, ext)) {
       checkUiSlopPatterns('Write', mappedInput, filePath, ext, rawFindings, root);
     } else if (isCodeOrDocFile(filePath, ext)) {
@@ -704,12 +749,19 @@ function evaluateSingleEdit(toolName, toolInput, workspaceRoot, options = {}) {
 
   if (filePath.endsWith('package.json')) checkDependencyAddition(toolName, toolInput, rawFindings);
   if (SOURCE_EXTENSIONS.has(ext)) {
-    if (isEdit) checkLocDelta(toolInput, filePath, rawFindings);
-    else if (isWrite) checkNewFileSize(toolInput, filePath, rawFindings);
+    if (isEdit) {
+      checkLocDelta(toolInput, filePath, rawFindings);
+      if (!isTestOrCatalogFixture(filePath)) {
+        trackFileEditChurn(root, filePath, { host: options.host || '' });
+      }
+    } else if (isWrite) {
+      checkNewFileSize(toolInput, filePath, rawFindings);
+    }
   }
 
   checkSecurityPatterns(toolName, toolInput, filePath, rawFindings);
   checkStubPatterns(toolName, toolInput, filePath, rawFindings);
+  checkBackendResiliencePatterns(toolName, toolInput, filePath, ext, rawFindings);
   if (isUiMarkupFile(filePath, ext)) checkUiSlopPatterns(toolName, toolInput, filePath, ext, rawFindings, root);
   else if (isCodeOrDocFile(filePath, ext)) checkProseAndCommentPatterns(toolName, toolInput, filePath, ext, rawFindings);
   checkUniversalLinter(filePath, ext, rawFindings, root);

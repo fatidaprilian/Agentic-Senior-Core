@@ -12,6 +12,14 @@ Grounded in: Google Engineering Practices, SonarSource Cognitive Complexity & Cl
 
 ---
 
+## Approval Baseline & Pass Limits
+
+- **Default Verdict = `APPROVE` (0 Findings):** Start from the assumption that the diff is mergeable. Report a finding only when backed by concrete failure evidence (failing input, race sequence, broken caller, or verified CWE). Drop speculative hedges (`"could be"`, `"consider if"`).
+- **Pass-1 Cap & Pass-2 Scope Freeze:** Pass 1 reports all proven `issue (blocking)` items plus at most 3 high-impact non-blocking items (`suggestion`/`nitpick`). Pass 2+ (*re-review*) freezes scope: verify only that Pass-1 blocking issues are resolved and introduced zero regressions; never open new style, naming, or refactor complaints.
+- **Hard Stop Condition:** When `0` blocking issues remain and fresh tests/linters exit `0`, close immediately with `VERDICT: CLEAN / APPROVE`.
+
+---
+
 ## 1. The Universal Quality Floor (Non-Negotiable Invariants)
 
 1. **Bounded Complexity & Signatures:** Target Cognitive Complexity <= 15 (review threshold; avoid fragmenting cohesive parsers or state machines) and nesting <= 3 via guard clauses; suggest Parameter Objects for 4+ related arguments (non-blocking), avoid boolean mode flags, and ban O(n^2) scans on unbounded collections.
@@ -69,9 +77,11 @@ Never accept claims of correctness or test coverage without fresh execution evid
 
 ## 5. Output Format (Conventional Comments & Severity)
 
-Order findings sequentially (`1.`, `2.`, `3.`...) from blocking issues down to optional polish so authors can reference items directly:
+Open with `VERDICT: CLEAN / APPROVE` or `VERDICT: CHANGES REQUESTED`. When findings exist, order them sequentially (`1.`, `2.`, `3.`...) from blocking issues down to optional polish:
 
 ```text
+VERDICT: CLEAN / APPROVE | CHANGES REQUESTED
+
 <N>. <Short Title> — [Label: issue (blocking) | suggestion (non-blocking) | nitpick (non-blocking) | question]
 Severity: Critical | High | Medium | Low
 Category: Correctness | Security | Concurrency | Complexity | Contract | Language
@@ -81,4 +91,4 @@ Evidence: Exact code excerpt, metric breach, or failed verification output
 Remediation: Minimal, actionable fix aligned with codebase conventions
 ```
 
-Close every review with `Not checked:` listing any unread paths or unrun runtime checks. If no issues exist across the diff and callers, state so explicitly alongside checked files, executed commands, and verified exit codes.
+When `0` blocking issues exist, emit `VERDICT: CLEAN / APPROVE`, checked files, fresh verification command with exit code `0`, and `Not checked:` listing any unread paths or unrun runtime checks.

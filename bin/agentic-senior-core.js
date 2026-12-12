@@ -32,6 +32,7 @@ function printUsage() {
   console.log('  asc adapter --cursor --devin --cline --copilot --kiro --continue --zed --aider --kilocode --roo --openhands --windsurf --all\n');
   console.log('Commands:');
   console.log('  global            Auto-detect and install rules to user-level (global) locations');
+  console.log('  update            Update ASC CLI via npm and sync already-installed global/workspace targets');
   console.log('  adapter           Generate instruction-tier adapter files');
   console.log('  status            Show detected IDEs and install hints');
   console.log('  doctor            Run live hook dry-runs, measure latency, and verify config health');
@@ -77,6 +78,12 @@ async function main() {
   if (commandArgument === 'global') {
     const { runGlobalCommand } = await import('../lib/cli/commands/global.mjs');
     await runGlobalCommand(commandArguments);
+    return;
+  }
+
+  if (commandArgument === 'update') {
+    const { runUpdateCommand } = await import('../lib/cli/commands/update.mjs');
+    await runUpdateCommand(commandArguments);
     return;
   }
 

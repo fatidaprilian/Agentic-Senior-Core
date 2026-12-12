@@ -746,4 +746,138 @@ describe('Priority #5: Repo Identity Key, Evidence Log, 3-Outcome Tuning & Cross
     fixes = evidenceStore.readEvidence(ws).filter((e) => e.kind === 'hook_outcome' && e.rule === 'ui-missing-reduced-motion' && e.outcome === 'confirmed_fix');
     assert.equal(fixes.length, 1, 'Actually fixing @media reduced-motion must record 1 confirmed_fix');
   });
+
+  it('retrieves scoped BM25 rules past static cap, applies staleness decay, and captures friction signals + chat corrections', async () => {
+    const ws = path.join(tmpRoot, 'scoped-friction-ws');
+    makeGitRepo(ws, 'https://github.com/acme/scoped-friction.git');
+    fs.mkdirSync(path.join(ws, 'src', 'api'), { recursive: true });
+    fs.writeFileSync(path.join(ws, 'src', 'api', 'orders.ts'), 'export const ok = true;\n', 'utf8');
+
+    // Add 12 generic padding rules (same stackTag) + 1 specific SQL transaction rule that gets truncated past 900 chars
+    for (let i = 1; i <= 12; i++) {
+      addRule({
+        cwd: ws,
+        scope: 'project',
+        rule: {
+          pattern: `generic-layout-rule-${i}`,
+          type: 'taste',
+          reason: `Enforce visual padding spacing invariant number ${i} across marketing hero blocks`,
+          stackTags: ['ts'],
+          reinforcedCount: 3,
+          contextFree: true,
+        },
+      });
+    }
+    addRule({
+      cwd: ws,
+      scope: 'project',
+      rule: {
+        pattern: 'sql-transaction-orders',
+        type: 'taste',
+        reason: 'Always wrap multi-table order mutations inside an explicit SQL transaction',
+        stackTags: ['ts'],
+        reinforcedCount: 1,
+        contextFree: true,
+      },
+    });
+    // Add an aged rule referencing a missing repo path to test decay penalty
+    const oldIso = new Date(Date.now() - (180 * 86400000)).toISOString();
+    addRule({
+      cwd: ws,
+      scope: 'project',
+      rule: {
+        pattern: 'stale-legacy-orders-path',
+        type: 'taste',
+        reason: 'Validate order payload in src/legacy/missing-orders.ts before save',
+        createdAt: oldIso,
+        lastReinforcedAt: oldIso,
+        contextFree: true,
+      },
+    });
+
+    const frozen = evidenceStore.buildFrozenPreferencesBlock(ws, ['ts']);
+    assert.equal(frozen.text.includes('SQL transaction'), false, 'Static 900-char block should truncate low-rank SQL rule');
+
+    const scopedMatch = evidenceStore.retrieveScopedPreferences(ws, {
+      queryText: 'Implement order mutations with SQL transaction',
+      filePaths: [path.join(ws, 'src', 'api', 'orders.ts')],
+      detectedLanguages: ['ts'],
+      excludePatterns: frozen.includedPatterns,
+      recordMatches: true,
+    });
+    assert.ok(scopedMatch.matchedCount >= 1);
+    assert.match(scopedMatch.text, /\[ASC Scoped Preferences\]/);
+    assert.match(scopedMatch.text, /explicit SQL transaction/);
+    assert.equal(scopedMatch.rules[0].pattern, 'sql-transaction-orders', 'Fresh active SQL rule must outrank 180-day stale missing-path rule');
+
+    // Verify matchCount and lastMatchedAt persisted
+    const storedPrefs = JSON.parse(fs.readFileSync(path.join(pathUtil.getProjectConfigDir(ws), 'adaptive_preferences.json'), 'utf8'));
+    const sqlRule = storedPrefs.rules.find((r) => r.pattern === 'sql-transaction-orders');
+    assert.equal(sqlRule.matchCount, 1);
+    assert.ok(Boolean(sqlRule.lastMatchedAt));
+
+    // Unrelated query returns 0 matches
+    const unrelated = evidenceStore.retrieveScopedPreferences(ws, {
+      queryText: 'Update README badges',
+      detectedLanguages: ['ts'],
+    });
+    assert.equal(unrelated.matchedCount, 0);
+    assert.equal(unrelated.text, '');
+
+    // Fail -> Pass verification transition records friction_signal (fail_to_pass) with recentRules preserved
+    evidenceStore.recordEvidence(ws, {
+      kind: 'hook_hit',
+      rule: 'backend-outbound-no-timeout',
+      severity: 'advisory',
+      action: 'warn',
+      ext: 'ts',
+      target: 'orders.ts',
+      host: 'antigravity',
+    });
+    evidenceStore.recordVerificationOutcome(ws, { tool: 'npm test', passed: false, exitCode: 1, host: 'ascx' });
+    evidenceStore.recordVerificationOutcome(ws, { tool: 'npm test', passed: true, exitCode: 0, host: 'ascx' });
+
+    // Editing the same production file >= 3x records edit_churn once per window
+    const targetFile = path.join(ws, 'src', 'api', 'orders.ts');
+    for (let i = 0; i < 4; i++) {
+      evaluateSingleEdit('Edit', {
+        file_path: targetFile,
+        old_string: 'export const ok = true;',
+        new_string: `export const ok = ${i % 2 === 0};`,
+      }, ws, { host: 'antigravity', skipSessionCounter: true });
+    }
+
+    const evs = evidenceStore.readEvidence(ws);
+    const failToPass = evs.filter((e) => e.kind === 'friction_signal' && e.subtype === 'fail_to_pass');
+    const editChurn = evs.filter((e) => e.kind === 'friction_signal' && e.subtype === 'edit_churn');
+    assert.equal(failToPass.length, 1);
+    assert.ok(Array.isArray(failToPass[0].recentRules) && failToPass[0].recentRules.includes('backend-outbound-no-timeout'));
+    assert.equal(editChurn.length, 1, 'Edit churn should signal once per churn window');
+
+    const insights = await runInsightsCommand(['--json'], { cwd: ws });
+    assert.match(insights.pendingNudge, /friction signal\(s\) detected/);
+
+    const scout = await runInsightsCommand(['--scout-payload'], { cwd: ws });
+    assert.equal(scout.frictionSignals.length, 2);
+    const scoutFailToPass = scout.frictionSignals.find((f) => f.subtype === 'fail_to_pass');
+    assert.ok(Array.isArray(scoutFailToPass.recentRules) && scoutFailToPass.recentRules.includes('backend-outbound-no-timeout'));
+
+    // Chat correction detector & staging
+    assert.equal(evidenceStore.detectCorrectionIntent('Why did you use barrel files?'), null);
+    assert.equal(evidenceStore.detectCorrectionIntent('Fix auth bug in login.ts'), null);
+    assert.match(evidenceStore.detectCorrectionIntent('Never use barrel index files in services.') || '', /Never use barrel index files/);
+    assert.match(evidenceStore.detectCorrectionIntent('Jangan pakai animasi preloader di hero.') || '', /Jangan pakai animasi preloader/);
+
+    const stage1 = evidenceStore.captureChatCorrectionCandidate(ws, 'Never use barrel index files in services.', { host: 'antigravity' });
+    assert.equal(stage1.captured, true);
+    assert.equal(stage1.candidate.evidenceCount, 1);
+    const beforeRepeat = await runInsightsCommand(['--json'], { cwd: ws });
+    assert.equal(beforeRepeat.pendingNudge.includes('repeated candidate rule'), false, 'First observation must stay quiet');
+
+    const stage2 = evidenceStore.captureChatCorrectionCandidate(ws, 'Never use barrel index files in services.', { host: 'antigravity' });
+    assert.equal(stage2.captured, true);
+    assert.equal(stage2.candidate.evidenceCount, 2);
+    const afterRepeat = await runInsightsCommand(['--json'], { cwd: ws });
+    assert.match(afterRepeat.pendingNudge, /1 repeated candidate rule\(s\) awaiting approval/);
+  });
 });

@@ -9,6 +9,7 @@ function run(data) {
   const workspaceRoot = resolveWorkspaceRoot(data);
   const { text, hasContent } = buildSessionContext(workspaceRoot, resolvePluginRoot(), {
     includeRules: false,
+    queryText: data && typeof data.lastUserInput === 'string' ? data.lastUserInput : '',
   });
   if (hasContent) {
     process.stdout.write(JSON.stringify({

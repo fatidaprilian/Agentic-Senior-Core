@@ -356,4 +356,158 @@ describe('Clean Code, Review Standards & Cross-Stack Language Hygiene', () => {
     );
     assert.ok(devSkill.includes('SSOT/consistency assertions'), 'asc-develop/SKILL.md must wire SSOT/consistency assertions into quality gates');
   });
+
+  it('enforces bounded review convergence and deterministic backend anti-hardcode / timeout gates', async () => {
+    const readPluginFile = (...segments) =>
+      fs.readFile(path.join(pluginDir, ...segments), 'utf8');
+
+    const [reviewSkill, reviewProto, backendSkill] = await Promise.all([
+      readPluginFile('skills', 'asc-review', 'SKILL.md'),
+      readPluginFile('skills', 'asc-review', 'references', 'review-protocol.md'),
+      readPluginFile('skills', 'asc-backend', 'SKILL.md'),
+    ]);
+
+    assert.ok(reviewSkill.split('\n').length <= 150, 'asc-review/SKILL.md must stay <= 150 lines');
+    assert.ok(reviewSkill.includes('Approval Baseline & Pass Limits'), 'asc-review/SKILL.md must define Approval Baseline & Pass Limits');
+    assert.ok(reviewSkill.includes('APPROVE') && reviewSkill.includes('Pass-2 Scope Freeze'), 'asc-review/SKILL.md must enforce Approve-by-Default and Pass-2 Scope Freeze');
+    assert.ok(reviewSkill.includes('VERDICT: CLEAN / APPROVE'), 'asc-review/SKILL.md must include CLEAN / APPROVE verdict');
+
+    assert.ok(reviewProto.includes('Re-Review Scope & Termination'), 'review-protocol.md must include Re-Review Scope & Termination');
+    assert.ok(reviewProto.includes('Concrete Proof Rule'), 'review-protocol.md must include Concrete Proof Rule');
+    assert.ok(reviewProto.includes('VERDICT: CLEAN / APPROVE'), 'review-protocol.md must include clean exit template');
+
+    assert.ok(backendSkill.split('\n').length <= 150, 'asc-backend/SKILL.md must stay <= 150 lines');
+    assert.ok(backendSkill.includes('Pre-Implementation Contract'), 'asc-backend/SKILL.md must include Pre-Implementation Contract');
+
+    // Backend anti-hardcode and outbound timeout happy-path + failure-mode checks
+    const mockRes = runPostEditHook({
+      tool_name: 'Write',
+      tool_input: {
+        file_path: 'src/services/users.ts',
+        content: 'export const mockUsers = [{ id: "1", name: "Alice" }];\n',
+      },
+    });
+    assert.strictEqual(mockRes.status, 0);
+    assert.match(mockRes.stdout, /Mock or dummy data literal/, 'Mock array in production service must trigger stub alert');
+
+    const dummyIdRes = runPostEditHook({
+      tool_name: 'Write',
+      tool_input: {
+        file_path: 'src/routes/orders.ts',
+        content: "const userId = '123-abc';\nexport async function listOrders() { return userId; }\n",
+      },
+    });
+    assert.strictEqual(dummyIdRes.status, 0);
+    assert.match(dummyIdRes.stdout, /Hardcoded placeholder principal/, 'Dummy userId in route must trigger alert');
+
+    const notImplRes = runPostEditHook({
+      tool_name: 'Write',
+      tool_input: {
+        file_path: 'src/services/billing.ts',
+        content: "export function charge() { throw new Error('not implemented'); }\n",
+      },
+    });
+    assert.strictEqual(notImplRes.status, 0);
+    assert.match(notImplRes.stdout, /Untracked NotImplemented/, 'Untracked not implemented error must trigger alert');
+
+    const trackedStubRes = runPostEditHook({
+      tool_name: 'Write',
+      tool_input: {
+        file_path: 'src/services/billing.ts',
+        content: "export function charge() { throw new Error('not implemented'); // ASC-STUB: waiting on vendor [ASC-DEBT-042]\n}\n",
+      },
+    });
+    assert.strictEqual(trackedStubRes.status, 0);
+    assert.doesNotMatch(trackedStubRes.stdout, /Untracked NotImplemented/, 'Tracked ASC-STUB throw must pass cleanly');
+
+    const noTimeoutJs = runPostEditHook({
+      tool_name: 'Write',
+      tool_input: {
+        file_path: 'src/services/billing.ts',
+        content: "export async function sync() { return fetch('https://api.example.com/pay'); }\n",
+      },
+    });
+    assert.strictEqual(noTimeoutJs.status, 0);
+    assert.match(noTimeoutJs.stdout, /\[ASC Backend Resilience\]/, 'fetch without timeout must trigger resilience note');
+
+    const withTimeoutJs = runPostEditHook({
+      tool_name: 'Write',
+      tool_input: {
+        file_path: 'src/services/billing.ts',
+        content: "export async function sync() { return fetch('https://api.example.com/pay', { signal: AbortSignal.timeout(5000) }); }\n",
+      },
+    });
+    assert.strictEqual(withTimeoutJs.status, 0);
+    assert.doesNotMatch(withTimeoutJs.stdout, /\[ASC Backend Resilience\]/, 'fetch with AbortSignal.timeout must pass cleanly');
+
+    const noTimeoutPy = runPostEditHook({
+      tool_name: 'Write',
+      tool_input: {
+        file_path: 'src/worker.py',
+        content: 'import requests\ndef pull(url):\n    return requests.get(url)\n',
+      },
+    });
+    assert.strictEqual(noTimeoutPy.status, 0);
+    assert.match(noTimeoutPy.stdout, /\[ASC Backend Resilience\]/, 'requests.get without timeout= must trigger note');
+
+    const withTimeoutPy = runPostEditHook({
+      tool_name: 'Write',
+      tool_input: {
+        file_path: 'src/worker.py',
+        content: 'import requests\ndef pull(url):\n    return requests.get(url, timeout=5)\n',
+      },
+    });
+    assert.strictEqual(withTimeoutPy.status, 0);
+    assert.doesNotMatch(withTimeoutPy.stdout, /\[ASC Backend Resilience\]/, 'requests.get with timeout=5 must pass cleanly');
+
+    const noTimeoutGo = runPostEditHook({
+      tool_name: 'Write',
+      tool_input: {
+        file_path: 'src/client.go',
+        content: 'package main\nimport "net/http"\nfunc call(u string) (*http.Response, error) { return http.Get(u) }\n',
+      },
+    });
+    assert.strictEqual(noTimeoutGo.status, 0);
+    assert.match(noTimeoutGo.stdout, /\[ASC Backend Resilience\]/, 'http.Get in Go must trigger resilience note');
+
+    const testFixtureMock = runPostEditHook({
+      tool_name: 'Write',
+      tool_input: {
+        file_path: 'tests/billing.test.ts',
+        content: "export const mockUsers = [{ id: '1' }];\nconst userId = '123-abc';\nfetch('https://api.example.com/pay');\n",
+      },
+    });
+    assert.strictEqual(testFixtureMock.status, 0);
+    assert.doesNotMatch(testFixtureMock.stdout, /\[ASC Stub\/Fake-Done Alert\]|\[ASC Backend Resilience\]/, 'Test files must not trigger mock or timeout alerts');
+
+    const benignSamples = runPostEditHook({
+      tool_name: 'Write',
+      tool_input: {
+        file_path: 'src/services/metrics.ts',
+        content: 'const samples = [];\nconst sampler = { rate: 0.1 };\n',
+      },
+    });
+    assert.strictEqual(benignSamples.status, 0);
+    assert.doesNotMatch(benignSamples.stdout, /Mock or dummy data literal/, 'Lowercase samples/sampler must not trigger mock literal alert');
+
+    const trackedMockLiteral = runPostEditHook({
+      tool_name: 'Write',
+      tool_input: {
+        file_path: 'src/services/users.ts',
+        content: 'export const mockUsers = [{ id: "1" }]; // ASC-STUB: waiting on user API [ASC-DEBT-043]\n',
+      },
+    });
+    assert.strictEqual(trackedMockLiteral.status, 0);
+    assert.doesNotMatch(trackedMockLiteral.stdout, /Mock or dummy data literal/, 'Tracked ASC-STUB mock literal must pass cleanly');
+
+    const methodFetchRes = runPostEditHook({
+      tool_name: 'Write',
+      tool_input: {
+        file_path: 'src/services/orders.ts',
+        content: 'export async function getOrder(id: string) { return orderCache.fetch(id); }\n',
+      },
+    });
+    assert.strictEqual(methodFetchRes.status, 0);
+    assert.doesNotMatch(methodFetchRes.stdout, /\[ASC Backend Resilience\]/, 'Method calls like orderCache.fetch() must not trigger HTTP timeout alert');
+  });
 });

@@ -93,7 +93,10 @@ function buildSessionContext(workspaceRoot, pluginRoot, options = {}) {
       },
     });
     evaluateTrack1AutoTuning(workspaceRoot);
-    const frozenPrefs = buildFrozenPreferencesBlock(workspaceRoot, detectedLanguages);
+    const frozenPrefs = buildFrozenPreferencesBlock(workspaceRoot, detectedLanguages, {
+      queryText: options.queryText,
+      filePaths: options.filePaths,
+    });
     if (frozenPrefs.text) {
       blocks.push(frozenPrefs.text);
     }

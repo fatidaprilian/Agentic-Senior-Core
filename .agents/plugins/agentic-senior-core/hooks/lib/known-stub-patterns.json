@@ -24,6 +24,25 @@
       "regex": "(?:baseURL|apiUrl|endpoint|api_url)\\s*[:=]\\s*['\"]https?:\\/\\/(?!localhost|127\\.0\\.0\\.1)",
       "message": "Hardcoded external endpoint detected outside config/env. Store endpoints in environment variables.",
       "languages": ["js", "ts", "jsx", "tsx", "py", "go", "rs"]
+    },
+    {
+      "id": "backend-mock-data-literal",
+      "regex": "(?:^|\\n)\\s*(?:(?:export\\s+)?(?:const|let|var)\\s+(?:(?:mock|dummy|fake|stub|sample|hardcoded)[A-Z_][A-Za-z0-9_]*|(?:MOCK|DUMMY|FAKE|STUB|SAMPLE|HARDCODED)_[A-Z0-9_]+)\\s*(?::[^=\\n]+)?=\\s*[\\[{]|(?:mock|dummy|fake|stub)_[a-z0-9_]+\\s*=\\s*[\\[{])(?!.*(?:ASC-STUB|ASC-DEBT))",
+      "caseSensitive": true,
+      "message": "Mock or dummy data literal detected in production code. Wire real persistence/config or tag deferred stubs with // ASC-STUB: [reason] [ASC-DEBT-xxx].",
+      "languages": ["js", "ts", "jsx", "tsx", "mjs", "cjs", "py"]
+    },
+    {
+      "id": "backend-hardcoded-dummy-id",
+      "regex": "\\b(?:userId|user_id|tenantId|tenant_id|orgId|org_id|accountId|account_id)\\s*[:=]\\s*['\"](?:123-?abc|test[-_]?user|dummy[-_]?id|fake[-_]?id|placeholder|user[-_]?123|00000000-0000-0000-0000-000000000000)['\"]",
+      "message": "Hardcoded placeholder principal or tenant identifier detected. Derive identity from verified auth context or config.",
+      "languages": ["universal"]
+    },
+    {
+      "id": "backend-stub-not-implemented",
+      "regex": "(?:throw\\s+new\\s+Error\\(\\s*['\"](?:not implemented|todo|stub)['\"]\\s*\\)|raise\\s+NotImplementedError\\b|panic\\(\\s*['\"]not implemented['\"]\\s*\\))(?!.*(?:ASC-STUB|ASC-DEBT))",
+      "message": "Untracked NotImplemented/stub throw detected in production code. Complete the implementation or tag with // ASC-STUB: [reason] [ASC-DEBT-xxx].",
+      "languages": ["universal"]
     }
   ]
 }
