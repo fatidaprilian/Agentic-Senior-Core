@@ -1,5 +1,18 @@
 # Changelog
 
+## 6.30.0
+
+### Added & Refined
+- **Long-Session Context Protection, Project-Isolated Tee & `ascx inspect` (`bin/ascx.js`, `lib/cli/ascx/{tee-writer,inspect,formatter,lexer,runtime}.mjs`, `lib/cli/ascx/adapters/{json-digest,log-cluster}.mjs`)**:
+  - Added per-project isolated tee storage (`~/.config/agentic-senior-core/projects/<projectHash>/tee/`), read-only `ascx inspect` (`--list`, `<12-hex-id>`, `--grep`, `--lines A-B`, `--tail N`, capped at 80 lines / 4,000 chars with path-traversal protection), and compact `detail: ascx inspect <id>` footers.
+  - Added structured digest adapters for large JSON payloads (`json-digest.mjs`: schema + sample items + error/status fields) and repetitive logs (`log-cluster.mjs`: template clustering + head/tail/error preservation), plus automatic `session-budget` phase threshold detection (`short`, `medium`, `long`).
+- **Security-First 3-Phase Auto-Wrap & Deterministic Compaction Ledger Across 5 Hosts (`hooks/core/{context-budget,pins,pre-tool-eval}.cjs`, `hooks/hosts/{claude,antigravity,codex,cursor}/*`, `lib/opencode-plugin/agentic-senior-core.js`)**:
+  - Added default-on 3-phase session budget tracking (`short` passthrough, `medium`/`long` auto-wrap to `ascx <command>` after Stage 1 security gates pass, with `PATH` availability guard and `ASC_AUTO_WRAP=0` / `ASC_CACHE_SAFE=1` opt-outs).
+  - Wired command rewrite and deterministic anti-prompt-injection `[ASC SESSION LEDGER]` compaction recovery (verbatim pins, sanitized `git status --porcelain -uall` paths, latest verification outcome, and recent tee IDs) across Claude Code, Google Antigravity, OpenCode V2 (`shell.hook("create.before")` + `tool.hook("execute.before")` + `session.hook("compaction")`), Codex CLI (`updatedInput` + `SessionStart(compact)`), and Cursor (`preToolUse` `updated_input`).
+- **Wave 4 Empirical Benchmark Suite & Documentation (`benchmarks/{harness/*,tasks/*,RESULTS.md}`, `docs/{CONFIGURATION,agent-portability}.md`)**:
+  - Added 4 long-session context protection fixtures (`long-test-debug`, `noisy-log-json-triage`, `forced-compaction-continuity`, `adversarial-injection-probe`) and paired `n=5` results across Antigravity (`-14.2%` to `-24.7%` prompt tokens, `40/40` pass) and OpenCode `deepseek-v4.1-flash` (`-38.8%` billed USD on `noisy-log-json-triage`, `40/40` pass/security, `0` raw tee misuse), plus `n=5` OpenCode core-rules parity results (`-45.1%` prompt tokens, `-36.8%` turns, `-31.5%` LOC on `crud-refactor`).
+  - Ignored hidden dot-directories in `benchmarks/harness/quality-grader.mjs` so workspace plugin files are not graded as app code, and documented context protection configuration, host parity, and `context-mode` MCP `ctx_execute` coexistence warnings.
+
 ## 6.29.0
 
 ### Added & Refined
