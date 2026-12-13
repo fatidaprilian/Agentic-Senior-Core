@@ -12,7 +12,7 @@ Full plugin support: hooks inject rules on every session, skills and commands ar
 | Codex CLI | `.agents/plugins/agentic-senior-core/.codex-plugin/` | `hooks/codex-hooks.json` (`Bash`, `apply_patch`) | `skills/` | `commands/*.md` |
 | Gemini CLI | `gemini-extension.json` | N/A (reads context file) | `skills/` | `commands/*.toml` |
 | Hermes | `plugin.yaml` | `__init__.py` (Python) | `skills/` | N/A |
-| OpenCode | `lib/opencode-plugin/agentic-senior-core.js` | JS Plugin (`context`, `compaction`, `tool.execute.before`, `permission.evaluate`) | Via `asc global --opencode` / `asc adapter --opencode` | N/A |
+| OpenCode | `lib/opencode-plugin/agentic-senior-core.js` | JS Plugin (`context`, `compaction`, `tool.execute.before`, `shell.create.before`, `permission.evaluate`) | Via `asc global --opencode` / `asc adapter --opencode` | N/A |
 | Google Antigravity | `.agents/plugins/agentic-senior-core/` | `hooks.json` | `.agents/plugins/.../skills/` | `commands/*.md` (invoked via `/<skill>`) |
 
 ## Instruction & Adapter Hosts
@@ -53,11 +53,21 @@ ASC classifies hosts into 4 explicit capability tiers so fallback limiting is cl
 |-------|------------|-----------|--------|-------------------|
 | Session start | `SessionStart` | `SessionStart` | `sessionStart` (`additional_context`) | `SessionStart` (`injectSteps`) |
 | Subagent start | `SubagentStart` | `SubagentStart` | N/A | N/A |
-| Pre tool / shell | `PreToolUse` (`permissionDecision`) | `PreToolUse` (`Bash`, `apply_patch`, `exit 2` + `stderr`) | `beforeShellExecution`, `preToolUse` (`permission`) | `PreToolUse` (`decision: allow/deny/ask/force_ask`) |
+| Pre tool / shell | `PreToolUse` (`permissionDecision`, `updatedInput`) | `PreToolUse` (`Bash`, `apply_patch`, `updatedInput`) | `beforeShellExecution`, `preToolUse` (`permission`, `updated_input`) | `PreToolUse` (`decision`, `overwrite`) |
 | Post tool use | `PostToolUse` | `PostToolUse` (`apply_patch` supported) | `postToolUse` | `PostToolUse` (outputs `{}`) |
 | Pre invocation | N/A | N/A | N/A | `PreInvocation` (`injectSteps` / `terminate`) |
 | Post invocation | N/A | N/A | N/A | `PostInvocation` (`injectSteps` + `force_continue`) |
 | Stop | N/A (future) | N/A (future) | N/A (future) | `Stop` (`decision: continue/allow`) |
+
+### Context protection & compaction support
+
+| Host | Auto-wrap rewrite | Compaction ledger | Notes & limits |
+|---|---|---|---|
+| Claude Code | `PreToolUse` (`updatedInput.command`) | `PreCompact` + `SessionStart` (`source === 'compact'`) | Requires `ascx` on `PATH`; skips `short` sessions and piped commands |
+| Google Antigravity | `PreToolUse` (`overwrite.CommandLine`) | `PreInvocation` (`ladder-pulse.js`) | Compaction ledger attaches on step reset / `long` phase |
+| OpenCode V2 | `shell.hook("create.before")` (`event.command`) + `tool.hook("execute.before")` (`event.input`) | `session.hook("compaction")` (`event.system`) | Global and project plugins share `id: "agentic-senior-core"`; piped shell commands stay untouched |
+| Codex CLI | `PreToolUse` (`updatedInput.command`) | `SessionStart` (`source === 'compact'`) | Respects Codex 4,000-char `additionalContextLimit` (capped at 3,900 chars) |
+| Cursor | `preToolUse` (`updated_input.command` for `Shell`/`Bash`) | `sessionStart` | Default `.cursor/hooks.json` routes `Shell` through `beforeShellExecution`, which supports allow/ask/deny without command rewrite |
 
 ### ASC fix applicability
 

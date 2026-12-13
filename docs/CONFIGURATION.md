@@ -21,7 +21,9 @@ To avoid adding ASC-specific files into shared or team repositories, per-project
 ├── evidence.jsonl
 ├── evidence-rollup.json
 ├── learning-state.json
-└── pending-candidates.json
+├── pending-candidates.json
+├── session-budget/
+└── tee/
 ```
 
 **Repo Identity Key & Temp-Folder Guard:** `<projectHash>` is resolved deterministically without spawning `git` via normalized `remote.origin.url` (with embedded `user:pass@` credentials stripped) → fallback `git-common-dir` (so `git worktree` checkouts and multi-IDE switches share history directly) → fallback workspace path (case-sensitive on Linux, case-insensitive on Windows). When a repository advances from `path` → `git-common-dir` → `remote.origin.url`, out-of-repo project stores migrate automatically (with read-only legacy fallback in OpenCode). Workspaces under OS temp directories (`os.tmpdir()`, `/tmp`, `/var/tmp`, `%LOCALAPPDATA%\Temp`) never persist orphan project folders unless `ASC_CONFIG_HOME` is explicitly set.
@@ -108,21 +110,35 @@ Create `.asc/dependency-allowlist.json`:
 
 Any dependency or repository listed here will bypass the hard-block and proceed successfully.
 
+## Context Protection (`ascx` Auto-Wrap & Compaction Ledger)
+
+ASC keeps long-session tool output compact without adding MCP tool schemas or native SQLite dependencies:
+
+- **Automatic 3-Phase Session Budget (Default-On):** After Stage 1 security gates allow a command, hooks track tool calls and transcript size per session in out-of-repo `session-budget/`:
+  - `short` (`<= 11` tool calls and `< 120 KB` transcript): passthrough (`ascx` auto-wrap stays off for zero latency overhead).
+  - `medium` (`12-34` tool calls or `>= 120 KB`) and `long` (`> 34` tool calls, `>= 350 KB`, or post-compaction): safe non-piped verification commands (`git status/diff`, `npm test/build/install`, `tsc`, `rg`, `pytest`, `go test`, `cargo test`, `curl`, `node <file>`) automatically wrap via `ascx`, provided `ascx` is present on `PATH`.
+- **On-Demand Raw Slices (`ascx inspect`):** Raw full output for compressed commands is isolated per project under `~/.config/agentic-senior-core/projects/<projectHash>/tee/`. Use `ascx inspect --list`, `ascx inspect <12-hex-id> --grep "<pattern>"`, or `--lines A-B` / `--tail N` (hard-capped at 80 lines / 4,000 chars per call).
+- **Deterministic Compaction Recovery:** On compaction boundaries (`PreCompact`, `SessionStart(compact)`, OpenCode `session.hook("compaction")`), ASC injects pinned invariants, sanitized `git status --porcelain -uall` paths, latest verification outcome, and recent `tee` IDs without copying raw file/stdout text.
+- **Coexistence Warning (`context-mode`):** MCP tools such as `context-mode` (`ctx_execute`) execute shell/code inside an MCP server and bypass host shell `PreToolUse` gates. If you install `context-mode` alongside ASC, disable or restrict `ctx_execute` while ASC guardrails are active.
+
 ## Environment Variables
 
-### `ASC_CACHE_SAFE=1` — cache-safe ascx mode
+### `ASC_CACHE_SAFE=1` & `ASC_AUTO_WRAP=0`
 
-PointFive (arXiv:2607.12161; 2,908 paired runs) found that aggressive output compression can *raise* total billed cost by breaking prompt-cache locality — cache traffic dominates API cost, and rewritten output invalidates it. Only minimal compression was cost-neutral.
+PointFive (arXiv:2607.12161; 2,908 paired runs) showed that overly aggressive compression can increase billed cost if it breaks prompt-cache locality.
 
-With `ASC_CACHE_SAFE=1`, `ascx` switches to near-passthrough mode: raw command output is emitted unchanged, with only the `[ascx]` cost-audit footer appended. Use it to compare the billed cost of ascx-on vs ascx-off without uninstalling anything (see `benchmarks/METHODOLOGY.md`).
+- **`ASC_CACHE_SAFE=1`**: switches `ascx` to near-passthrough mode (emits raw output with the audit footer) and skips hook auto-wrap.
+- **`ASC_AUTO_WRAP=0`**: disables `PreToolUse` / `shell.create.before` command wrapping while keeping security gates, `ascx inspect`, digest adapters, and compaction ledgers active.
 
 ```bash
 # PowerShell
 $env:ASC_CACHE_SAFE = "1"
+$env:ASC_AUTO_WRAP = "0"
 $env:ASC_LEARN_MODE = "ephemeral"   # or "off"
 
 # POSIX shell (Linux/macOS)
 export ASC_CACHE_SAFE=1
+export ASC_AUTO_WRAP=0
 export ASC_LEARN_MODE=ephemeral     # keeps session signals in tmp only
 ```
 
