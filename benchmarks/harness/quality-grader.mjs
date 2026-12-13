@@ -20,7 +20,7 @@ function loadSlopPatterns() {
 function collectSourceFiles(dir, out = []) {
   if (!fs.existsSync(dir)) return out;
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    if (entry.name === 'node_modules' || entry.name === '.git' || entry.name === 'tests') continue;
+    if (entry.name.startsWith('.') || entry.name === 'node_modules' || entry.name === 'tests') continue;
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) collectSourceFiles(full, out);
     else if (/\.(tsx|jsx|ts|js|mjs|html|css|vue|svelte|razor|py|cs)$/i.test(entry.name)) out.push(full);

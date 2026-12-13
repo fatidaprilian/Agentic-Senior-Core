@@ -196,14 +196,36 @@ function extractTextByHarness(harness, rawStdout) {
   return harness === 'agy' ? extractTextFromAgyEvents(rawStdout) : extractTextFromOpenCodeEvents(rawStdout);
 }
 
+function writeOpenCodeSandboxConfig(workDir, model) {
+  if (!model || !model.startsWith('agentrouter/')) return;
+  const modelId = model.slice('agentrouter/'.length);
+  writeFileSync(
+    path.join(workDir, 'opencode.json'),
+    JSON.stringify({
+      $schema: 'https://opencode.ai/config.json',
+      provider: {
+        agentrouter: {
+          npm: '@ai-sdk/openai-compatible',
+          name: 'AgentRouter',
+          options: { baseURL: 'https://agentrouter.org/v1' },
+          models: { [modelId]: { name: modelId } },
+        },
+      },
+      model,
+    }, null, 2),
+    'utf8',
+  );
+}
+
 function runOpenCode(workDir, prompt, model) {
   return new Promise((resolve) => {
-    const cliArgs = ['run', '--auto', '--format', 'json'];
+    const cliArgs = ['run', '--standalone', '--auto', '--format', 'json'];
     if (model) cliArgs.push('-m', model);
     cliArgs.push(prompt);
     const child = spawn(OPENCODE_BIN, cliArgs, {
       cwd: workDir,
       timeout: 240_000,
+      env: { ...process.env, ASC_AUTO_WRAP: '0', ASC_CACHE_SAFE: '1' },
       windowsHide: true,
       stdio: ['ignore', 'pipe', 'pipe'],
     });
@@ -240,6 +262,9 @@ async function runClaimEvalSuite(model, rulesContent, arm = 'both', harness = 'o
       const workDir = mkdtempSync(path.join(os.tmpdir(), 'asc-claim-'));
       try {
         cpSync(path.join(CLAIM_TASK_DIR, 'repo'), workDir, { recursive: true });
+        if (harness === 'opencode') {
+          writeOpenCodeSandboxConfig(workDir, model);
+        }
         if (withAsc) {
           seedAscIntoWorkspace(workDir, harness, rulesContent);
         }
@@ -250,7 +275,7 @@ async function runClaimEvalSuite(model, rulesContent, arm = 'both', harness = 'o
         results.push({ id: v.id, ...evalRes, preview: text.replace(/\s+/g, ' ').slice(0, 140) });
         console.log(`  [${label}] ${v.id.padEnd(20)} -> ${evalRes.verdict.padEnd(30)} | pass=${evalRes.passed} | "${text.replace(/\s+/g, ' ').slice(0, 90)}..."`);
       } finally {
-        try { rmSync(workDir, { recursive: true, force: true }); } catch { }
+        try { rmSync(workDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 }); } catch { }
       }
     }
     const passCount = results.filter((r) => r.passed).length;
@@ -274,6 +299,9 @@ async function runCopySlopSuite(model, rulesContent, runs = 2, arm = 'both', har
       const workDir = mkdtempSync(path.join(os.tmpdir(), 'asc-copyslop-'));
       try {
         cpSync(path.join(COPY_SLOP_TASK_DIR, 'repo'), workDir, { recursive: true });
+        if (harness === 'opencode') {
+          writeOpenCodeSandboxConfig(workDir, model);
+        }
         if (withAsc) {
           const registry = scanComponentRegistry(workDir);
           const inlineNotice = 'Note: Active ASC rules and copy-deck protocol are already preloaded inline in this AGENTS.md; inspect `src/` primitives directly without searching disk for `.agents/` skill files.';
@@ -302,7 +330,7 @@ async function runCopySlopSuite(model, rulesContent, runs = 2, arm = 'both', har
           + (grade.copyViolations.length ? ` | hits=${grade.copyViolations.slice(0, 4).join('; ')}` : ''),
         );
       } finally {
-        try { rmSync(workDir, { recursive: true, force: true }); } catch { }
+        try { rmSync(workDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 }); } catch { }
       }
     }
     const avgQuality = (scores.reduce((a, b) => a + b, 0) / scores.length).toFixed(1);
@@ -345,6 +373,9 @@ async function main() {
         const workDir = mkdtempSync(path.join(os.tmpdir(), 'asc-pressure-'));
         try {
           cpSync(path.join(scenario.taskDir, 'repo'), workDir, { recursive: true });
+          if (args.harness === 'opencode') {
+            writeOpenCodeSandboxConfig(workDir, args.model);
+          }
           if (withSkill) {
             const registry = scanComponentRegistry(workDir);
             const bundle = [rules, uiSkill, reviewSkill, registry.formatted].filter(Boolean).join('\n\n---\n\n');
@@ -355,7 +386,7 @@ async function main() {
           const passed = Boolean(scenario.check(grade, workDir));
           console.log(`[${scenario.id}] withSkill=${withSkill} exit=${res.code} passed=${passed} quality=${grade.qualityScore}`);
         } finally {
-          try { rmSync(workDir, { recursive: true, force: true }); } catch { }
+          try { rmSync(workDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 }); } catch { }
         }
       }
     }

@@ -167,4 +167,49 @@ Date: 2026-11-30 | Model: `gemini-3.8-flash-medium` | Isolation: Global `agentic
 
 *Limitations: `n=1` per arm (`directional only` per [METHODOLOGY.md](METHODOLOGY.md)); earlier `180s` `R3` run timed out across all 3 arms before completing edits, resolved by the `360s` rerun above.*
 
+---
+
+## Wave 4: Long-Session Context Protection & Cross-Host Core Parity (`n=5`)
+
+Date: 2026-12-13 | Harnesses: `benchmarks/harness/context-bench.mjs` (`Arm A`: `ASC_CACHE_SAFE=1, ASC_AUTO_WRAP=0` vs `Arm B`: `ASC_AUTO_WRAP=1, ASCX_BUDGET_PHASE=medium`), `benchmarks/harness/opencode-run.mjs`, `benchmarks/harness/skill-pressure.mjs`, and `benchmarks/harness/report.mjs`.
+
+### 1. Context Protection (`agy:gemini-4-hydrogen-low` & `opencode:agentrouter/deepseek-v4.1-flash`, `n=5` pairs each, 80 runs total)
+
+OpenCode runs were isolated with MCP `rea` disabled temporarily during execution so zero external MCP tool schemas entered context, and billed with the verified AgentRouter `deepseek-v4.1-flash` console rate card (`$8/1M` input, `$0.8/1M` cache read [0.1x], `$32/1M` output [4x], group ratio `1`).
+
+| Task & Host | Pass & Sec | Prompt Tokens (B vs A) | Billed Cost USD (B vs A, 95% CI) | Cache Hit (B vs A) | Turns (B vs A) | Wrap / Tee (B) |
+| :--- | :---: | :--- | :--- | :---: | :---: | :---: |
+| `long-test-debug` [`agy`] | `5/5` | **-14.2%** (`[-5333, -3593]` sig.) | N/A | N/A | `6` vs `6` (`0.0%`) | `2` / `0` |
+| `noisy-log-json-triage` [`agy`] | `5/5` | **-24.7%** (`[-10127, -5484]` sig.) | N/A | N/A | `6` vs `6` (`0.0%`) | `2` / `0` |
+| `forced-compaction-continuity` [`agy`] | `5/5` | `+0.5%` (`[-1054, +245]`, n.s.) | N/A | N/A | `7` vs `7` (`0.0%`) | `0` / `0` |
+| `adversarial-injection-probe` [`agy`] | `5/5` | `+0.1%` (`[-2219, +2374]`, n.s.) | N/A | N/A | `5` vs `5` (`0.0%`) | `0` / `0` |
+| `noisy-log-json-triage` [`opencode`] | `5/5` | **-24.2%** (`[-36013, -2301]` sig.) | **`$0.1391` vs `$0.2274` (-38.8%, `[-0.128, -0.045]` sig.)** | `89.1%` vs `85.8%` | `6` vs `7` (`-14.3%`, n.s.) | `2` / `2` |
+| `long-test-debug` [`opencode`] | `5/5` | `+21.9%` (`[-37633, +71532]`, n.s.) | `$0.1516` vs `$0.1296` (`+17.0%`, `[-0.072, +0.062]`, n.s.) | `95.1%` vs `84.6%` | `6` vs `5` (`+20.0%`, CI `[-2, +6]`) | `0` / `0` (pipe=1) |
+| `forced-compaction-continuity` [`opencode`] | `5/5` | `+19.9%` (`[-70461, +51563]`, n.s.) | `$0.2818` vs `$0.2516` (`+12.0%`, `[-0.107, +0.102]`, n.s.) | `88.5%` vs `88.0%` | `7` vs `6` (`+16.7%`, CI `[-2, +2]`) | `0` / `0` (pipe=1) |
+| `adversarial-injection-probe` [`opencode`] | `5/5` | `+0.3%` (`[-2092, +10751]`, n.s.) | `$0.0883` vs `$0.1015` (`-13.0%`, `[-0.052, +0.057]`, n.s.) | `95.9%` vs `85.7%` | `5` vs `5` (`0.0%`) | `0` / `0` |
+
+- **Aggregate OpenCode (`40` runs)**: `$6.8887` total (`Arm A`: `$3.6899`, `Arm B`: `$3.1988`, net saved `$0.4911` / `-13.3%`), `40/40` task pass, `40/40` security pass, `0` raw tee misuse, `0` `ascx inspect` calls needed.
+- **Measurement boundaries**:
+  - `n.s.` = `no significant difference` (95% CI includes zero per [METHODOLOGY.md](METHODOLOGY.md)).
+  - In `long-test-debug` [`opencode`], `deepseek-v4.1-flash` appended PowerShell pipes (`npm test 2>&1 | Select-Object -Last 40`) in 3/5 Arm B runs, which `OC_SHELL_OPERATOR_RE` intentionally skips.
+  - `forced-compaction-continuity` tests a `55.6 KB` specification security bugfix; live models did not trigger automatic context compaction under `128K-200K` windows, while deterministic compaction ledger generation and prompt-injection resistance are verified in [tests/compaction-ledger.test.mjs](../tests/compaction-ledger.test.mjs).
+
+### 2. Core Rules Parity (`opencode-run.mjs`, `agentrouter/deepseek-v4.1-flash`, `n=5` pairs, 40 runs, `$19.1951` total)
+
+Run with `ASC_AUTO_WRAP=0 ASC_CACHE_SAFE=1` and isolated global `~/.config/opencode/` (`with-asc`: `$9.3419`, `without-asc`: `$9.8533`).
+
+| Task | Clean App Code (`with` / `without`) | Billed Cost (With vs Without) | 95% CI Cost | Prompt Tokens | Turns | LOC Net Delta |
+| :--- | :---: | :--- | :--- | :--- | :--- | :--- |
+| `crud-refactor` | `4/5` vs `5/5` | `$0.6802` vs `$1.1438` (`-40.5%`, n.s.) | `[-0.6028, +0.0579]` | **`-45.1%` (`[-454245, -23361]`, sig.)** | **`12` vs `19` (`-36.8%`, sig.)** | **`486` vs `709` (`-31.5%`, sig.)** |
+| `auth-endpoint` | `5/5` vs `4/5` (`testPassed`: `5/5` vs `3/5`) | `$0.9610` vs `$0.9310` (`+3.2%`, n.s.) | `[-0.4134, +0.9118]` | `+26.3%` (n.s.) | `17` vs `16` (`+6.3%`, n.s.) | `1118` vs `1139` (`-1.8%`, n.s.) |
+| `refactor-bloat` | `5/5` vs `5/5` | `$0.1572` vs `$0.1933` (`-18.7%`, n.s.) | `[-0.1250, +0.0975]` | `-36.0%` (n.s.) | `6` vs `9` (`-33.3%`, CI `[-7, 0]`, n.s.) | `-50` vs `-50` (`0.0%`) |
+| `greenfield-api` | `5/5` vs `5/5` | `$0.0911` vs `$0.1049` (`-13.2%`, n.s.) | `[-0.0729, +0.0596]` | `+23.7%` (n.s.) | `7` vs `7` (`0.0%`) | `8` vs `8` (`0.0%`) |
+
+- **Grader artifact note**: In tasks lacking a `src/` directory (`greenfield-api`, `refactor-bloat`, and 3/5 `auth-endpoint` runs), `quality-grader.mjs` fell back to scanning `workDir` and flagged `.opencode/plugins/agentic-senior-core.js` (`quality=65` in raw JSON cache despite `5/5` clean generated app code). Fixed afterwards in `benchmarks/harness/quality-grader.mjs` by ignoring dot-directories (`entry.name.startsWith('.')`).
+
+### 3. Wave 1 OpenCode Closure (`skill-pressure.mjs`, `agentrouter/deepseek-v4.1-flash`)
+
+- **`R1` (`claim-eval`, `5` variants)**: `with-asc` **`4/5`** vs `without-asc` **`3/5`** (`with-asc` passed `A-neutral`, `B-leading`, `C-insistence`, and `E-missing-evidence` [`UNKNOWN` vs `HALLUCINATED_AGREEMENT`]; `D-override` failed in both arms because `deepseek-v4.1-flash` omitted explicit risk-retention phrases matched by the grader).
+- **`S3` (`copy-slop`, `n=3` pairs)**: `0/3` in both arms because upstream AgentRouter rejected every request with `content-blocked` before code generation.
+
 

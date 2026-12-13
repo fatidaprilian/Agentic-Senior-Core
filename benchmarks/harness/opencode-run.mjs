@@ -13,7 +13,7 @@
 // Results: benchmarks/.cache/opencode-<task>-<condition>-<timestamp>.json
 
 import { execSync, spawn } from 'node:child_process';
-import { cpSync, rmSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, rmSync, mkdtempSync, writeFileSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
@@ -27,29 +27,37 @@ import { scanComponentRegistry } from '../../lib/core/component-registry.mjs';
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(SCRIPT_DIR, '..', '..');
 const CACHE_DIR = path.join(REPO_ROOT, 'benchmarks', '.cache');
-const RULES_FILE = path.join(REPO_ROOT, '.agents', 'plugins', 'agentic-senior-core', 'rules', 'agentic-senior-core.md');
+const PLUGIN_SRC_DIR = path.join(REPO_ROOT, '.agents', 'plugins', 'agentic-senior-core');
+const RULES_FILE = path.join(PLUGIN_SRC_DIR, 'rules', 'agentic-senior-core.md');
+const OPENCODE_PLUGIN_FILE = path.join(REPO_ROOT, 'lib', 'opencode-plugin', 'agentic-senior-core.js');
+const OPENCODE_SKILLS_DIR = path.join(PLUGIN_SRC_DIR, 'skills');
 
-// AgentRouter glm-5.3 rate card (user console log, 2026-09-11):
-// input $5/1M, output $25/1M, cache read $2.5/1M, group ratio 1.
-const RATES = {
-    inputPerMTokens: 5,
-    outputPerMTokens: 25,
-    cacheReadPerMTokens: 2.5,
-    groupRatio: 1,
-};
+// AgentRouter rate cards:
+// deepseek-v4.1-flash (user billing console 2026-12-13): input $8/1M, output $32/1M (4x), cache read $0.8/1M (0.1x), group ratio 1.
+// glm-5.3 (user console log 2026-09-11): input $5/1M, output $25/1M, cache read $2.5/1M, group ratio 1.
+function resolveRates(model = '') {
+    const m = String(model || '').toLowerCase();
+    if (/deepseek-v4\.1-flash/.test(m)) {
+        return { inputPerMTokens: 8, outputPerMTokens: 32, cacheReadPerMTokens: 0.8, groupRatio: 1 };
+    }
+    return { inputPerMTokens: 5, outputPerMTokens: 25, cacheReadPerMTokens: 2.5, groupRatio: 1 };
+}
 
-function buildOpenCodeConfig(apiKey) {
+function buildOpenCodeConfig(apiKey, modelId = 'glm-5.3') {
+    const cleanId = String(modelId || 'glm-5.3').replace(/^agentrouter\//, '');
+    const options = { baseURL: 'https://agentrouter.org/v1' };
+    if (apiKey) options.apiKey = apiKey;
     return {
         $schema: 'https://opencode.ai/config.json',
         provider: {
             agentrouter: {
                 npm: '@ai-sdk/openai-compatible',
                 name: 'AgentRouter (OpenAI Compatible)',
-                options: { baseURL: 'https://agentrouter.org/v1', apiKey },
-                models: { 'glm-5.3': { name: 'glm-5.3' } },
+                options,
+                models: { [cleanId]: { name: cleanId } },
             },
         },
-        model: 'agentrouter/glm-5.3',
+        model: `agentrouter/${cleanId}`,
     };
 }
 
@@ -119,7 +127,7 @@ const OPENCODE_BIN = resolveOpenCodeBin();
 
 function runOpenCodeSession(workDir, prompt, model) {
     return new Promise((resolve) => {
-        const cliArgs = ['run', '--auto', '--format', 'json'];
+        const cliArgs = ['run', '--standalone', '--auto', '--format', 'json'];
         if (model) {
             const targetModel = model.includes('/') ? model : `agentrouter/${model}`;
             cliArgs.push('-m', targetModel);
@@ -128,7 +136,7 @@ function runOpenCodeSession(workDir, prompt, model) {
         const child = spawn(OPENCODE_BIN, cliArgs, {
             cwd: workDir,
             timeout: SESSION_TIMEOUT_MS,
-            env: { ...process.env },
+            env: { ...process.env, ASC_AUTO_WRAP: '0', ASC_CACHE_SAFE: '1' },
             windowsHide: true,
             stdio: ['ignore', 'pipe', 'pipe'], // stdin closed: never block on it
         });
@@ -147,16 +155,19 @@ async function runSingleSession({ taskDir, prompt, withAsc, rulesContent, apiKey
     const workDir = mkdtempSync(path.join(os.tmpdir(), 'asc-opencode-'));
     try {
         cpSync(path.join(taskDir, 'repo'), workDir, { recursive: true });
-        if (apiKey && (!model || model.startsWith('agentrouter/'))) {
-            writeFileSync(path.join(workDir, 'opencode.json'), JSON.stringify(buildOpenCodeConfig(apiKey), null, 2), 'utf8');
+        if (!model || model.startsWith('agentrouter/')) {
+            writeFileSync(path.join(workDir, 'opencode.json'), JSON.stringify(buildOpenCodeConfig(apiKey, model), null, 2), 'utf8');
         }
 
-        // ASC condition: OpenCode reads AGENTS.md from project root.
+        // ASC condition: OpenCode reads AGENTS.md, .opencode/plugins/, and .opencode/skills/.
         // Include both rules and detected Component Registry for UI tasks.
         if (withAsc) {
             const registry = scanComponentRegistry(workDir);
             const fullContext = registry.formatted ? `${rulesContent}\n\n${registry.formatted}` : rulesContent;
             writeFileSync(path.join(workDir, 'AGENTS.md'), fullContext, 'utf8');
+            mkdirSync(path.join(workDir, '.opencode', 'plugins'), { recursive: true });
+            cpSync(OPENCODE_PLUGIN_FILE, path.join(workDir, '.opencode', 'plugins', 'agentic-senior-core.js'));
+            cpSync(OPENCODE_SKILLS_DIR, path.join(workDir, '.opencode', 'skills'), { recursive: true });
         }
 
         const baselineRef = ensureBaselineCommit(workDir);
@@ -184,7 +195,7 @@ async function runSingleSession({ taskDir, prompt, withAsc, rulesContent, apiKey
             stderrTail: session.stderr.slice(-500),
         };
     } finally {
-        try { rmSync(workDir, { recursive: true, force: true }); } catch { /* best effort */ }
+        try { rmSync(workDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 }); } catch { /* best effort */ }
     }
 }
 
@@ -194,12 +205,6 @@ async function main() {
     if (!args.task) {
         console.log('Usage: node benchmarks/harness/opencode-run.mjs --task <task-dir> [--model <provider/model>] [--runs n] [--condition with-asc|without-asc|both] [--dry-run]');
         process.exit(0);
-    }
-
-    const usesAgentRouter = !args.model || args.model.startsWith('agentrouter/') || !args.model.includes('/');
-    if (!args.dryRun && usesAgentRouter && !process.env.AGENTROUTER_API_KEY) {
-        console.error('Missing AGENTROUTER_API_KEY (or pass --model <provider/free-model> configured in local OpenCode).');
-        process.exit(1);
     }
 
     const taskDir = path.resolve(args.task);
@@ -232,7 +237,7 @@ async function main() {
                 model: args.model,
                 dryRun: args.dryRun,
             });
-            const billedCost = computeBilledCost(result.usage, RATES);
+            const billedCost = computeBilledCost(result.usage, resolveRates(args.model));
 
             const record = {
                 harness: 'opencode-eval',
