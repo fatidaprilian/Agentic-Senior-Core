@@ -20,13 +20,19 @@ function run(data) {
   const workspaceRoot = resolveWorkspaceRoot(data);
   const toolName = data.tool_name || '';
   const toolInput = data.tool_input || {};
+  const isShell = toolName === 'Shell' || toolName === 'Bash';
+  const command = isShell ? (toolInput.command || toolInput.cmd || '') : '';
+  const sessionId = data.conversation_id || data.session_id || '';
+  const transcriptPath = data.transcript_path || '';
   const res = evaluatePreTool({
     toolName,
     toolInput,
-    command: '',
+    command,
     workspaceRoot,
-    isShell: false,
+    isShell,
     host: 'cursor',
+    sessionId,
+    transcriptPath,
   });
 
   if (res.action === 'deny') {
@@ -39,6 +45,11 @@ function run(data) {
     process.stdout.write(JSON.stringify({
       permission: 'allow',
       agent_message: res.reason,
+    }) + '\n');
+  } else if (res.action === 'allow' && res.rewrittenCommand) {
+    process.stdout.write(JSON.stringify({
+      permission: 'allow',
+      updated_input: Object.assign({}, toolInput, { command: res.rewrittenCommand }),
     }) + '\n');
   } else {
     process.stdout.write(JSON.stringify({ permission: 'allow' }) + '\n');

@@ -107,7 +107,9 @@ function allowStop(workspaceRoot) {
 }
 
 function isInspectionCommand(cmd) {
-  const unascx = (cmd || '').trim().toLowerCase().replace(/^ascx\s+/, '');
+  const trimmed = (cmd || '').trim().toLowerCase();
+  if (/^ascx\s+inspect\b/.test(trimmed)) return true;
+  const unascx = trimmed.replace(/^ascx\s+(?:--budget=(?:short|medium|long)\s+)?/, '');
   return /^(?:git\s+status|git\s+diff|dir|ls|pwd|cd|echo|cat|type)\b/i.test(unascx);
 }
 

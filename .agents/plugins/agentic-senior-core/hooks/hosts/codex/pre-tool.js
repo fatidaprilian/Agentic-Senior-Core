@@ -21,7 +21,18 @@ function run(data) {
     ? toolInput
     : (toolInput.command || toolInput.cmd || '');
 
-  const res = evaluatePreTool({ toolName, toolInput, command, workspaceRoot, isShell, host: 'codex' });
+  const sessionId = data.session_id || data.thread_id || '';
+  const transcriptPath = data.transcript_path || '';
+  const res = evaluatePreTool({
+    toolName,
+    toolInput,
+    command,
+    workspaceRoot,
+    isShell,
+    host: 'codex',
+    sessionId,
+    transcriptPath,
+  });
 
   if (res.action === 'deny' || res.action === 'force_ask') {
     process.stdout.write(JSON.stringify({
@@ -36,6 +47,14 @@ function run(data) {
       hookSpecificOutput: {
         hookEventName: 'PreToolUse',
         additionalContext: res.reason,
+      },
+    }) + '\n');
+  } else if (res.action === 'allow' && res.rewrittenCommand) {
+    const baseInput = toolInput && typeof toolInput === 'object' ? toolInput : {};
+    process.stdout.write(JSON.stringify({
+      hookSpecificOutput: {
+        hookEventName: 'PreToolUse',
+        updatedInput: Object.assign({}, baseInput, { command: res.rewrittenCommand }),
       },
     }) + '\n');
   }

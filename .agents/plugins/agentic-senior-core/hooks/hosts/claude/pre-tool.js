@@ -17,7 +17,16 @@ function run(data) {
   const isShell = toolName === 'Bash' || toolName === 'PowerShell';
   const command = toolInput.command || '';
 
-  const res = evaluatePreTool({ toolName, toolInput, command, workspaceRoot, isShell, host: 'claude' });
+  const res = evaluatePreTool({
+    toolName,
+    toolInput,
+    command,
+    workspaceRoot,
+    isShell,
+    host: 'claude',
+    sessionId: data.session_id || '',
+    transcriptPath: data.transcript_path || '',
+  });
 
   if (res.action === 'deny') {
     process.stdout.write(JSON.stringify({
@@ -40,6 +49,14 @@ function run(data) {
       hookSpecificOutput: {
         hookEventName: 'PreToolUse',
         additionalContext: res.reason,
+      },
+    }) + '\n');
+  } else if (res.action === 'allow' && res.rewrittenCommand) {
+    process.stdout.write(JSON.stringify({
+      hookSpecificOutput: {
+        hookEventName: 'PreToolUse',
+        permissionDecision: 'allow',
+        updatedInput: Object.assign({}, toolInput, { command: res.rewrittenCommand }),
       },
     }) + '\n');
   }

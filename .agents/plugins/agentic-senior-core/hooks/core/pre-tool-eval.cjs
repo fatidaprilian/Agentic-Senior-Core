@@ -11,6 +11,10 @@ const {
   trackRecentPreToolHit,
   resolvePendingPreToolHits,
 } = require('./evidence-store.cjs');
+const {
+  resolveSessionBudgetState,
+  evaluateCommandRewrite,
+} = require('./context-budget.cjs');
 
 let knownDuplicates = new Set();
 let reviewDuplicates = new Set();
@@ -560,11 +564,45 @@ function loadAllowlist(workspaceRoot) {
   return allowed;
 }
 
+function maybeAttachAutoWrap(decision, { isShell, command, workspaceRoot, sessionId, transcriptPath }) {
+  if (!decision || decision.action !== 'allow' || !isShell || !command) {
+    return decision;
+  }
+  const budget = resolveSessionBudgetState({
+    workspaceRoot,
+    sessionId,
+    transcriptPath,
+    increment: true,
+  });
+  const rewrite = evaluateCommandRewrite({
+    command,
+    budgetPhase: budget.phase,
+    env: process.env,
+  });
+  if (rewrite.rewrite) {
+    return {
+      action: 'allow',
+      rewrittenCommand: rewrite.rewrittenCommand,
+      budgetPhase: rewrite.budgetPhase,
+    };
+  }
+  return decision;
+}
+
 /**
  * Evaluates a tool invocation and returns a pure decision object.
- * @returns {{ action: 'allow'|'deny'|'ask'|'force_ask'|'advisory', reason?: string }}
+ * @returns {{ action: 'allow'|'deny'|'ask'|'force_ask'|'advisory', reason?: string, rewrittenCommand?: string, budgetPhase?: string }}
  */
-function evaluatePreTool({ toolName = '', toolInput = {}, command = '', workspaceRoot = process.cwd(), isShell = false, host = '' }) {
+function evaluatePreTool({
+  toolName = '',
+  toolInput = {},
+  command = '',
+  workspaceRoot = process.cwd(),
+  isShell = false,
+  host = '',
+  sessionId = '',
+  transcriptPath = '',
+}) {
   const allowlistHintPath = path.join(getProjectConfigDir(workspaceRoot), 'dependency-allowlist.json');
   let added = [];
 
@@ -677,7 +715,7 @@ function evaluatePreTool({ toolName = '', toolInput = {}, command = '', workspac
   }
 
   if (added.length === 0) {
-    return { action: 'allow' };
+    return maybeAttachAutoWrap({ action: 'allow' }, { isShell, command, workspaceRoot, sessionId, transcriptPath });
   }
 
   const allowlist = loadAllowlist(workspaceRoot);
@@ -730,7 +768,7 @@ function evaluatePreTool({ toolName = '', toolInput = {}, command = '', workspac
   }
 
   resolvePendingPreToolHits(workspaceRoot, { category: 'dep-install', outcome: 'confirmed_fix', host });
-  return { action: 'allow' };
+  return maybeAttachAutoWrap({ action: 'allow' }, { isShell, command, workspaceRoot, sessionId, transcriptPath });
 }
 
 module.exports = {

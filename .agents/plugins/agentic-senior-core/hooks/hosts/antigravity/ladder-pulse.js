@@ -6,6 +6,8 @@ const { readStdinJson } = require('../../core/io.cjs');
 const { getThresholds } = require('../../constants.cjs');
 const { resolveWorkspaceRoot, makeSystemMessageStep } = require('../../path-util.cjs');
 const { scanComponentRegistry } = require('../../component-registry.cjs');
+const { buildSessionLedgerSection } = require('../../core/pins.cjs');
+const { resolveSessionBudgetState } = require('../../core/context-budget.cjs');
 const {
   retrieveScopedPreferences,
   touchMatchedRules,
@@ -164,6 +166,16 @@ function run(payload) {
       const parts = [];
       if (shouldPulse) {
         parts.push('**ASC LADDER PULSE**: Review the 1-6 decision ladder before writing new abstractions. Document deferred debt if taking shortcuts.\n\n' + SECURITY_REMINDER);
+        const budget = resolveSessionBudgetState({
+          workspaceRoot,
+          sessionId: (payload && payload.conversationId) || '',
+          transcriptPath,
+          increment: false,
+        });
+        if (budget.phase === 'long' && !turnInfo.rawTranscript.includes('ASC SESSION LEDGER')) {
+          const ledger = buildSessionLedgerSection(workspaceRoot);
+          if (ledger) parts.push(ledger);
+        }
       }
       if (shouldInjectRegistry) {
         const registry = scanComponentRegistry(workspaceRoot);

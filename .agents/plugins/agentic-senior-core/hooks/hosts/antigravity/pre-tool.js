@@ -16,11 +16,28 @@ function run(data) {
   const toolName = data.toolCall ? (data.toolCall.name || '') : (data.tool_name || '');
   const toolInput = data.toolCall ? (data.toolCall.args || {}) : (data.tool_input || {});
   const isShell = ['run_command', 'run_shell_command', 'terminal', 'execute_command', 'Bash'].includes(toolName);
-  const command = toolInput.CommandLine || toolInput.command || toolInput.cmd || toolInput.commandLine || toolInput.script || '';
+  const cmdKey = ['CommandLine', 'command', 'cmd', 'commandLine', 'script'].find((k) => typeof toolInput[k] === 'string') || 'CommandLine';
+  const command = toolInput[cmdKey] || '';
 
-  const res = evaluatePreTool({ toolName, toolInput, command, workspaceRoot, isShell, host: 'antigravity' });
+  const res = evaluatePreTool({
+    toolName,
+    toolInput,
+    command,
+    workspaceRoot,
+    isShell,
+    host: 'antigravity',
+    sessionId: data.conversationId || '',
+    transcriptPath: data.transcriptPath || '',
+  });
   if (res.action === 'allow') {
-    process.stdout.write(JSON.stringify({ decision: 'allow' }) + '\n');
+    if (res.rewrittenCommand) {
+      process.stdout.write(JSON.stringify({
+        decision: 'allow',
+        overwrite: { [cmdKey]: res.rewrittenCommand },
+      }) + '\n');
+    } else {
+      process.stdout.write(JSON.stringify({ decision: 'allow' }) + '\n');
+    }
   } else if (res.action === 'advisory') {
     process.stdout.write(JSON.stringify({ decision: 'allow', reason: res.reason }) + '\n');
   } else {
