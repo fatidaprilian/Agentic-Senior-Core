@@ -1,10 +1,14 @@
 #!/usr/bin/env node
 import { exit, stderr, stdout } from 'node:process';
 
+import { runAscxInspect } from '../lib/cli/ascx/inspect.mjs';
 import { runAscx } from '../lib/cli/ascx/runtime.mjs';
 
 async function main() {
-  const result = await runAscx(process.argv.slice(2));
+  const args = process.argv.slice(2);
+  const result = args[0] === 'inspect'
+    ? await runAscxInspect(args.slice(1))
+    : await runAscx(args);
 
   if (result.stdout) {
     stdout.write(result.stdout);
