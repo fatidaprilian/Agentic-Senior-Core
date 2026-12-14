@@ -1,5 +1,12 @@
 # Changelog
 
+## 6.30.2
+
+### Changed & Fixed
+- **Full surgical `asc uninstall` (`lib/cli/commands/uninstall.mjs`, `lib/cli/commands/global.mjs`)**: Added `--global` (`--<target>` across all 12 global hosts plus `--git-hook`), `--all`, `--purge-data`, `--help`, and `REPOSITORY_ROOT` protection while keeping bare `asc uninstall` workspace-scoped. Tightened `isAscOwnedFile` to strip stacked YAML frontmatter and require ownership headers, cleanly removed only ASC entries from shared `skills/` folders, Cursor/Codex hook JSONs, `~/.codex/config.toml`, `~/.agents/plugins/marketplace.json`, and `git config --global core.hooksPath` (when pointing at `~/.asc/global-hooks`), and retired legacy `scripts/uninstall.js`.
+- **Surgical global & workspace installers (`lib/cli/commands/global.mjs`, `lib/cli/commands/adapter.mjs`)**: Preserved custom skills in shared `.opencode/skills`, `.roo/skills`, and `.kilo/skills` directories, preserved sibling plugins and `marketplace.json` entries under `~/.agents/plugins/`, removed only ASC-owned hooks from `~/.gemini/antigravity-cli/hooks.json` and only ASC skill folders (`asc`/`asc-*`) from `~/.codex/skills` and `~/.agents/skills`, and added overwrite warnings when overwriting existing non-ASC `~/.codex/AGENTS.md` or `~/.config/opencode/AGENTS.md`.
+- **Docs & tests (`README.md`, `docs/INSTALLATION.md`, `bin/agentic-senior-core.js`, `tests/uninstall.test.mjs`)**: Documented workspace, global, and `--purge-data` uninstall flows alongside CLI help and added regression coverage.
+
 ## 6.30.1
 
 ### Fixed

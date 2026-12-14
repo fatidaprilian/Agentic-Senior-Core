@@ -1,6 +1,6 @@
 {
   "name": "@ryuenn3123/agentic-senior-core",
-  "version": "6.30.1",
+  "version": "6.30.2",
   "type": "module",
   "description": "Agentic Senior Core: Universal AI coding rules and workflows. Write code like a staff engineer, not a junior.",
   "bin": {
@@ -16,7 +16,6 @@
     "gemini-extension.json",
     "plugin.yaml",
     "__init__.py",
-    "scripts/uninstall.js",
     "scripts/postinstall.mjs",
     "README.md",
     "LICENSE",

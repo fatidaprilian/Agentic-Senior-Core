@@ -42,7 +42,7 @@ function printUsage() {
   console.log('  insights          Inspect 3-bucket gate rates, verification stats, --anonymize, and --scout-payload');
   console.log('  learn             Manage learning (status/record/override/shadow/stage/candidates/approve/reject/promote/dismiss/off/on/clear)');
   console.log('  install-git-hook  Install Git pre-commit hook for duplicate code enforcement');
-  console.log('  uninstall         Remove ASC adapter files and git hooks from this project');
+  console.log('  uninstall         Remove ASC workspace adapters, global installs (--global/--all), or state (--purge-data)');
   console.log('  clean             Remove v4 per-project artifacts');
   console.log('  preview           Render zero-dependency multi-browser snapshot or preview');
   console.log('  --version         Show version');

@@ -51,6 +51,17 @@ asc global --all
 asc global --with-git-hook   # opt-in global pre-commit hook (~/.asc/global-hooks/pre-commit)
 ```
 
+> [!WARNING]
+> **Global shared-file writes:** `asc global --codex` and `asc global --opencode` overwrite `~/.codex/AGENTS.md` and `~/.config/opencode/AGENTS.md` (the CLI prints a warning when replacing an existing non-ASC file), and `asc global --with-git-hook` sets `git config --global core.hooksPath`. All other global targets (including Antigravity plugins, Claude, Cursor hooks merge, Roo, Kilo, and Copilot) write only to isolated `agentic-senior-core` paths or merge cleanly without touching `~/.gemini/GEMINI.md` or your existing skills/rules.
+
+### Uninstalling
+
+```bash
+asc uninstall --all               # Remove workspace adapters, global installs, and global git hooks
+asc uninstall --all --purge-data  # Also remove out-of-repo preferences, evidence, and tee cache
+npm uninstall -g @ryuenn3123/agentic-senior-core
+```
+
 **[Full Installation Guide](docs/INSTALLATION.md)** for Windows, macOS/Linux, Trust Review in Codex CLI, and per-host details.
 
 ---

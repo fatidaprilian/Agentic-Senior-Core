@@ -358,6 +358,13 @@ Most IDE tools also support user-level rules that apply to **every project** —
 asc global --all
 ```
 
+> [!WARNING]
+> **Global shared-file behavior before running `asc global`:**
+> - **Overwritten shared files:** `--codex` overwrites `~/.codex/AGENTS.md` and `--opencode` overwrites `~/.config/opencode/AGENTS.md` (back up custom global instructions first; the CLI warns if an existing non-ASC file is replaced).
+> - **Merged shared configs (existing entries preserved):** `~/.cursor/hooks.json`, `~/.codex/config.toml`, and `~/.agents/plugins/marketplace.json`.
+> - **Global Git config (opt-in `--with-git-hook` only):** sets `git config --global core.hooksPath` to `~/.asc/global-hooks` (delegates to local repo hooks first).
+> - **Isolated paths (no user file overwrites):** Antigravity installs into `~/.gemini/config/plugins/agentic-senior-core/` and `~/.gemini/antigravity-cli/plugins/agentic-senior-core/` and does **not** touch `~/.gemini/GEMINI.md`; Claude, Cline, Roo, Kilo, Kiro, OpenHands, Windsurf (skips existing legacy `global_rules.md`), and Copilot use dedicated `agentic-senior-core` files or skill subfolders.
+
 | Tool | Global location | Notes |
 |------|----------------|-------|
 | Google Antigravity (2.0, IDE, CLI) | `~/.gemini/config/plugins/...` and `~/.gemini/antigravity-cli/plugins/...` | Plugin bundle (skills, hooks, rules) |
@@ -388,3 +395,32 @@ npm install -g @ryuenn3123/agentic-senior-core@latest
 ```
 
 Terminal agent plugins pick up the new version automatically on next session. Global installs and IDE adapter files are static copies — after updating, re-run `asc global --all` once and `asc adapter --all` in each project that uses per-project files. (Aider's `read:` pointer and Kilo's `kilo.jsonc` path variant auto-update — nothing to re-run.)
+
+### Uninstalling
+
+Remove ASC cleanly without touching custom rules, hooks, or skills from other tools:
+
+```bash
+# Preview what would be removed first
+asc uninstall --all --dry-run
+
+# Remove workspace adapter files & git hooks in the current project
+asc uninstall
+
+# Remove all global host installs & ~/.asc/global-hooks (preserves preferences/cache)
+asc uninstall --global
+
+# Or target a single global host
+asc uninstall --global --antigravity   # or --opencode, --codex, --cursor, --claude, ...
+
+# Remove workspace adapters, all global installs, and out-of-repo ASC state
+asc uninstall --all --purge-data
+
+# Finally remove the CLI package (and any marketplace-managed plugins if used)
+npm uninstall -g @ryuenn3123/agentic-senior-core
+```
+
+If you installed via native plugin marketplaces or configured manual rule hosts:
+- **Claude Code marketplace**: `claude plugin uninstall agentic-senior-core@agentic-senior-core`
+- **Codex CLI marketplace**: `codex plugin uninstall agentic-senior-core`
+- **Manual rules**: remove ASC text from Cursor User Rules, Zed Rules Library, Continue `config.yaml`, or the `read:` line in `~/.aider.conf.yml`.
