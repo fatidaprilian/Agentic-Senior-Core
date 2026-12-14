@@ -214,6 +214,8 @@ describe('ASC Uninstaller (Workspace, Global, Surgical Preservation & Data Purge
       const agentsAsc = path.join(tmpHome, '.agents', 'plugins', 'agentic-senior-core', '.codex-plugin', 'plugin.json');
       const agentsMarketplace = path.join(tmpHome, '.agents', 'plugins', 'marketplace.json');
       const codexToml = path.join(tmpHome, '.codex', 'config.toml');
+      const codexLegacyHooks = path.join(tmpHome, '.codex', 'hooks.json');
+      const agyCliLegacyHooks = path.join(tmpHome, '.gemini', 'antigravity-cli', 'hooks.json');
       await fs.mkdir(path.dirname(codexDirect), { recursive: true });
       await fs.mkdir(path.dirname(agentsAsc), { recursive: true });
       await fs.mkdir(path.dirname(agentsMarketplace), { recursive: true });
@@ -228,6 +230,24 @@ describe('ASC Uninstaller (Workspace, Global, Surgical Preservation & Data Purge
       await fs.writeFile(
         codexToml,
         'model = "gpt-5"\n\n[hooks.state]\nhash = "abc"\n\n[plugins."agentic-senior-core"]\nenabled = true\n\n[marketplaces."agentic-senior-core-marketplace"]\nsource = "local"\n',
+        'utf8'
+      );
+      await fs.writeFile(
+        codexLegacyHooks,
+        JSON.stringify({
+          hooks: {
+            SessionStart: [
+              { command: 'node /other-plugin/session-start.js' },
+              { hooks: [] },
+              { command: 'node /repo/hooks/hosts/codex/session-start.js' },
+            ],
+          },
+        }),
+        'utf8'
+      );
+      await fs.writeFile(
+        agyCliLegacyHooks,
+        JSON.stringify({ 'agentic-senior-core': { Stop: [] }, 'sibling-cli-plugin': { PreToolUse: [] } }),
         'utf8'
       );
 
@@ -287,11 +307,20 @@ describe('ASC Uninstaller (Workspace, Global, Surgical Preservation & Data Purge
       assert.equal(await exists(agyIde), false);
       assert.equal(await exists(agyCli), false);
       assert.deepEqual(JSON.parse(await fs.readFile(agyLegacyGlobalHooks, 'utf8')), { 'other-plugin': { Stop: [] } });
+      assert.deepEqual(JSON.parse(await fs.readFile(agyCliLegacyHooks, 'utf8')), { 'sibling-cli-plugin': { PreToolUse: [] } });
       assert.equal(await exists(claudeManifest), false);
       assert.equal(await exists(codexRules), false);
       assert.equal(await exists(codexDirect), false);
       assert.equal(await exists(agentsAsc), false);
       assert.deepEqual(JSON.parse(await fs.readFile(agentsMarketplace, 'utf8')), { plugins: [{ name: 'keep-me' }] });
+      assert.deepEqual(JSON.parse(await fs.readFile(codexLegacyHooks, 'utf8')), {
+        hooks: {
+          SessionStart: [
+            { command: 'node /other-plugin/session-start.js' },
+            { hooks: [] },
+          ],
+        },
+      });
 
       const cleanedToml = await fs.readFile(codexToml, 'utf8');
       assert.match(cleanedToml, /model = "gpt-5"/);
