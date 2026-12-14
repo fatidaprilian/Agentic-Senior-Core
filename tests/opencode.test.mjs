@@ -182,10 +182,16 @@ describe('OpenCode Native Plugin, Rules & Skills Integration', () => {
       await registered.session.context(contextEv);
       assert.match(contextEv.system[0].text, /ASC Codebase Profile: ts/);
 
-      const compactEv = { system: [], messages: [], options: {} };
+      const compactEv = {
+        system: [{ type: 'text', text: '# Agentic Senior Core\nExisting AGENTS.md rules' }],
+        messages: [],
+        options: {},
+      };
       await registered.session.compaction(compactEv);
-      assert.equal(compactEv.system[0].type, 'text');
-      assert.match(compactEv.system[0].text, /Persisted Context/);
+      assert.equal(compactEv.system.length, 2, 'Compaction hook must still append ledger when AGENTS.md is already in event.system');
+      assert.equal(compactEv.system[1].type, 'text');
+      assert.match(compactEv.system[1].text, /Persisted Context/);
+      assert.match(compactEv.system[1].text, /\[ASC SESSION LEDGER/);
 
       // Official V2 execute.before receives arguments on event.input
       assert.throws(

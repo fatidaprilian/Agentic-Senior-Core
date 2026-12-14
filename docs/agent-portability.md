@@ -64,7 +64,7 @@ ASC classifies hosts into 4 explicit capability tiers so fallback limiting is cl
 | Host | Auto-wrap rewrite | Compaction ledger | Notes & limits |
 |---|---|---|---|
 | Claude Code | `PreToolUse` (`updatedInput.command`) | `PreCompact` + `SessionStart` (`source === 'compact'`) | Requires `ascx` on `PATH`; skips `short` sessions and piped commands |
-| Google Antigravity | `PreToolUse` (`overwrite.CommandLine`) | `PreInvocation` (`ladder-pulse.js`) | Compaction ledger attaches on step reset / `long` phase |
+| Google Antigravity | `PreToolUse` (`overwrite.CommandLine`) | `PreInvocation` (`ladder-pulse.js`) | Compaction recovery triggers after transcript CHECKPOINT / long phase |
 | OpenCode V2 | `shell.hook("create.before")` (`event.command`) + `tool.hook("execute.before")` (`event.input`) | `session.hook("compaction")` (`event.system`) | Global and project plugins share `id: "agentic-senior-core"`; piped shell commands stay untouched |
 | Codex CLI | `PreToolUse` (`updatedInput.command`) | `SessionStart` (`source === 'compact'`) | Respects Codex 4,000-char `additionalContextLimit` (capped at 3,900 chars) |
 | Cursor | `preToolUse` (`updated_input.command` for `Shell`/`Bash`) | `sessionStart` | Default `.cursor/hooks.json` routes `Shell` through `beforeShellExecution`, which supports allow/ask/deny without command rewrite |

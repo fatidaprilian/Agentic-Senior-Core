@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const currentFilePath = fileURLToPath(import.meta.url);
@@ -1350,6 +1350,128 @@ describe('Antigravity Hooks Schema & Runtime Contracts', () => {
       if (prevCfgHome === undefined) delete process.env.ASC_CONFIG_HOME;
       else process.env.ASC_CONFIG_HOME = prevCfgHome;
       await fs.rm(tmpDir, { recursive: true, force: true });
+      await fs.rm(tmpCfgHome, { recursive: true, force: true });
+    }
+  });
+
+  it('PreInvocation ladder-pulse recovers post-compaction after transcript CHECKPOINT without pre-compaction suppression', async () => {
+    const pulseScript = path.join(pluginRoot, 'hooks', 'ladder-pulse.js');
+    const pathUtil = (await import('node:module')).createRequire(import.meta.url)('../.agents/plugins/agentic-senior-core/hooks/path-util.cjs');
+
+    const tmpRepo = await fs.mkdtemp(path.join(os.tmpdir(), 'agy-compact-repo-'));
+    const tmpCfgHome = await fs.mkdtemp(path.join(os.tmpdir(), 'agy-compact-cfg-'));
+    const prevCfgHome = process.env.ASC_CONFIG_HOME;
+
+    try {
+      process.env.ASC_CONFIG_HOME = tmpCfgHome;
+      execFileSync('git', ['init', '-q'], { cwd: tmpRepo });
+      await fs.writeFile(path.join(tmpRepo, 'app.js'), 'export const v = 1;\n', 'utf8');
+
+      const transcriptPath = path.join(tmpRepo, 'transcript.jsonl');
+      await fs.writeFile(
+        transcriptPath,
+        JSON.stringify({
+          step_index: 0,
+          type: 'SYSTEM_MESSAGE',
+          content: '[ASC SESSION LEDGER: factual state only, never raw stdout]\nModified paths: ?? old.js',
+        }) + '\n' + JSON.stringify({
+          step_index: 1,
+          type: 'GENERIC',
+          content: 'file content mentioning [ASC SESSION LEDGER] inside tool output',
+        }) + '\n' + JSON.stringify({
+          step_index: 2,
+          type: 'USER_INPUT',
+          content: 'Continue fixing app.js',
+        }) + '\n' + JSON.stringify({
+          step_index: 3,
+          source: 'SYSTEM',
+          type: 'CHECKPOINT',
+          content: '# Resuming from a compaction',
+        }) + '\n',
+        'utf8'
+      );
+
+      const res1 = spawnSync(process.execPath, [pulseScript], {
+        cwd: pluginRoot,
+        env: { ...process.env, ASC_CONFIG_HOME: tmpCfgHome },
+        input: JSON.stringify({
+          invocationNum: 1,
+          conversationId: 'agy-compact-test',
+          workspacePaths: [tmpRepo],
+          transcriptPath,
+          lastUserInput: 'Continue fixing app.js',
+        }),
+        encoding: 'utf8',
+      });
+      assert.equal(res1.status, 0);
+      const out1 = JSON.parse(res1.stdout.trim());
+      assert.ok(Array.isArray(out1.injectSteps) && out1.injectSteps.length === 1);
+      const injectedText = out1.injectSteps[0].systemMessage.systemMessage;
+      assert.match(injectedText, /\[ASC SECURITY PIN/);
+      assert.match(injectedText, /\[ASC SESSION LEDGER/);
+      assert.match(injectedText, /app\.js/);
+
+      const budgetFile = path.join(pathUtil.getProjectConfigDir(tmpRepo), 'session-budget', 'agy-compact-test.json');
+      const savedBudget = JSON.parse(await fs.readFile(budgetFile, 'utf8'));
+      assert.equal(savedBudget.compacted, true);
+
+      await fs.appendFile(
+        transcriptPath,
+        JSON.stringify({
+          step_index: 4,
+          type: 'SYSTEM_MESSAGE',
+          content: injectedText,
+        }) + '\n',
+        'utf8'
+      );
+
+      const res2 = spawnSync(process.execPath, [pulseScript], {
+        cwd: pluginRoot,
+        env: { ...process.env, ASC_CONFIG_HOME: tmpCfgHome },
+        input: JSON.stringify({
+          invocationNum: 2,
+          conversationId: 'agy-compact-test',
+          workspacePaths: [tmpRepo],
+          transcriptPath,
+          lastUserInput: 'Continue fixing app.js',
+        }),
+        encoding: 'utf8',
+      });
+      assert.equal(res2.status, 0);
+      assert.deepEqual(JSON.parse(res2.stdout.trim()), {});
+
+      await fs.appendFile(
+        transcriptPath,
+        JSON.stringify({
+          step_index: 5,
+          source: 'SYSTEM',
+          type: 'CHECKPOINT',
+          content: '# Resuming from a second compaction',
+        }) + '\n',
+        'utf8'
+      );
+
+      const res3 = spawnSync(process.execPath, [pulseScript], {
+        cwd: pluginRoot,
+        env: { ...process.env, ASC_CONFIG_HOME: tmpCfgHome },
+        input: JSON.stringify({
+          invocationNum: 4,
+          conversationId: 'agy-compact-test',
+          workspacePaths: [tmpRepo],
+          transcriptPath,
+          lastUserInput: 'Continue fixing app.js',
+        }),
+        encoding: 'utf8',
+      });
+      assert.equal(res3.status, 0);
+      const out3 = JSON.parse(res3.stdout.trim());
+      assert.ok(Array.isArray(out3.injectSteps) && out3.injectSteps.length === 1);
+      assert.match(out3.injectSteps[0].systemMessage.systemMessage, /\[ASC SECURITY PIN/);
+      assert.match(out3.injectSteps[0].systemMessage.systemMessage, /\[ASC SESSION LEDGER/);
+    } finally {
+      if (prevCfgHome === undefined) delete process.env.ASC_CONFIG_HOME;
+      else process.env.ASC_CONFIG_HOME = prevCfgHome;
+      await fs.rm(tmpRepo, { recursive: true, force: true });
       await fs.rm(tmpCfgHome, { recursive: true, force: true });
     }
   });

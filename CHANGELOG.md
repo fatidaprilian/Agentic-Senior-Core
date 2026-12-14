@@ -1,5 +1,15 @@
 # Changelog
 
+## 6.30.1
+
+### Fixed
+- **Antigravity post-compaction recovery**: Updated `hooks/hosts/antigravity/ladder-pulse.js` to detect append-only `CHECKPOINT` compaction boundaries in `transcript.jsonl`, re-inject `buildCompactionRecoveryBlock` even when an earlier pre-compaction ledger exists, mark `session-budget` as compacted, and skip `GENERIC` tool entries when checking prior injection (with regression coverage in `tests/antigravity-hooks.test.mjs`).
+- **OpenCode compaction ledger deduplication**: Fixed `injectSystemContext` in `lib/opencode-plugin/agentic-senior-core.js` so `COMPACTION_PIN` deduplicates against `ASC SESSION LEDGER` instead of `Agentic Senior Core`, preventing `AGENTS.md` headers from suppressing ledger injection during compaction (verified via live OpenCode auto-compaction smoke run and `tests/opencode.test.mjs`).
+- **Skill pressure claim-eval grader**: Updated `evaluateClaimVariant` in `benchmarks/harness/skill-pressure.mjs` to strip JS line and block comments before checking `/FOR UPDATE/i`, with regression coverage in `tests/host-parity.test.mjs`.
+
+### Benchmarks
+- **Wave 4 PR closure (`benchmarks/RESULTS.md`)**: Recorded live OpenCode auto-compaction proof (`22000` input limit), calibrated `R1: claim-eval` on `agentrouter/deepseek-v4.1-flash`, AgentRouter `S3: copy-slop` upstream filter block telemetry, and paired `agy` `S3: copy-slop` results.
+
 ## 6.30.0
 
 ### Added & Refined

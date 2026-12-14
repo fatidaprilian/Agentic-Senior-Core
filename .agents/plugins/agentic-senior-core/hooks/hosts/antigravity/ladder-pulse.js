@@ -6,7 +6,7 @@ const { readStdinJson } = require('../../core/io.cjs');
 const { getThresholds } = require('../../constants.cjs');
 const { resolveWorkspaceRoot, makeSystemMessageStep } = require('../../path-util.cjs');
 const { scanComponentRegistry } = require('../../component-registry.cjs');
-const { buildSessionLedgerSection } = require('../../core/pins.cjs');
+const { buildSessionLedgerSection, buildCompactionRecoveryBlock } = require('../../core/pins.cjs');
 const { resolveSessionBudgetState } = require('../../core/context-budget.cjs');
 const {
   retrieveScopedPreferences,
@@ -26,6 +26,9 @@ function readTranscriptTurnInfo(transcriptPath) {
     hasPlannerResponseSinceLastUserInput: false,
     hasPulseSinceLastUserInput: false,
     hasRegistryInTranscript: false,
+    hasCompactionCheckpoint: false,
+    hasLedgerSinceLastCheckpoint: false,
+    hasRecoverySinceLastCheckpoint: false,
     stepsSinceLastPulse: Infinity,
     editedFilePaths: [],
     rawTranscript: '',
@@ -40,6 +43,7 @@ function readTranscriptTurnInfo(transcriptPath) {
     const lines = raw.split('\n').filter(Boolean);
     let startIdx = 0;
     let lastPulseLineIdx = -1;
+    let lastCheckpointIdx = -1;
     const parsedSteps = new Array(lines.length);
     for (let i = 0; i < lines.length; i++) {
       let step = null;
@@ -48,8 +52,24 @@ function readTranscriptTurnInfo(transcriptPath) {
       if (lines[i].includes('ASC LADDER PULSE')) {
         lastPulseLineIdx = i;
       }
+      if (step && step.type === 'CHECKPOINT') {
+        lastCheckpointIdx = i;
+      }
       if (step && step.type === 'USER_INPUT') {
         startIdx = i + 1;
+      }
+    }
+    info.hasCompactionCheckpoint = lastCheckpointIdx !== -1;
+    const postStartIdx = lastCheckpointIdx !== -1 ? lastCheckpointIdx + 1 : 0;
+    for (let i = postStartIdx; i < lines.length; i++) {
+      const step = parsedSteps[i];
+      if (!step || step.type !== 'SYSTEM_MESSAGE') continue;
+      const msg = String(step.content || '');
+      if (msg.includes('[ASC SESSION LEDGER')) {
+        info.hasLedgerSinceLastCheckpoint = true;
+        info.hasRecoverySinceLastCheckpoint = true;
+      } else if (msg.includes('[ASC SECURITY PIN')) {
+        info.hasRecoverySinceLastCheckpoint = true;
       }
     }
     if (lastPulseLineIdx !== -1) {
@@ -111,10 +131,16 @@ function run(payload) {
       hasPlannerResponseSinceLastUserInput: false,
       hasPulseSinceLastUserInput: false,
       hasRegistryInTranscript: false,
+      hasCompactionCheckpoint: false,
+      hasLedgerSinceLastCheckpoint: false,
+      hasRecoverySinceLastCheckpoint: false,
       stepsSinceLastPulse: Infinity,
       editedFilePaths: [],
       rawTranscript: '',
     };
+    const needsPostCompactionRecovery = hasTranscript
+      && turnInfo.hasCompactionCheckpoint
+      && !turnInfo.hasRecoverySinceLastCheckpoint;
 
     const isTurnStart = invNum === 0 || (hasTranscript && !turnInfo.hasPlannerResponseSinceLastUserInput);
     if (isTurnStart && promptHead) {
@@ -145,7 +171,7 @@ function run(payload) {
       }
     }
 
-    if (!isPulseSlot && !isUiTask && !scopedBlock) {
+    if (!isPulseSlot && !isUiTask && !scopedBlock && !needsPostCompactionRecovery) {
       process.stdout.write('{}\n');
       process.exit(0);
       return;
@@ -162,9 +188,19 @@ function run(payload) {
 
     const shouldInjectRegistry = isUiTask && !(hasTranscript && turnInfo.hasRegistryInTranscript);
 
-    if (shouldPulse || shouldInjectRegistry || scopedBlock) {
+    if (shouldPulse || shouldInjectRegistry || scopedBlock || needsPostCompactionRecovery) {
       const parts = [];
-      if (shouldPulse) {
+      if (needsPostCompactionRecovery) {
+        resolveSessionBudgetState({
+          workspaceRoot,
+          sessionId: (payload && payload.conversationId) || '',
+          transcriptPath,
+          increment: false,
+          markCompacted: true,
+        });
+        const recovery = buildCompactionRecoveryBlock(workspaceRoot);
+        if (recovery) parts.push(recovery);
+      } else if (shouldPulse) {
         parts.push('**ASC LADDER PULSE**: Review the 1-6 decision ladder before writing new abstractions. Document deferred debt if taking shortcuts.\n\n' + SECURITY_REMINDER);
         const budget = resolveSessionBudgetState({
           workspaceRoot,
@@ -172,7 +208,7 @@ function run(payload) {
           transcriptPath,
           increment: false,
         });
-        if (budget.phase === 'long' && !turnInfo.rawTranscript.includes('ASC SESSION LEDGER')) {
+        if (budget.phase === 'long' && !turnInfo.hasLedgerSinceLastCheckpoint) {
           const ledger = buildSessionLedgerSection(workspaceRoot);
           if (ledger) parts.push(ledger);
         }
