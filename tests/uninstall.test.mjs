@@ -358,6 +358,11 @@ describe('ASC Uninstaller (Workspace, Global, Surgical Preservation & Data Purge
     assert.equal(shouldUnsetGlobalHooksPath('c:\\users\\alice\\.asc\\global-hooks', winExpected), true);
     assert.equal(shouldUnsetGlobalHooksPath('C:/Users/Alice/.my-custom-hooks', winExpected), false);
     assert.equal(shouldUnsetGlobalHooksPath('', winExpected), false);
+
+    const posixExpected = '/home/alice/.asc/global-hooks';
+    assert.equal(shouldUnsetGlobalHooksPath('/home/alice/.asc/global-hooks/', posixExpected), true);
+    assert.equal(shouldUnsetGlobalHooksPath('/home/alice/.asc/global-hooks', posixExpected), true);
+    assert.equal(shouldUnsetGlobalHooksPath('/home/alice/.custom-hooks', posixExpected), false);
   });
 
   it('preserves out-of-repo ASC state unless --purge-data is passed', async () => {
