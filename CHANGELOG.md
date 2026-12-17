@@ -1,5 +1,13 @@
 # Changelog
 
+## 6.31.0
+
+### Added & Refined
+- **Cross-host `Stop` verification gate parity (`hooks/core/stop-eval.cjs`, `hooks/hosts/{antigravity,claude,codex,cursor}/stop-verify-gate.js`, `hooks/{hooks,codex-hooks}.json`, `lib/cli/commands/adapter.mjs`, `docs/agent-portability.md`)**: Extracted shared turn-verification evaluation into `stop-eval.cjs` and added `Stop` verification gates across Claude Code, Codex CLI, and Cursor (wiring Cursor shell/edit turn tracking and adapter generation), preventing agents from terminating after production code edits without running verification.
+- **Skill invocation telemetry (`hooks/core/{evidence-store,pre-tool-eval}.cjs`, `lib/cli/commands/insights.mjs`, `lib/{opencode,kilo}-plugin/agentic-senior-core.js`)**: Recorded `skill_invocation` events across command-hook hosts, OpenCode, and Kilo Code and surfaced top invoked skills in `asc insights` (`Skills:` summary).
+- **Methodology, prompt craft, long-session & Codex opt-in upgrades (`rules/agentic-senior-core.md`, `skills/{asc,asc-develop,asc-review,asc-test}/references/*.md`, `skills/asc-pentest/agents/openai.yaml`)**: Added no-op pruning, leading-word/positive prompting, and environment-first retro rules in `writing-skills.md`; explicit fresh-context-window subagent rule in `subagent-orchestration.md`; optional Two-Axis Review (`Standards` vs `Spec`) in `review-protocol.md`; vertical-slice TDD plus tautological-test, mock-drift, and SDK-seam rules in `tdd-cycle.md`; repro minimization, competing falsifiable hypotheses, `[DEBUG-<id>]` tagged logs, and flaky rate amplification in `systematic-debugging.md`; PR `Merge Danger` (`Door` + `Blast radius`) in `git-and-pr-writing.md`; Expand-Migrate-Contract wide-refactor exception and OS-temp long-session handoff in `execution-plans.md`; and Codex `agents/openai.yaml` (`allow_implicit_invocation: false`) for opt-in `asc-pentest`.
+- **Maintenance & tests (`tests/{claude-plugin,codex-plugin,cursor-hooks,evidence-learning,opencode,pentest-structure}.test.mjs`)**: Added regression coverage for cross-host `Stop` gates, `skill_invocation` telemetry, and `asc-pentest` Codex opt-in metadata, and removed unused `.mailmap`.
+
 ## 6.30.2
 
 ### Changed & Fixed
