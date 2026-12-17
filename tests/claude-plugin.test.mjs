@@ -35,6 +35,8 @@ describe('Claude Code Plugin, Marketplace & Hook Compliance', () => {
     assert.ok(parsed.hooks && typeof parsed.hooks === 'object');
     assert.ok(parsed.hooks.SessionStart[0].matcher.includes('fork'));
     assert.ok(parsed.hooks.PreToolUse.some((g) => String(g.matcher).includes('PowerShell')));
+    assert.ok(parsed.hooks.PreToolUse.some((g) => String(g.matcher) === 'Skill'));
+    assert.ok(Array.isArray(parsed.hooks.Stop) && parsed.hooks.Stop.length > 0, 'Claude hooks.json must define Stop');
 
     for (const [eventName, groups] of Object.entries(parsed.hooks)) {
       assert.ok(Array.isArray(groups), `${eventName} must be an array`);
@@ -377,6 +379,98 @@ describe('Claude Code Plugin, Marketplace & Hook Compliance', () => {
       assert.equal(await exists(path.join(tmpHome, '.codex', 'hooks.json')), false, 'Codex global must not duplicate ~/.codex/hooks.json alongside plugin hooks');
     } finally {
       await fs.rm(tmpHome, { recursive: true, force: true });
+    }
+  });
+
+  it('hooks/hosts/claude/stop-verify-gate.js enforces Verification/Self-Healing gates and pre-tool logs Skill invocations', async () => {
+    const stopScript = path.join(pluginRoot, 'hooks', 'hosts', 'claude', 'stop-verify-gate.js');
+    const preToolScript = path.join(pluginRoot, 'hooks', 'hosts', 'claude', 'pre-tool.js');
+    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'asc-claude-stop-ws-'));
+    const tmpCfgHome = await fs.mkdtemp(path.join(os.tmpdir(), 'asc-claude-stop-cfg-'));
+    const claudeEnv = { ...process.env, CLAUDE_PLUGIN_ROOT: pluginRoot, ASC_CONFIG_HOME: tmpCfgHome };
+    delete claudeEnv.PLUGIN_DATA;
+    delete claudeEnv.CODEX_HOME;
+    delete claudeEnv.COPILOT_PLUGIN_DATA;
+
+    try {
+      const srcFile = path.join(tmpDir, 'src', 'index.js');
+      const unverifiedTranscript = path.join(tmpDir, 'unverified.jsonl');
+      await fs.writeFile(unverifiedTranscript, [
+        JSON.stringify({ type: 'user', message: { role: 'user', content: 'Update index.js' } }),
+        JSON.stringify({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'tool_use', id: 'tu1', name: 'Edit', input: { file_path: srcFile, old_string: 'a', new_string: 'b' } }] } }),
+        JSON.stringify({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'tu1', content: 'ok' }] } }),
+      ].join('\n'), 'utf8');
+
+      const blockRes = spawnSync(process.execPath, [stopScript], {
+        env: claudeEnv,
+        input: JSON.stringify({ session_id: 'cs1', cwd: tmpDir, stop_hook_active: false, transcript_path: unverifiedTranscript }),
+        encoding: 'utf8',
+      });
+      assert.equal(blockRes.status, 0);
+      const blockOut = JSON.parse(blockRes.stdout.trim());
+      assert.equal(blockOut.decision, 'block');
+      assert.match(blockOut.reason, /\[ASC Verification Gate\]/);
+
+      const activeRes = spawnSync(process.execPath, [stopScript], {
+        env: claudeEnv,
+        input: JSON.stringify({ session_id: 'cs1', cwd: tmpDir, stop_hook_active: true, transcript_path: unverifiedTranscript }),
+        encoding: 'utf8',
+      });
+      assert.equal(activeRes.status, 0);
+      assert.equal(activeRes.stdout.trim(), '');
+
+      const failingTranscript = path.join(tmpDir, 'failing.jsonl');
+      await fs.writeFile(failingTranscript, [
+        JSON.stringify({ type: 'user', message: { role: 'user', content: 'Update index.js and test' } }),
+        JSON.stringify({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'tool_use', id: 'tu1', name: 'Edit', input: { file_path: srcFile, old_string: 'a', new_string: 'b' } }] } }),
+        JSON.stringify({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'tu1', content: 'ok' }] } }),
+        JSON.stringify({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'tool_use', id: 'tu2', name: 'Bash', input: { command: 'npm test' } }] } }),
+        JSON.stringify({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'tu2', is_error: true, content: 'Exit code 1' }] } }),
+      ].join('\n'), 'utf8');
+
+      const failRes = spawnSync(process.execPath, [stopScript], {
+        env: claudeEnv,
+        input: JSON.stringify({ session_id: 'cs2', cwd: tmpDir, stop_hook_active: false, transcript_path: failingTranscript }),
+        encoding: 'utf8',
+      });
+      assert.equal(failRes.status, 0);
+      const failOut = JSON.parse(failRes.stdout.trim());
+      assert.equal(failOut.decision, 'block');
+      assert.match(failOut.reason, /\[ASC Self-Healing Gate\]/);
+
+      const passingTranscript = path.join(tmpDir, 'passing.jsonl');
+      await fs.writeFile(passingTranscript, [
+        JSON.stringify({ type: 'user', message: { role: 'user', content: 'Update index.js and test' } }),
+        JSON.stringify({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'tool_use', id: 'tu1', name: 'Edit', input: { file_path: srcFile, old_string: 'a', new_string: 'b' } }] } }),
+        JSON.stringify({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'tu1', content: 'ok' }] } }),
+        JSON.stringify({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'tool_use', id: 'tu2', name: 'Bash', input: { command: 'npm test' } }] } }),
+        JSON.stringify({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'tu2', is_error: false, content: 'All tests passed' }] } }),
+      ].join('\n'), 'utf8');
+
+      const passRes = spawnSync(process.execPath, [stopScript], {
+        env: claudeEnv,
+        input: JSON.stringify({ session_id: 'cs3', cwd: tmpDir, stop_hook_active: false, transcript_path: passingTranscript }),
+        encoding: 'utf8',
+      });
+      assert.equal(passRes.status, 0);
+      assert.equal(passRes.stdout.trim(), '');
+
+      const skillRes = spawnSync(process.execPath, [preToolScript], {
+        env: claudeEnv,
+        input: JSON.stringify({
+          session_id: 'cs4',
+          cwd: tmpDir,
+          hook_event_name: 'PreToolUse',
+          tool_name: 'Skill',
+          tool_input: { skill: 'asc-ui' },
+        }),
+        encoding: 'utf8',
+      });
+      assert.equal(skillRes.status, 0);
+      assert.equal(skillRes.stdout.trim(), '');
+    } finally {
+      await fs.rm(tmpDir, { recursive: true, force: true });
+      await fs.rm(tmpCfgHome, { recursive: true, force: true });
     }
   });
 });

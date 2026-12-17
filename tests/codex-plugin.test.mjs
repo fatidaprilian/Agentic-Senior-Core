@@ -47,6 +47,7 @@ describe('Codex Plugin & Marketplace Support', () => {
     assert.equal(parsed.hooks.PreToolUse[0].matcher, 'apply_patch|Edit|Write');
     assert.equal(parsed.hooks.PreToolUse[1].matcher, 'Bash');
     assert.equal(parsed.hooks.PostToolUse[0].matcher, 'apply_patch|Edit|Write');
+    assert.ok(Array.isArray(parsed.hooks.Stop) && parsed.hooks.Stop.length > 0, 'Codex hooks must define Stop');
 
     for (const [eventName, groups] of Object.entries(parsed.hooks)) {
       assert.ok(Array.isArray(groups), `${eventName} must be an array`);
@@ -248,6 +249,105 @@ describe('Codex Plugin & Marketplace Support', () => {
       assert.ok(sessOut.hookSpecificOutput.additionalContext.length <= 3900);
       assert.match(sessOut.hookSpecificOutput.additionalContext, /\[ASC SESSION LEDGER/);
       assert.match(sessOut.hookSpecificOutput.additionalContext, /ascx inspect abcdef123456/);
+    } finally {
+      await fs.rm(tmpDir, { recursive: true, force: true });
+      await fs.rm(tmpCfgHome, { recursive: true, force: true });
+    }
+  });
+
+  it('hooks/hosts/codex/stop-verify-gate.js enforces Verification/Self-Healing gates on apply_patch turns', async () => {
+    const pluginDir = path.join(repositoryRoot, '.agents', 'plugins', 'agentic-senior-core');
+    const codexStop = path.join(pluginDir, 'hooks', 'hosts', 'codex', 'stop-verify-gate.js');
+    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'asc-codex-stop-ws-'));
+    const tmpCfgHome = await fs.mkdtemp(path.join(os.tmpdir(), 'asc-codex-stop-cfg-'));
+    const codexEnv = { ...process.env, PLUGIN_ROOT: pluginDir, ASC_CONFIG_HOME: tmpCfgHome };
+
+    try {
+      const unverifiedTranscript = path.join(tmpDir, 'rollout-unverified.jsonl');
+      await fs.writeFile(unverifiedTranscript, [
+        JSON.stringify({ type: 'event_msg', payload: { type: 'user_message', message: 'Patch app.ts' } }),
+        JSON.stringify({
+          type: 'response_item',
+          payload: {
+            type: 'custom_tool_call',
+            call_id: 'call_1',
+            name: 'apply_patch',
+            input: '*** Begin Patch\n*** Update File: src/app.ts\n@@\n+export const x = 1;\n*** End Patch',
+          },
+        }),
+      ].join('\n'), 'utf8');
+
+      const blockRes = spawnSync(process.execPath, [codexStop], {
+        env: codexEnv,
+        input: JSON.stringify({ cwd: tmpDir, stop_hook_active: false, transcript_path: unverifiedTranscript }),
+        encoding: 'utf8',
+      });
+      assert.equal(blockRes.status, 0);
+      const blockOut = JSON.parse(blockRes.stdout.trim());
+      assert.equal(blockOut.decision, 'block');
+      assert.match(blockOut.reason, /\[ASC Verification Gate\]/);
+
+      const activeRes = spawnSync(process.execPath, [codexStop], {
+        env: codexEnv,
+        input: JSON.stringify({ cwd: tmpDir, stop_hook_active: true, transcript_path: unverifiedTranscript }),
+        encoding: 'utf8',
+      });
+      assert.equal(activeRes.status, 0);
+      assert.equal(activeRes.stdout.trim(), '');
+
+      const passingTranscript = path.join(tmpDir, 'rollout-passing.jsonl');
+      await fs.writeFile(passingTranscript, [
+        JSON.stringify({ type: 'event_msg', payload: { type: 'user_message', message: 'Patch app.ts and run test' } }),
+        JSON.stringify({
+          type: 'response_item',
+          payload: {
+            type: 'function_call',
+            call_id: 'call_0',
+            name: 'read_file',
+            arguments: JSON.stringify({ path: path.join(pluginDir, 'skills', 'asc-backend', 'SKILL.md') }),
+          },
+        }),
+        JSON.stringify({
+          type: 'response_item',
+          payload: {
+            type: 'custom_tool_call',
+            call_id: 'call_1',
+            name: 'apply_patch',
+            input: '*** Begin Patch\n*** Update File: src/app.ts\n@@\n+export const x = 1;\n*** End Patch',
+          },
+        }),
+        JSON.stringify({
+          type: 'response_item',
+          payload: {
+            type: 'function_call',
+            call_id: 'call_2',
+            name: 'exec_command',
+            arguments: JSON.stringify({ cmd: 'npm test' }),
+          },
+        }),
+        JSON.stringify({
+          type: 'response_item',
+          payload: {
+            type: 'function_call_output',
+            call_id: 'call_2',
+            output: 'Exit code: 0\nAll passed',
+          },
+        }),
+      ].join('\n'), 'utf8');
+
+      const passRes = spawnSync(process.execPath, [codexStop], {
+        env: codexEnv,
+        input: JSON.stringify({ cwd: tmpDir, stop_hook_active: false, transcript_path: passingTranscript }),
+        encoding: 'utf8',
+      });
+      assert.equal(passRes.status, 0);
+      assert.equal(passRes.stdout.trim(), '');
+
+      const evPath = path.join(tmpCfgHome, 'projects', getProjectHash(tmpDir), 'evidence.jsonl');
+      const evLines = (await fs.readFile(evPath, 'utf8')).trim().split('\n').map((l) => JSON.parse(l));
+      const skillEv = evLines.find((e) => e.kind === 'skill_invocation' && e.skill === 'asc-backend');
+      assert.ok(skillEv, 'Codex stop-verify-gate must log skill_invocation from transcript read_file');
+      assert.equal(skillEv.host, 'codex');
     } finally {
       await fs.rm(tmpDir, { recursive: true, force: true });
       await fs.rm(tmpCfgHome, { recursive: true, force: true });

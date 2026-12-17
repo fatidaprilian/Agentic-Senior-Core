@@ -36,6 +36,7 @@ describe('Cursor Hooks Adapter & Runtime Contract', () => {
       assert.ok(hooksJson.hooks.preToolUse[0].command.includes('hooks/hosts/cursor/pre-tool.js'));
       assert.ok(hooksJson.hooks.postToolUse[0].command.includes('hooks/hosts/cursor/post-edit-enforce.js'));
       assert.ok(hooksJson.hooks.postToolUse[1].command.includes('hooks/hosts/cursor/dedup-gate.js'));
+      assert.ok(hooksJson.hooks.stop[0].command.includes('hooks/hosts/cursor/stop-verify-gate.js'));
 
       await runUninstallCommand([]);
       const existsAfter = await fs.access(hooksPath).then(() => true).catch(() => false);
@@ -168,6 +169,7 @@ describe('Cursor Hooks Adapter & Runtime Contract', () => {
       const globalHooks = JSON.parse(await fs.readFile(path.join(tmpHome, '.cursor', 'hooks.json'), 'utf8'));
       assert.equal(globalHooks.version, 1);
       assert.ok(globalHooks.hooks.beforeShellExecution[0].command.includes('hooks/hosts/cursor/before-shell.js'));
+      assert.ok(globalHooks.hooks.stop[0].command.includes('hooks/hosts/cursor/stop-verify-gate.js'));
     } finally {
       await fs.rm(tmpHome, { recursive: true, force: true });
     }
@@ -227,6 +229,118 @@ describe('Cursor Hooks Adapter & Runtime Contract', () => {
       const denyOut = JSON.parse(denyRes.stdout.trim());
       assert.equal(denyOut.permission, 'deny');
       assert.equal(denyOut.updated_input, undefined);
+    } finally {
+      await fs.rm(tmpDir, { recursive: true, force: true });
+      await fs.rm(tmpCfgHome, { recursive: true, force: true });
+    }
+  });
+
+  it('Cursor stop-verify-gate.js enforces Verification Gate via turn-state and respects loop_count/aborted', async () => {
+    const postEditScript = path.join(cursorHostsDir, 'post-edit-enforce.js');
+    const beforeShellScript = path.join(cursorHostsDir, 'before-shell.js');
+    const stopScript = path.join(cursorHostsDir, 'stop-verify-gate.js');
+    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'asc-cursor-stop-ws-'));
+    const tmpCfgHome = await fs.mkdtemp(path.join(os.tmpdir(), 'asc-cursor-stop-cfg-'));
+    const cursorEnv = { ...process.env, ASC_CONFIG_HOME: tmpCfgHome };
+
+    try {
+      const targetTs = path.join(tmpDir, 'src', 'index.ts');
+      const editRes = spawnSync(process.execPath, [postEditScript], {
+        cwd: pluginRoot,
+        env: cursorEnv,
+        input: JSON.stringify({
+          hook_event_name: 'postToolUse',
+          conversation_id: 'cur-stop-1',
+          tool_name: 'Write',
+          tool_input: { file_path: targetTs, content: 'export const ok = true;\n' },
+          workspace_roots: [tmpDir],
+        }),
+        encoding: 'utf8',
+      });
+      assert.equal(editRes.status, 0);
+
+      const blockRes = spawnSync(process.execPath, [stopScript], {
+        cwd: pluginRoot,
+        env: cursorEnv,
+        input: JSON.stringify({
+          hook_event_name: 'stop',
+          conversation_id: 'cur-stop-1',
+          status: 'completed',
+          loop_count: 0,
+          workspace_roots: [tmpDir],
+        }),
+        encoding: 'utf8',
+      });
+      assert.equal(blockRes.status, 0);
+      const blockOut = JSON.parse(blockRes.stdout.trim());
+      assert.match(blockOut.followup_message, /\[ASC Verification Gate\]/);
+
+      // Second turn: edit then run passing command -> stop allows ({})
+      spawnSync(process.execPath, [postEditScript], {
+        cwd: pluginRoot,
+        env: cursorEnv,
+        input: JSON.stringify({
+          hook_event_name: 'postToolUse',
+          conversation_id: 'cur-stop-2',
+          tool_name: 'Write',
+          tool_input: { file_path: targetTs, content: 'export const ok = true;\n' },
+          workspace_roots: [tmpDir],
+        }),
+        encoding: 'utf8',
+      });
+      spawnSync(process.execPath, [beforeShellScript], {
+        cwd: pluginRoot,
+        env: cursorEnv,
+        input: JSON.stringify({
+          hook_event_name: 'beforeShellExecution',
+          conversation_id: 'cur-stop-2',
+          command: 'npm test',
+          workspace_roots: [tmpDir],
+        }),
+        encoding: 'utf8',
+      });
+      const allowRes = spawnSync(process.execPath, [stopScript], {
+        cwd: pluginRoot,
+        env: cursorEnv,
+        input: JSON.stringify({
+          hook_event_name: 'stop',
+          conversation_id: 'cur-stop-2',
+          status: 'completed',
+          loop_count: 0,
+          workspace_roots: [tmpDir],
+        }),
+        encoding: 'utf8',
+      });
+      assert.equal(allowRes.status, 0);
+      assert.deepEqual(JSON.parse(allowRes.stdout.trim()), {});
+
+      // Anti-loop & aborted status
+      spawnSync(process.execPath, [postEditScript], {
+        cwd: pluginRoot,
+        env: cursorEnv,
+        input: JSON.stringify({
+          hook_event_name: 'postToolUse',
+          conversation_id: 'cur-stop-3',
+          tool_name: 'Write',
+          tool_input: { file_path: targetTs, content: 'export const ok = true;\n' },
+          workspace_roots: [tmpDir],
+        }),
+        encoding: 'utf8',
+      });
+      const loopRes = spawnSync(process.execPath, [stopScript], {
+        cwd: pluginRoot,
+        env: cursorEnv,
+        input: JSON.stringify({
+          hook_event_name: 'stop',
+          conversation_id: 'cur-stop-3',
+          status: 'completed',
+          loop_count: 1,
+          workspace_roots: [tmpDir],
+        }),
+        encoding: 'utf8',
+      });
+      assert.equal(loopRes.status, 0);
+      assert.deepEqual(JSON.parse(loopRes.stdout.trim()), {});
     } finally {
       await fs.rm(tmpDir, { recursive: true, force: true });
       await fs.rm(tmpCfgHome, { recursive: true, force: true });

@@ -51,6 +51,18 @@
             "statusMessage": "ASC Pre-tool dependency check (Terminal)..."
           }
         ]
+      },
+      {
+        "matcher": "Skill",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/hosts/claude/pre-tool.js"],
+            "timeout": 5,
+            "statusMessage": "ASC skill telemetry..."
+          }
+        ]
       }
     ],
     "PostToolUse": [
@@ -83,6 +95,19 @@
             "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/hosts/claude/pre-compact-pin.js"],
             "timeout": 5,
             "statusMessage": "ASC constraint pinning..."
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/hosts/claude/stop-verify-gate.js"],
+            "timeout": 5,
+            "statusMessage": "ASC Stop verification gate..."
           }
         ]
       }

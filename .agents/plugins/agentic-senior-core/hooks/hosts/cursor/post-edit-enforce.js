@@ -4,12 +4,14 @@
 
 const { readStdinJson } = require('../../core/io.cjs');
 const { evaluateSingleEdit } = require('../../core/post-edit-eval.cjs');
+const { recordTurnEdit } = require('../../core/stop-eval.cjs');
 const { resolveWorkspaceRoot, normalizeEditToolCall } = require('../../path-util.cjs');
 
 function run(data) {
   const workspaceRoot = resolveWorkspaceRoot(data);
   const norm = normalizeEditToolCall(data.tool_name || '', data.tool_input || {});
   if (norm) {
+    recordTurnEdit(workspaceRoot, (data && (data.conversation_id || data.session_id)) || 'default', norm.filePath);
     const mappedInput = norm.canonicalTool === 'Edit'
       ? { file_path: norm.filePath, new_string: norm.newContent, old_string: norm.oldContent }
       : { file_path: norm.filePath, content: norm.newContent };

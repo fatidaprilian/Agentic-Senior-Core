@@ -4,6 +4,7 @@
 
 const { readStdinJson } = require('../../core/io.cjs');
 const { evaluatePreTool } = require('../../core/pre-tool-eval.cjs');
+const { recordTurnCommand } = require('../../core/stop-eval.cjs');
 const { resolveWorkspaceRoot } = require('../../path-util.cjs');
 
 function allowCursor() {
@@ -35,6 +36,9 @@ function run(data) {
     transcriptPath,
   });
 
+  if (res.action !== 'deny' && isShell && command) {
+    recordTurnCommand(workspaceRoot, sessionId || 'default', command);
+  }
   if (res.action === 'deny') {
     process.stdout.write(JSON.stringify({
       permission: 'deny',

@@ -74,6 +74,19 @@
           }
         ]
       }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$PLUGIN_ROOT/hooks/hosts/codex/stop-verify-gate.js\"",
+            "commandWindows": "node \"%PLUGIN_ROOT%/hooks/hosts/codex/stop-verify-gate.js\"",
+            "timeout": 5,
+            "statusMessage": "ASC Stop verification gate..."
+          }
+        ]
+      }
     ]
   }
 }

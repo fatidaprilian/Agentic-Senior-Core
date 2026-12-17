@@ -57,7 +57,7 @@ ASC classifies hosts into 4 explicit capability tiers so fallback limiting is cl
 | Post tool use | `PostToolUse` | `PostToolUse` (`apply_patch` supported) | `postToolUse` | `PostToolUse` (outputs `{}`) |
 | Pre invocation | N/A | N/A | N/A | `PreInvocation` (`injectSteps` / `terminate`) |
 | Post invocation | N/A | N/A | N/A | `PostInvocation` (`injectSteps` + `force_continue`) |
-| Stop | N/A (future) | N/A (future) | N/A (future) | `Stop` (`decision: continue/allow`) |
+| Stop | `Stop` (`decision: block`) | `Stop` (`decision: block`) | `stop` (`followup_message`) | `Stop` (`decision: continue/allow`) |
 
 ### Context protection & compaction support
 
