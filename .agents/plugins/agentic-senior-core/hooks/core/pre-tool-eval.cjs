@@ -10,6 +10,7 @@ const {
   getEffectiveRuleMode,
   trackRecentPreToolHit,
   resolvePendingPreToolHits,
+  recordSkillInvocation,
 } = require('./evidence-store.cjs');
 const {
   resolveSessionBudgetState,
@@ -603,6 +604,14 @@ function evaluatePreTool({
   sessionId = '',
   transcriptPath = '',
 }) {
+  if (toolName === 'Skill') {
+    const rawSkill = (toolInput && (toolInput.skill || toolInput.name)) || '';
+    if (rawSkill) {
+      recordSkillInvocation(workspaceRoot, { skill: rawSkill, host, source: 'tool' });
+    }
+    return { action: 'allow' };
+  }
+
   const allowlistHintPath = path.join(getProjectConfigDir(workspaceRoot), 'dependency-allowlist.json');
   let added = [];
 

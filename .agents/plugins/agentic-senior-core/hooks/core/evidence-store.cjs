@@ -44,7 +44,7 @@ const CANDIDATE_NUDGE_MIN_COUNT = 2;
 const SCOUT_MIN_DELTA_EVENTS = 10;
 const SCOUT_DIGEST_INTERVAL_MS = 7 * 24 * 60 * 60 * 1000;
 
-const ALLOWED_EVENT_KINDS = new Set(['hook_hit', 'hook_outcome', 'git_revert', 'explicit_correction', 'verification_outcome', 'friction_signal']);
+const ALLOWED_EVENT_KINDS = new Set(['hook_hit', 'hook_outcome', 'git_revert', 'explicit_correction', 'verification_outcome', 'friction_signal', 'skill_invocation']);
 const ALLOWED_OUTCOMES = new Set(['confirmed_fix', 'explicit_override', 'unaddressed']);
 const BUILTIN_RULE_ID_RE = /^(?:pre-write-|shell-|git-|sec-|dep-|writing-gate-|team-guest-|loc-delta|new-file-size|session-drift|ladder-pulse|ui-|page-copy-|code-|copy-|stub-|backend-|linter|test-integrity|dedup-clone|post-edit)/i;
 const PROTECTED_SECURITY_RULES = new Set([
@@ -237,6 +237,10 @@ function buildSanitizedEvent(event) {
     out.tool = sanitizeText(event.tool || 'unknown', 32).toLowerCase();
     out.passed = Boolean(event.passed);
     out.exitCode = Number.isFinite(event.exitCode) ? event.exitCode : (out.passed ? 0 : 1);
+  }
+  if (event.kind === 'skill_invocation') {
+    out.skill = sanitizeText(event.skill || '', 64).toLowerCase();
+    if (event.source) out.source = sanitizeText(event.source, 24).toLowerCase();
   }
   if ((event.kind === 'verification_outcome' || event.kind === 'friction_signal')
     && Array.isArray(event.recentRules) && event.recentRules.length > 0) {
@@ -665,6 +669,27 @@ function computeVerificationSummary(events) {
   };
 }
 
+function computeSkillUsageSummary(events) {
+  const bySkill = Object.create(null);
+  for (let i = 0; i < events.length; i++) {
+    const ev = events[i];
+    if (!ev || ev.kind !== 'skill_invocation' || !ev.skill) continue;
+    const key = String(ev.skill).toLowerCase();
+    if (!bySkill[key]) {
+      bySkill[key] = { skill: key, count: 0, hosts: new Set() };
+    }
+    bySkill[key].count++;
+    if (ev.host) bySkill[key].hosts.add(ev.host);
+  }
+  return Object.values(bySkill)
+    .map((entry) => ({
+      skill: entry.skill,
+      count: entry.count,
+      hosts: Array.from(entry.hosts).sort(),
+    }))
+    .sort((a, b) => (b.count - a.count) || a.skill.localeCompare(b.skill));
+}
+
 function computePeriodDelta(events, rollup, windowDays = DEFAULT_TUNING_WINDOW_DAYS) {
   const periodDays = Math.min(7, Math.max(1, Math.floor(windowDays / 2)));
   const nowMs = Date.now();
@@ -881,6 +906,19 @@ function recordExplicitOverride(workspaceRoot, { rule, target = '', ext = '', ho
     target,
     ext,
     host,
+  });
+}
+
+function recordSkillInvocation(workspaceRoot, { skill = '', host = '', source = 'tool' } = {}) {
+  const clean = String(skill || '').trim().replace(/^\/+/, '').toLowerCase();
+  if (!/^[a-z0-9][a-z0-9:_-]{0,63}$/.test(clean)) {
+    return false;
+  }
+  return recordEvidence(workspaceRoot, {
+    kind: 'skill_invocation',
+    skill: clean,
+    host,
+    source,
   });
 }
 
@@ -2087,6 +2125,7 @@ function buildAnonymizedInsights(workspaceRoot, { windowDays = DEFAULT_TUNING_WI
   const rollup = readEvidenceRollup(workspaceRoot);
   const hostBreakdown = computeHostBreakdown(evaluated.events);
   const verificationSummary = computeVerificationSummary(evaluated.events);
+  const skillUsage = computeSkillUsageSummary(evaluated.events);
   const periodDelta = computePeriodDelta(evaluated.events, rollup, windowDays);
   const profileCache = readJsonSafe(path.join(getProjectConfigDir(workspaceRoot), 'codebase-profile.json'), {});
   const stackLanguages = Array.isArray(profileCache.languages)
@@ -2123,6 +2162,7 @@ function buildAnonymizedInsights(workspaceRoot, { windowDays = DEFAULT_TUNING_WI
     revertCount: evaluated.reverts.length,
     verificationSummary,
     hostBreakdown,
+    skillUsage,
     periodDelta,
     metrics,
   };
@@ -2216,6 +2256,7 @@ function buildProjectInsights(workspaceRoot, { windowDays = DEFAULT_TUNING_WINDO
     metrics: evaluated.metrics,
     hostBreakdown: computeHostBreakdown(evaluated.events),
     verificationSummary: computeVerificationSummary(evaluated.events),
+    skillUsage: computeSkillUsageSummary(evaluated.events),
     periodDelta: computePeriodDelta(evaluated.events, rollup, windowDays),
     rollupSummary: {
       weeksCount: Object.keys(rollup.weeks || {}).length,
@@ -2270,6 +2311,7 @@ module.exports = {
   computeRuleMetrics,
   computeHostBreakdown,
   computeVerificationSummary,
+  computeSkillUsageSummary,
   computePeriodDelta,
   evaluateTrack1AutoTuning,
   getEffectiveRuleMode,
@@ -2278,6 +2320,7 @@ module.exports = {
   trackRecentPreToolHit,
   resolvePendingPreToolHits,
   recordExplicitOverride,
+  recordSkillInvocation,
   recordVerificationOutcome,
   reconcileFileOutcomes,
   flushUnaddressedHits,

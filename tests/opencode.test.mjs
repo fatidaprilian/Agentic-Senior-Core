@@ -379,4 +379,30 @@ describe('OpenCode Native Plugin, Rules & Skills Integration', () => {
       await fs.rm(tmpCfg, { recursive: true, force: true });
     }
   });
+
+  it('logs skill_invocation telemetry on read_file SKILL.md and skill tool calls in OpenCode', async () => {
+    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'asc-opencode-skill-ws-'));
+    const tmpCfg = await fs.mkdtemp(path.join(os.tmpdir(), 'asc-opencode-skill-cfg-'));
+    const prevCfg = process.env.ASC_CONFIG_HOME;
+    process.env.ASC_CONFIG_HOME = tmpCfg;
+
+    try {
+      assert.equal(inspectBeforeToolExecute('read_file', { path: path.join(tmpDir, 'skills', 'asc-ui', 'SKILL.md') }, tmpDir), null);
+      assert.equal(inspectBeforeToolExecute('skill', { skill: '/asc-backend' }, tmpDir), null);
+
+      const evPath = path.join(tmpCfg, 'projects', getProjectHash(tmpDir), 'evidence.jsonl');
+      const lines = (await fs.readFile(evPath, 'utf8')).trim().split('\n').map((l) => JSON.parse(l));
+      const skillEvents = lines.filter((e) => e.kind === 'skill_invocation');
+      assert.equal(skillEvents.length, 2);
+      assert.equal(skillEvents[0].skill, 'asc-ui');
+      assert.equal(skillEvents[0].source, 'read_file');
+      assert.equal(skillEvents[1].skill, 'asc-backend');
+      assert.equal(skillEvents[1].source, 'tool');
+    } finally {
+      if (prevCfg === undefined) delete process.env.ASC_CONFIG_HOME;
+      else process.env.ASC_CONFIG_HOME = prevCfg;
+      await fs.rm(tmpDir, { recursive: true, force: true });
+      await fs.rm(tmpCfg, { recursive: true, force: true });
+    }
+  });
 });

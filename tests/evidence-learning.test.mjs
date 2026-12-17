@@ -880,4 +880,31 @@ describe('Priority #5: Repo Identity Key, Evidence Log, 3-Outcome Tuning & Cross
     const afterRepeat = await runInsightsCommand(['--json'], { cwd: ws });
     assert.match(afterRepeat.pendingNudge, /1 repeated candidate rule\(s\) awaiting approval/);
   });
+
+  it('records skill_invocation events via PreToolUse and surfaces skillUsage in insights', async () => {
+    const ws = path.join(tmpRoot, 'skill-telemetry-ws');
+    makeGitRepo(ws, 'https://github.com/example/skill-telemetry.git');
+
+    assert.equal(evidenceStore.recordSkillInvocation(ws, { skill: '../bad', host: 'claude' }), false);
+    const skillPre = evaluatePreTool({
+      toolName: 'Skill',
+      toolInput: { skill: '/asc-ui' },
+      workspaceRoot: ws,
+      host: 'claude',
+    });
+    assert.equal(skillPre.action, 'allow');
+
+    evidenceStore.recordSkillInvocation(ws, { skill: 'asc-ui', host: 'antigravity', source: 'read_file' });
+    evidenceStore.recordSkillInvocation(ws, { skill: 'asc-backend', host: 'claude', source: 'tool' });
+
+    const insights = await runInsightsCommand(['--json'], { cwd: ws });
+    assert.ok(Array.isArray(insights.skillUsage));
+    assert.equal(insights.skillUsage[0].skill, 'asc-ui');
+    assert.equal(insights.skillUsage[0].count, 2);
+    assert.deepEqual(insights.skillUsage[0].hosts, ['antigravity', 'claude']);
+
+    const anon = await runInsightsCommand(['--anonymize'], { cwd: ws });
+    assert.ok(Array.isArray(anon.skillUsage));
+    assert.equal(anon.skillUsage.length, 2);
+  });
 });
