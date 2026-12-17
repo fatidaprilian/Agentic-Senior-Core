@@ -84,4 +84,19 @@ Treat skill authoring as Test-Driven Development applied to agent behavior. Neve
    - Re-run the same pressure prompt on a fresh subagent *with* the skill loaded and verify full compliance.
 3. **REFACTOR — Close Loopholes Within Budget:**
    - Tighten ambiguous phrasing while keeping `SKILL.md` strictly within the 150-line router budget and 1-hop reference limit.
+4. **Gotchas Over Obvious Defaults:**
+   - Document recurring failure modes surfaced by `asc insights`/Scout in a concise `Gotchas` section rather than restating baseline knowledge the model already knows.
+
+---
+
+## 6. Prompt Craft & Environment-First Discipline
+
+Keep instructions tight so every loaded line changes behavior measurably:
+
+1. **No-Op Pruning:** Delete whole sentences the model already obeys by default; verify empirically by running without them rather than keeping sediment out of habit.
+2. **Leading Words & Binary Completion Criteria:** Replace repeated prose with crisp domain anchors (`seam`, `tracer bullet`, `red`, `tight`) and state binary done-conditions so agents cannot declare premature completion.
+3. **Positive Prompting:** Pair bans with the exact target behavior rather than relying on bare negation alone.
+4. **Context Load vs. Invocation Policy:** Mark human-only workflows `disable-model-invocation: true` (and `policy.allow_implicit_invocation: false` in `agents/openai.yaml` for Codex) so they add zero passive context load.
+5. **Environment-First Enforcement:** Move mechanical violations (formatting, forbidden APIs, import order) into deterministic linters, hooks, or CI checks—reserve prose rules strictly for judgement calls, and periodically audit no-ops and tool economy.
+
 

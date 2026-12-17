@@ -35,6 +35,12 @@ Verify failure mode    code to pass           Keep suite green
 2. Maintain identical external behavior.
 3. Rerun the test suite after every structural change.
 
+### Vertical-Slice Discipline & Test Anti-Patterns
+- **Vertical Over Horizontal Slicing:** Never write an entire test suite up front before any implementation; loop one seam -> one failing test -> minimal code -> refactor.
+- **No Tautological Tests:** Never recompute expected values using the same formula as production code (`expect(add(a, b)).toBe(a + b)`); derive expected values from independent literals, worked examples, or specs.
+- **No Mock Drift:** Ground boundary mocks in recorded responses, official types, or contract tests—never invent payloads or errors the real dependency cannot produce.
+- **SDK-Style Mockable Seams:** Wrap external I/O behind narrow domain-shaped interfaces rather than generic `fetch(endpoint, opts)` wrappers.
+
 ---
 
 ## 2. Whole-Suite Verification Gate

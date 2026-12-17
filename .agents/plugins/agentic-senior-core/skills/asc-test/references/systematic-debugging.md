@@ -14,11 +14,14 @@ Before modifying any file in `src/` or `app/`:
 2. **Trace Data Flow Backward:** Follow the failing variable or state from the crash site back to its trust boundary (request payload, DB query result, environment variable, async race window). Identify *where* invalid state originated, not merely where it threw.
 3. **Check Recent Deltas:** Inspect recent modifications (`ascx git status`, `ascx git diff`, `ascx git log -n 5`) touching the module, config, or dependencies.
 4. **Compare Working Analog:** Locate a working endpoint or handler in the same codebase and compare middleware order, types, and null/error guards.
+5. **Minimize Repro Before Hypothesizing:** Strip the reproduction down until every remaining input or step is load-bearing.
+6. **Amplify Non-Deterministic Bugs:** For flaky or race failures, raise the reproduction rate (tight repeat loops or parallel stress) until the failure turns reliably red.
 
 ### Phase 2: Falsifiable Hypothesis & Deterministic Reproduction
-1. **State One Explicit Hypothesis:** *"Function `X` fails with `Y` when input `Z` occurs because condition `W` is unchecked at line `N`."*
+1. **Rank 3–5 Competing Falsifiable Hypotheses:** Avoid fixating on the first theory; write testable predictions (*"If X is true, changing Y eliminates Z"*) and test the highest-likelihood cause first.
 2. **Write the Reproduction Test First:** Follow `references/regression-proof.md` to create an automated unit, integration, or CLI reproduction test targeting that exact input.
 3. **Confirm Expected Failure (`RED`):** Execute the test fresh (`ascx npm test -- ...`, `ascx pytest ...`). It **must fail** with the exact symptom under investigation. If it passes, your hypothesis is incomplete—return to Phase 1.
+4. **Tagged Temporary Instrumentation & Seam Check:** Prefix every temporary debug log with a unique tag (e.g. `[DEBUG-a4f2]`) and grep-remove all tags before finishing. If no clean seam exists to write a regression test, flag that as an architectural finding rather than fabricating brittle mocks.
 
 ### Phase 3: Minimal Root-Cause Fix
 1. **Single-Cause Change:** Fix the root cause at its origin boundary (for example, normalize/validate at input entry rather than sprinkling defensive `?.` checks downstream).

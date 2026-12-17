@@ -22,6 +22,7 @@ Subagents must never guess missing context. Every subagent prompt must explicitl
 2. **Exact File Paths & Signatures:** Target implementation file(s), test file(s), and required input/output contracts.
 3. **Analogous Pattern Reference:** One existing file path in the workspace whose naming, error handling, and layer split must be matched.
 4. **Verification Command:** The exact test command (`ascx npm test -- ...`, `ascx pytest ...`) the subagent must run and pass before reporting back.
+5. **Fresh Context Window:** Explicitly start every dispatched subagent with a fresh context window rather than inheriting or forking parent conversation noise (some runtimes such as Codex fork parent context by default).
 
 ---
 

@@ -33,5 +33,6 @@ Keep PR descriptions scannable in under 30 seconds:
 1. **Problem / Goal (1–2 sentences):** what bug, gap, or requirement prompted the change.
 2. **Summary of Changes (bulleted behavior, not file-by-file narration):** group by functional behavior, linking key modules only when needed.
 3. **Verification (exact commands and results):** e.g. `npm test` (`170/170` passing), `asc doctor` (`13/13` passing), plus any manual or environment limits.
+4. **Merge Danger (2 lines):** State `Door:` (*one-way* for irreversible migrations/public contract breaks vs *two-way* for cheap rollback) and `Blast radius:` (affected users, services, or data). Use compact structural visuals (call-tree, component-tree, or file-layout diff) when prose alone obscures architecture changes.
 
 Do **not** paste padded prose (`"This pull request aims to..."`), restate the git diff line-by-line, or claim tests passed without running them after the final edit.

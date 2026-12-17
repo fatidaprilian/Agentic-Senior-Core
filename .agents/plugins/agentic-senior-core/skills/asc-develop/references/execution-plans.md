@@ -20,7 +20,9 @@ Write plans for an engineer with zero prior context of the conversation:
 1. **Map File Responsibility First:** List every file to create or modify and its single clear responsibility before decomposing tasks. Respect established repository layout.
 2. **Exact Contracts Up Front:** Specify exact function names, parameter types, return shapes, error codes, and file paths in the plan.
 3. **Testable Task Boundaries:** A task is the smallest unit that delivers an independently testable behavior. Fold config, types, and wiring into the task whose test requires them.
-4. **Atomic 4-Step Task Cycle:**
+4. **Vertical Slices First:** Prefer thin end-to-end slices (schema + service + route/UI + test) over horizontal layer-by-layer phases so integration issues surface on Task 1.
+   - **Wide Refactor Exception (Expand–Migrate–Contract):** For mechanical codebase-wide renames or retypes that break hundreds of call sites, sequence as *Expand* (add the new form alongside the old) -> *Migrate* callers in green batches -> *Contract* (delete the old form once zero callers remain).
+5. **Atomic 4-Step Task Cycle:**
    - Write the failing test targeting the exact signature.
    - Run the test runner and confirm it fails for the expected reason (`RED`).
    - Write the minimum implementation code required to pass (`GREEN`).
@@ -40,4 +42,15 @@ Once the user approves a plan (or requests direct execution), execute all tasks 
    - A security boundary, authentication, or authorization contract change not approved in the spec.
    - An external side effect outside the local workspace (`git push`, package publish, production API mutation).
    - A fundamental contradiction in requirements where every path forward is pure guesswork.
+
+---
+
+## 4. Long-Session Handoff (OS Temp Only)
+
+When a long session approaches compaction fatigue or crosses task phases cleanly, generate a handoff document in a fresh OS temp path (`%TEMP%` / `$TMPDIR`—never the repository root):
+1. **Timestamp & Staleness Warning:** Open with the current date/time and remind the next session that claims may have moved on, so it must re-verify git status and test outputs before acting.
+2. **Pointer-Only Body:** Reference specs, plans, diffs, and failing files by exact path or commit SHA rather than duplicating their contents.
+3. **Redact Secrets:** Strip tokens, API keys, passwords, and PII before writing.
+4. **Relevant ASC Skills:** List the specific ASC skills (for example, `asc-test`, `asc-review`) the next session should load first.
+
 
