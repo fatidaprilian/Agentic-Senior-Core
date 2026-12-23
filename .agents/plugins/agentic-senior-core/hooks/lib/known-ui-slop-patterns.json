@@ -27,7 +27,7 @@
     {
       "id": "ui-glassmorphism",
       "category": "aesthetic",
-      "regex": "backdrop-blur-(?:md|lg|xl)\\s+bg-white/10|backdrop-filter:\\s*blur\\(|bg-opacity-20\\s+backdrop-blur",
+      "regex": "backdrop-blur-(?:md|lg|xl)\\s+bg-white/(?:5|10|15|20)\\b|bg-white/(?:5|10|15|20)\\s+backdrop-blur-(?:md|lg|xl)|backdrop-filter:\\s*blur\\((?:1[6-9]|[2-9][0-9])px\\)|rgba\\([^)]*,\\s*0\\.[0-2]\\d?\\s*\\)[^}]{0,120}backdrop-filter:\\s*blur\\(|backdrop-filter:\\s*blur\\([^)]+\\)[^}]{0,120}rgba\\([^)]*,\\s*0\\.[0-2]\\d?\\s*\\)|bg-opacity-(?:10|15|20)\\s+backdrop-blur",
       "message": "note: 'generic glassmorphism' (AI trend default) was flagged, consider continuing with solid semantic surfaces instead."
     },
     {
@@ -105,7 +105,7 @@
     {
       "id": "ui-fixed-button-width",
       "category": "engineering",
-      "regex": "<button[^>]*class(?:Name)?=[\"'][^\"']*\\bw-\\[[0-9]+px\\]|<button[^>]*style=[\"'][^\"']*width:\\s*[0-9]+px",
+      "regex": "<button(?![^>]*(?:\\bh-\\[[0-9]+px\\]|height:\\s*[0-9]+px|aria-label\\s*=))[^>]*class(?:Name)?=[\"'][^\"']*\\bw-\\[(?:[5-9][0-9]|[1-9][0-9]{2,})px\\]|<button(?![^>]*(?:height:\\s*[0-9]+px|aria-label\\s*=))[^>]*style=[\"'][^\"']*width:\\s*(?:[5-9][0-9]|[1-9][0-9]{2,})px",
       "message": "note: fixed-width button detected. Hardcoded widths cause text clipping in non-English locales (+20% to +40% expansion). Use padding and min-width."
     },
     {

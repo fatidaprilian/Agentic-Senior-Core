@@ -187,7 +187,105 @@ const CODE_SYNTAX_PATTERN_IDS = new Set([
   'code-silent-catch',
   'code-ts-any-escape',
   'code-leftover-debugger',
+  'code-decorative-banner',
+  'code-step-narration',
 ]);
+
+const REGEX_LITERAL_EXTS = new Set(['js', 'ts', 'jsx', 'tsx', 'mjs', 'cjs']);
+const REGEX_PREFIX_CHARS = new Set(['(', '[', '{', '=', ',', ':', ';', '!', '&', '|', '?', '+', '-', '*', '%', '^', '~']);
+const REGEX_PREFIX_KEYWORDS = new Set(['return', 'case', 'throw', 'of', 'in', 'typeof', 'void', 'delete', 'yield', 'await', 'else']);
+
+function canStartRegexLiteral(maskedOut) {
+  let j = maskedOut.length - 1;
+  while (j >= 0 && /\s/.test(maskedOut[j])) j--;
+  if (j < 0) return true;
+  const prev = maskedOut[j];
+  if (prev === '<') return false;
+  if (REGEX_PREFIX_CHARS.has(prev)) return true;
+  if (/[A-Za-z_$0-9]/.test(prev)) {
+    let k = j;
+    while (k >= 0 && /[A-Za-z_$0-9]/.test(maskedOut[k])) k--;
+    return REGEX_PREFIX_KEYWORDS.has(maskedOut.slice(k + 1, j + 1));
+  }
+  return false;
+}
+
+function maskRegexLiterals(source, ext) {
+  if (!source || typeof source !== 'string' || !REGEX_LITERAL_EXTS.has(String(ext || '').toLowerCase())) {
+    return source || '';
+  }
+  // Mask string/template pattern argument passed directly to new RegExp(...)
+  const withoutNewRegExp = source.replace(
+    /\bnew\s+RegExp\s*\(\s*(['"`])((?:\\.|(?!\1)[\s\S])*)\1/g,
+    (match, quote, body) => match.slice(0, match.length - body.length - 1) + body.replace(/[^\n]/g, ' ') + quote
+  );
+  let out = '';
+  let i = 0;
+  const n = withoutNewRegExp.length;
+  while (i < n) {
+    const ch = withoutNewRegExp[i];
+    if (ch === '/' && withoutNewRegExp[i + 1] === '/') {
+      const end = withoutNewRegExp.indexOf('\n', i);
+      const stop = end === -1 ? n : end;
+      out += withoutNewRegExp.slice(i, stop);
+      i = stop;
+      continue;
+    }
+    if (ch === '/' && withoutNewRegExp[i + 1] === '*') {
+      const end = withoutNewRegExp.indexOf('*/', i + 2);
+      const stop = end === -1 ? n : end + 2;
+      out += withoutNewRegExp.slice(i, stop);
+      i = stop;
+      continue;
+    }
+    if (ch === '"' || ch === "'" || ch === '`') {
+      const quote = ch;
+      out += quote;
+      i++;
+      while (i < n) {
+        const qch = withoutNewRegExp[i];
+        out += qch;
+        if (qch === '\\' && i + 1 < n) {
+          out += withoutNewRegExp[i + 1];
+          i += 2;
+          continue;
+        }
+        i++;
+        if (qch === quote) break;
+      }
+      continue;
+    }
+    if (ch === '/' && canStartRegexLiteral(out)) {
+      let scan = i + 1;
+      let inClass = false;
+      let closed = false;
+      while (scan < n && withoutNewRegExp[scan] !== '\n') {
+        const rch = withoutNewRegExp[scan];
+        if (rch === '\\' && scan + 1 < n) {
+          scan += 2;
+          continue;
+        }
+        if (rch === '[') inClass = true;
+        else if (rch === ']') inClass = false;
+        else if (rch === '/' && !inClass) {
+          closed = true;
+          scan++;
+          while (scan < n && /[dgimsuvy]/.test(withoutNewRegExp[scan])) scan++;
+          break;
+        }
+        scan++;
+      }
+      if (closed) {
+        out += ' '.repeat(scan - i);
+        i = scan;
+        continue;
+      }
+    }
+    out += ch;
+    i++;
+  }
+  return out;
+}
 
 function maskQuotedOnLine(source, startIdx, quote) {
   let out = quote;
@@ -292,6 +390,7 @@ function hasTableOverflowWrapper(source) {
 
 function shouldApplyPatternToFile(patternId, ext) {
   if (!patternId) return true;
+  if ((patternId === 'code-decorative-banner' || patternId === 'code-step-narration') && ext === 'md') return false;
   if (patternId.startsWith('copy-') && /^(?:css|scss|sass|less|styl)$/i.test(ext)) return false;
   if (patternId.startsWith('code-ts-')) return ext === 'ts' || ext === 'tsx';
   if (patternId === 'code-silent-catch' || patternId === 'code-leftover-debugger') {
@@ -349,6 +448,7 @@ function checkProseAndCommentPatterns(toolName, toolInput, filePath, ext, findin
   const target = (toolName === 'Edit' && snippet) ? snippet : readInspectTarget(filePath, snippet);
   if (!target || !UI_SLOP_PATTERNS.patterns) return;
   let maskedTarget = null;
+  let regexMaskedTarget = null;
 
   UI_SLOP_PATTERNS.patterns.forEach(function (p) {
     if (!p.id || (!p.id.startsWith('code-') && !p.id.startsWith('copy-'))) return;
@@ -358,6 +458,9 @@ function checkProseAndCommentPatterns(toolName, toolInput, filePath, ext, findin
       if (CODE_SYNTAX_PATTERN_IDS.has(p.id)) {
         if (maskedTarget === null) maskedTarget = maskStringLiterals(target, ext);
         scanTarget = maskedTarget;
+      } else if (p.id.startsWith('copy-')) {
+        if (regexMaskedTarget === null) regexMaskedTarget = maskRegexLiterals(target, ext);
+        scanTarget = regexMaskedTarget;
       }
       const regex = new RegExp(p.regex, 'ig');
       const isMatch = regex.test(scanTarget);
@@ -405,6 +508,7 @@ function checkUiSlopPatterns(toolName, toolInput, filePath, ext, findings, works
 
   if (UI_SLOP_PATTERNS.patterns) {
     let maskedTarget = null;
+    let regexMaskedTarget = null;
     UI_SLOP_PATTERNS.patterns.forEach(function (p) {
       if (uiConfig.aestheticSlopChecks === false && p.category === 'aesthetic') return;
       if (!shouldApplyPatternToFile(p.id, fileExt)) return;
@@ -420,6 +524,9 @@ function checkUiSlopPatterns(toolName, toolInput, filePath, ext, findings, works
         if (CODE_SYNTAX_PATTERN_IDS.has(p.id)) {
           if (maskedTarget === null) maskedTarget = maskStringLiterals(regexTarget, fileExt);
           scanTarget = maskedTarget;
+        } else if (p.id && p.id.startsWith('copy-')) {
+          if (regexMaskedTarget === null) regexMaskedTarget = maskRegexLiterals(regexTarget, fileExt);
+          scanTarget = regexMaskedTarget;
         }
         const regex = new RegExp(p.regex, 'ig');
         const isMatch = regex.test(scanTarget);
@@ -481,8 +588,8 @@ function checkUiSlopPatterns(toolName, toolInput, filePath, ext, findings, works
     }
   }
 
-  const isLayout = /^(?:_?layout|applayout|mainlayout|rootlayout|\+layout)\./i.test(base);
-  if (fileExt !== 'css' && !isLayout && typeof auditPageSource === 'function') {
+  const isChromeOrLayout = /^(?:_?layout|applayout|mainlayout|rootlayout|\+layout|navbar|header|footer|sidebar|topbar|commandpalette)\./i.test(base);
+  if (fileExt !== 'css' && !isChromeOrLayout && typeof auditPageSource === 'function') {
     try {
       const copyAudit = auditPageSource(fullTarget);
       if (copyAudit && copyAudit.totalViolations > 0) {

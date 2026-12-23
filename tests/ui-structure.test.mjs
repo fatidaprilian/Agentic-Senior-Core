@@ -509,4 +509,81 @@ describe('UI Engineering Structure & Quality Floor', () => {
     const echoRes = auditPageSource(echoedSource);
     assert.ok(echoRes.redundancyViolations.some((v) => v.type === 'DATA_ECHO'), 'Must still catch genuine duplicated child data expressions');
   });
+
+  it('eliminates false positives in copy, comment, button, glassmorphism, and nav-chrome checks', async () => {
+    const { evaluateSingleEdit } = requireCJS('../.agents/plugins/agentic-senior-core/hooks/core/post-edit-eval.cjs');
+    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'asc-slop-precision-'));
+    const prevCfg = process.env.ASC_CONFIG_HOME;
+    const tmpCfg = await fs.mkdtemp(path.join(os.tmpdir(), 'asc-slop-precision-cfg-'));
+    process.env.ASC_CONFIG_HOME = tmpCfg;
+
+    try {
+      const srcDir = path.join(tmpDir, 'src');
+      await fs.mkdir(srcDir, { recursive: true });
+
+      // 1. Regex literals and new RegExp(...) must not trigger copy-ai-buzzwords; real prose still must
+      const regexFile = path.join(srcDir, 'detector.js');
+      const regexCode = 'const BOILERPLATE_RE = /\\b(?:seamlessly?|robust(?:ness)?|cutting-edge)\\b/i;\nconst dyn = new RegExp("seamless|supercharge", "i");\n';
+      const regexRes = evaluateSingleEdit('Write', { file_path: regexFile, content: regexCode }, tmpDir, { skipSessionCounter: true });
+      assert.equal(regexRes.findings.some((f) => /buzzword/i.test(f)), false, `Unexpected buzzword FP: ${regexRes.findings.join(' | ')}`);
+
+      const proseFile = path.join(srcDir, 'banner.js');
+      const proseCode = 'export const tagline = "Our cutting-edge engine supercharges your workflow.";\n';
+      const proseRes = evaluateSingleEdit('Write', { file_path: proseFile, content: proseCode }, tmpDir, { skipSessionCounter: true });
+      assert.equal(proseRes.findings.some((f) => /buzzword/i.test(f)), true, 'Must still catch real buzzword prose');
+
+      // 2. String literals and .md docs must not trigger code-decorative-banner / code-step-narration; real comments still must
+      const strFile = path.join(srcDir, 'fmt.js');
+      const strCode = 'const sep = "// =====================";\nconst lbl = "// Step 1: validate";\n';
+      const strRes = evaluateSingleEdit('Write', { file_path: strFile, content: strCode }, tmpDir, { skipSessionCounter: true });
+      assert.equal(strRes.findings.some((f) => /banner|narration/i.test(f)), false);
+
+      const mdFile = path.join(srcDir, 'guide.md');
+      const mdCode = '# Guide\n// =====================\n// Step 1: example\n';
+      const mdRes = evaluateSingleEdit('Write', { file_path: mdFile, content: mdCode }, tmpDir, { skipSessionCounter: true });
+      assert.equal(mdRes.findings.some((f) => /banner|narration/i.test(f)), false);
+
+      const commentFile = path.join(srcDir, 'worker.py');
+      const commentCode = '# =====================\n# Step 2: compute total\nx = 1\n';
+      const commentRes = evaluateSingleEdit('Write', { file_path: commentFile, content: commentCode }, tmpDir, { skipSessionCounter: true });
+      assert.equal(commentRes.findings.some((f) => /banner/i.test(f)), true);
+      assert.equal(commentRes.findings.some((f) => /narration/i.test(f)), true);
+
+      // 3. Icon/square buttons skip ui-fixed-button-width; wide text buttons still caught
+      const btnFile = path.join(srcDir, 'Actions.tsx');
+      const iconBtn = 'export const A = () => <button className="w-[44px] h-[44px]" aria-label="Close"><svg /></button>;\n';
+      const iconRes = evaluateSingleEdit('Write', { file_path: btnFile, content: iconBtn }, tmpDir, { skipSessionCounter: true });
+      assert.equal(iconRes.findings.some((f) => /fixed-width button/i.test(f)), false);
+
+      const wideBtn = 'export const B = () => <button className="w-[120px] px-4 py-2">Save</button>;\n';
+      const wideRes = evaluateSingleEdit('Write', { file_path: btnFile, content: wideBtn }, tmpDir, { skipSessionCounter: true });
+      assert.equal(wideRes.findings.some((f) => /fixed-width button/i.test(f)), true);
+
+      // 4. Opaque sticky header CSS skips ui-glassmorphism; translucent blur still caught
+      const cssFile = path.join(srcDir, 'header.css');
+      const opaqueCss = '.sticky-bar { background: rgba(15, 23, 42, 0.88); backdrop-filter: blur(8px); }\n';
+      const opaqueRes = evaluateSingleEdit('Write', { file_path: cssFile, content: opaqueCss }, tmpDir, { skipSessionCounter: true });
+      assert.equal(opaqueRes.findings.some((f) => /glassmorphism/i.test(f)), false);
+
+      const glassCss = '.card { background: rgba(255, 255, 255, 0.12); backdrop-filter: blur(12px); }\n';
+      const glassRes = evaluateSingleEdit('Write', { file_path: cssFile, content: glassCss }, tmpDir, { skipSessionCounter: true });
+      assert.equal(glassRes.findings.some((f) => /glassmorphism/i.test(f)), true);
+
+      // 5. Chrome components skip page-copy-audit; real page components still audited
+      const navFile = path.join(srcDir, 'Navbar.tsx');
+      const navCode = 'export function Navbar() { return <nav><h1>This page is used to manage all orders</h1></nav>; }\n';
+      const navRes = evaluateSingleEdit('Write', { file_path: navFile, content: navCode }, tmpDir, { skipSessionCounter: true });
+      assert.equal(navRes.findings.some((f) => /Page Copy Audit/i.test(f)), false);
+
+      const pageFile = path.join(srcDir, 'DashboardPage.tsx');
+      const pageCode = 'export function DashboardPage() { return <main><p>This page is used to manage all orders</p></main>; }\n';
+      const pageRes = evaluateSingleEdit('Write', { file_path: pageFile, content: pageCode }, tmpDir, { skipSessionCounter: true });
+      assert.equal(pageRes.findings.some((f) => /Page Copy Audit/i.test(f)), true);
+    } finally {
+      if (prevCfg === undefined) delete process.env.ASC_CONFIG_HOME;
+      else process.env.ASC_CONFIG_HOME = prevCfg;
+      await fs.rm(tmpDir, { recursive: true, force: true });
+      await fs.rm(tmpCfg, { recursive: true, force: true });
+    }
+  });
 });
