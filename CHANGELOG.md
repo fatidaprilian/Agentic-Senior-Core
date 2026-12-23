@@ -1,5 +1,16 @@
 # Changelog
 
+## 6.32.0
+
+### Added & Refined
+- **Undo-First Provisional Auto-Learn & Event-Gated Host-LLM Reflection (`lib/core/adaptive-preferences.mjs`, `lib/cli/commands/{learn,insights}.mjs`, `hooks/core/{evidence-store,stop-eval}.cjs`, `hooks/hosts/{antigravity,cursor}/stop-verify-gate.js`, `lib/{opencode,kilo}-plugin/agentic-senior-core.js`, `rules/agentic-senior-core.md`, `skills/asc/SKILL.md`)**: Added `asc learn record --provisional` (21-day TTL, 120-char summary cap, 15-rule active cap evicting oldest provisional rules first, security-weakening rejection, auto-graduation on reinforcement/`matchCount >= 2`) and 1-command `asc learn undo [<id|pattern>]` with `undoneRulePatterns` tracking; wired event-gated `[ASC Reflect]` on `Stop` hooks (firing at most once on user corrections, `git_revert`, or `friction_signal` with zero overhead on clean turns, plus semantic UI/copy slop check when UI files changed); added Track 1 auto-quiet (`autoShadowedRules`) moving non-security advisory rules with `ignoreRate >= 80%` (`n >= 10`, `0` fixes) to passive `shadow` mode; and filtered expired provisional rules in OpenCode context injection.
+
+### Fixed
+- **AI slop & copy detector precision (`hooks/core/post-edit-eval.cjs`, `hooks/lib/known-ui-slop-patterns.json`, `tests/ui-structure.test.mjs`)**: Added `maskRegexLiterals` for JS/TS/JSX/TSX files so `copy-*` rules skip regex literals and `new RegExp(...)` definitions; masked string literals and skipped `.md` docs for `code-decorative-banner` and `code-step-narration`; exempted navigation/command chrome (`Navbar`, `Header`, `Footer`, `Sidebar`, `Topbar`, `CommandPalette`) from `page-copy-audit`; excluded square/icon buttons (`< 50px`, explicit `h-[...]`, or `aria-label`) from `ui-fixed-button-width`; and tightened `ui-glassmorphism` so opaque sticky headers with subtle `backdrop-filter: blur(...)` do not trigger false positives.
+
+### Tests
+- Added regression coverage in `tests/{adaptive-preferences,evidence-learning,claude-plugin,opencode,ui-structure}.test.mjs` (`266/266` passing).
+
 ## 6.31.0
 
 ### Added & Refined
