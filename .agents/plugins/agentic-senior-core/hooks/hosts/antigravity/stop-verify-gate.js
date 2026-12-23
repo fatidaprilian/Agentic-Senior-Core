@@ -65,6 +65,7 @@ function run(data) {
     let lastSourceEditIdx = -1;
     let lastUiEditIdx = -1;
     let alreadyWarnedScopeDrift = false;
+    let alreadyReflected = false;
     let hasPlanApprovalContext = /(?:The user has approved this document|Comments on artifact URI)/i.test(lastUserPrompt);
     const editedFiles = new Set();
     const editedUiFiles = new Set();
@@ -73,8 +74,9 @@ function run(data) {
     for (let i = startIdx; i < steps.length; i++) {
       const step = steps[i];
       if (!step) continue;
-      if (step.type === 'SYSTEM_MESSAGE' && typeof step.content === 'string' && step.content.includes('[ASC Scope Drift]')) {
-        alreadyWarnedScopeDrift = true;
+      if (step.type === 'SYSTEM_MESSAGE' && typeof step.content === 'string') {
+        if (step.content.includes('[ASC Scope Drift]')) alreadyWarnedScopeDrift = true;
+        if (step.content.includes('[ASC Reflect]')) alreadyReflected = true;
       }
       if (step.type !== 'PLANNER_RESPONSE' || !Array.isArray(step.tool_calls)) continue;
 
@@ -172,6 +174,7 @@ function run(data) {
       postEditCommands,
       userPrompt: lastUserPrompt,
       alreadyWarnedScopeDrift,
+      alreadyReflected,
       allowWideEdits: hasPlanApprovalContext,
     });
 

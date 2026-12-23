@@ -405,4 +405,56 @@ describe('OpenCode Native Plugin, Rules & Skills Integration', () => {
       await fs.rm(tmpCfg, { recursive: true, force: true });
     }
   });
+
+  it('filters expired provisional rules and surfaces active provisional rules in OpenCode context', async () => {
+    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'asc-opencode-prov-ws-'));
+    const tmpCfg = await fs.mkdtemp(path.join(os.tmpdir(), 'asc-opencode-prov-cfg-'));
+    const prevCfg = process.env.ASC_CONFIG_HOME;
+    process.env.ASC_CONFIG_HOME = tmpCfg;
+
+    try {
+      const projDir = path.join(tmpCfg, 'projects', getProjectHash(tmpDir));
+      await fs.mkdir(projDir, { recursive: true });
+      await fs.writeFile(path.join(projDir, 'adaptive_preferences.json'), JSON.stringify({
+        version: '1.0.0',
+        rules: [
+          {
+            id: 'r-expired',
+            type: 'taste',
+            pattern: 'expired-prov-rule',
+            reason: 'Expired provisional rule text',
+            provisional: true,
+            expiresAt: new Date(Date.now() - 86400000).toISOString(),
+          },
+          {
+            id: 'r-active',
+            type: 'taste',
+            pattern: 'active-prov-rule',
+            reason: 'Active provisional rule text',
+            provisional: true,
+            expiresAt: new Date(Date.now() + 86400000).toISOString(),
+          },
+        ],
+      }), 'utf8');
+
+      const system = [];
+      await opencodePlugin.setup({
+        location: { directory: tmpDir },
+        session: {
+          hook: async (event, fn) => {
+            if (event === 'context') fn({ system });
+          },
+        },
+      });
+      const text = system.map((s) => (typeof s === 'string' ? s : s.text)).join('\n');
+      assert.equal(text.includes('Expired provisional rule text'), false);
+      assert.equal(text.includes('Active provisional rule text'), true);
+      assert.match(text, /asc learn record --provisional/);
+    } finally {
+      if (prevCfg === undefined) delete process.env.ASC_CONFIG_HOME;
+      else process.env.ASC_CONFIG_HOME = prevCfg;
+      await fs.rm(tmpDir, { recursive: true, force: true });
+      await fs.rm(tmpCfg, { recursive: true, force: true });
+    }
+  });
 });

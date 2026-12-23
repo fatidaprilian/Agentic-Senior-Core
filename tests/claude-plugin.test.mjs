@@ -453,7 +453,18 @@ describe('Claude Code Plugin, Marketplace & Hook Compliance', () => {
         encoding: 'utf8',
       });
       assert.equal(passRes.status, 0);
-      assert.equal(passRes.stdout.trim(), '');
+      const reflectOut = JSON.parse(passRes.stdout.trim());
+      assert.equal(reflectOut.decision, 'block');
+      assert.match(reflectOut.reason, /\[ASC Reflect\].*fail_to_pass/);
+
+      // Second stop pass after reflection signal does not re-block
+      const passResAfter = spawnSync(process.execPath, [stopScript], {
+        env: claudeEnv,
+        input: JSON.stringify({ session_id: 'cs3', cwd: tmpDir, stop_hook_active: false, transcript_path: passingTranscript }),
+        encoding: 'utf8',
+      });
+      assert.equal(passResAfter.status, 0);
+      assert.equal(passResAfter.stdout.trim(), '');
 
       const skillRes = spawnSync(process.execPath, [preToolScript], {
         env: claudeEnv,

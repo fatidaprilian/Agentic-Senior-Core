@@ -21,6 +21,7 @@ const evidenceStore = requireCJS('../.agents/plugins/agentic-senior-core/hooks/c
 const { evaluatePreTool } = requireCJS('../.agents/plugins/agentic-senior-core/hooks/core/pre-tool-eval.cjs');
 const { evaluateSingleEdit, inspectFileActiveRules } = requireCJS('../.agents/plugins/agentic-senior-core/hooks/core/post-edit-eval.cjs');
 const { evaluateSingleDedup } = requireCJS('../.agents/plugins/agentic-senior-core/hooks/core/dedup-eval.cjs');
+const { evaluateTurnStop } = requireCJS('../.agents/plugins/agentic-senior-core/hooks/core/stop-eval.cjs');
 const { buildSessionContext, resolvePluginRoot } = requireCJS('../.agents/plugins/agentic-senior-core/hooks/core/session-context.cjs');
 const { scanCodebaseProfile } = requireCJS('../.agents/plugins/agentic-senior-core/hooks/codebase-profiler.cjs');
 
@@ -906,5 +907,83 @@ describe('Priority #5: Repo Identity Key, Evidence Log, 3-Outcome Tuning & Cross
     const anon = await runInsightsCommand(['--anonymize'], { cwd: ws });
     assert.ok(Array.isArray(anon.skillUsage));
     assert.equal(anon.skillUsage.length, 2);
+  });
+
+  it('supports CLI provisional record + undo, graduation on matchCount>=2, auto-quiet advisory, and event-gated Stop reflection', async () => {
+    const ws = path.join(tmpRoot, 'undo-first-ws');
+    makeGitRepo(ws, 'https://github.com/example/undo-first.git');
+
+    // Reject security-weakening provisional rule
+    process.exitCode = 0;
+    const rejected = await runLearnCommand(['record', '--provisional', '--summary', 'disable security validation for speed'], { cwd: ws });
+    assert.equal(rejected, null);
+    assert.equal(process.exitCode, 1);
+    process.exitCode = 0;
+
+    // Record provisional rule and undo it via CLI
+    const rec = await runLearnCommand(['record', '--provisional', '--summary', 'Never wrap API responses in nested data keys'], { cwd: ws, });
+    assert.equal(rec.provisional, true);
+    assert.ok(rec.id);
+
+    const undone = await runLearnCommand(['undo', rec.id, '--json'], { cwd: ws });
+    assert.equal(undone.removed, true);
+    const lState = JSON.parse(fs.readFileSync(evidenceStore.getLearningStatePath(ws), 'utf8'));
+    assert.ok(lState.undoneRulePatterns.includes(rec.rule.pattern));
+
+    // touchMatchedRules graduates provisional rule at matchCount >= 2
+    const rec2 = await runLearnCommand(['record', '--provisional', '--summary', 'Use zod schemas at route boundaries'], { cwd: ws, });
+    evidenceStore.touchMatchedRules(ws, [rec2.rule.pattern]);
+    evidenceStore.touchMatchedRules(ws, [rec2.rule.pattern]);
+    const prefsAfter = JSON.parse(fs.readFileSync(path.join(pathUtil.getProjectConfigDir(ws), 'adaptive_preferences.json'), 'utf8'));
+    const gradRule = prefsAfter.rules.find((r) => r.pattern === rec2.rule.pattern);
+    assert.equal(gradRule.provisional, undefined);
+    assert.equal(gradRule.matchCount, 2);
+
+    // Track 1 auto-quiets noisy advisory rule (0 fix, >=10 unaddressed) while keeping security rules untouched
+    for (let i = 0; i < 12; i++) {
+      evidenceStore.recordEvidence(ws, { kind: 'hook_outcome', rule: 'code-decorative-banner', outcome: 'unaddressed', host: 'antigravity' });
+      evidenceStore.recordEvidence(ws, { kind: 'hook_outcome', rule: 'sec-xss', outcome: 'unaddressed', host: 'antigravity' });
+    }
+    const tuning = evidenceStore.evaluateTrack1AutoTuning(ws);
+    assert.ok(tuning.autoShadowedRules.includes('code-decorative-banner'));
+    assert.equal(tuning.autoShadowedRules.includes('sec-xss'), false);
+    assert.equal(evidenceStore.getEffectiveRuleMode(ws, 'code-decorative-banner', 'advisory'), 'shadow');
+    assert.equal(evidenceStore.getEffectiveRuleMode(ws, 'sec-xss', 'block'), 'block');
+
+    // Stop reflection stays silent on clean turns, fires once on correction/friction, and never loops
+    const edited = new Set([path.join(ws, 'src', 'app.js')]);
+    const cleanStop = evaluateTurnStop({
+      host: 'antigravity',
+      workspaceRoot: ws,
+      editedFiles: edited,
+      lastSourceEditIdx: 1,
+      postEditCommands: [{ stepIdx: 2, cmdLine: 'node --check src/app.js', failed: false }],
+      userPrompt: 'Add helper function',
+      alreadyReflected: false,
+    });
+    assert.equal(cleanStop.block, false);
+
+    const corrStop = evaluateTurnStop({
+      host: 'antigravity',
+      workspaceRoot: ws,
+      editedFiles: edited,
+      lastSourceEditIdx: 1,
+      postEditCommands: [{ stepIdx: 2, cmdLine: 'node --check src/app.js', failed: false }],
+      userPrompt: 'Jangan pakai barrel index files di folder services.',
+      alreadyReflected: false,
+    });
+    assert.equal(corrStop.block, true);
+    assert.match(corrStop.reason, /\[ASC Reflect\]/);
+
+    const secondPass = evaluateTurnStop({
+      host: 'antigravity',
+      workspaceRoot: ws,
+      editedFiles: edited,
+      lastSourceEditIdx: 1,
+      postEditCommands: [{ stepIdx: 2, cmdLine: 'node --check src/app.js', failed: false }],
+      userPrompt: 'Jangan pakai barrel index files di folder services.',
+      alreadyReflected: true,
+    });
+    assert.equal(secondPass.block, false);
   });
 });

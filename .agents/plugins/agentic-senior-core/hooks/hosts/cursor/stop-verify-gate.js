@@ -64,6 +64,7 @@ function run(data) {
       postEditCommands: active.postEditCommands,
       userPrompt: parsed ? parsed.lastUserPrompt : '',
       alreadyWarnedScopeDrift: parsed ? parsed.alreadyWarnedScopeDrift : false,
+      alreadyReflected: parsed ? parsed.alreadyReflected : false,
       allowWideEdits: parsed ? parsed.hasPlanApprovalContext : false,
     });
 

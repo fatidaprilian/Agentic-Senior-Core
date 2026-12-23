@@ -15,6 +15,9 @@ const { resolveProjectProfile } = require('../project-profile.cjs');
 const {
   recordVerificationOutcome,
   recordSkillInvocation,
+  detectCorrectionIntent,
+  hasRecentReflectionSignal,
+  markReflectionCompleted,
   flushUnaddressedHits,
   clearEphemeralEvidence,
   getLearningMode,
@@ -130,6 +133,47 @@ function collectSkillFromToolCall(name, args, invokedSkills) {
   }
 }
 
+function evaluateStopReflection({
+  workspaceRoot = '',
+  editedFiles = new Set(),
+  editedUiFiles = new Set(),
+  userPrompt = '',
+  alreadyReflected = false,
+} = {}) {
+  if (String(process.env.ASC_REFLECT_MODE || '').trim().toLowerCase() === 'off') {
+    return { trigger: false, reason: '' };
+  }
+  if (alreadyReflected || !workspaceRoot || getLearningMode(workspaceRoot) === 'off') {
+    return { trigger: false, reason: '' };
+  }
+  if (!editedFiles || editedFiles.size === 0) {
+    return { trigger: false, reason: '' };
+  }
+
+  const correction = detectCorrectionIntent(userPrompt);
+  const recent = hasRecentReflectionSignal(workspaceRoot);
+  if (!correction && !recent.triggered) {
+    return { trigger: false, reason: '' };
+  }
+
+  const signalParts = [];
+  if (correction) signalParts.push('user correction');
+  if (recent.signals.length > 0) signalParts.push(...recent.signals);
+  markReflectionCompleted(workspaceRoot, { eventTs: recent.latestEventTs || new Date().toISOString() });
+
+  const uiSlopLine = editedUiFiles && editedUiFiles.size > 0
+    ? '\nAlso inspect edited UI/copy for semantic AI slop (generic layout, stiff copy, data echoing) before concluding.'
+    : '';
+  return {
+    trigger: true,
+    reason: '[ASC Reflect] Learning signal detected (' + signalParts.join(', ') + '). Before finishing:\n'
+      + '1. If this turn surfaced 1 concrete, project-specific, non-obvious rule (not already in core ASC rules, never weakening security), run: asc learn record --provisional --summary "<rule <= 120 chars>"\n'
+      + '2. Disclose any saved rule in 1 line: [ASC Learned] "<rule>" (undo: asc learn undo <id>)\n'
+      + '3. If nothing is worth codifying (or it was a one-off), skip saving and conclude normally.'
+      + uiSlopLine,
+  };
+}
+
 function evaluateTurnStop({
   host = 'antigravity',
   workspaceRoot = '',
@@ -140,6 +184,7 @@ function evaluateTurnStop({
   postEditCommands = [],
   userPrompt = '',
   alreadyWarnedScopeDrift = false,
+  alreadyReflected = false,
   allowWideEdits = false,
 } = {}) {
   if (lastSourceEditIdx !== -1) {
@@ -221,6 +266,17 @@ function evaluateTurnStop({
         reason: driftReason,
       };
     }
+  }
+
+  const reflect = evaluateStopReflection({
+    workspaceRoot,
+    editedFiles,
+    editedUiFiles,
+    userPrompt,
+    alreadyReflected,
+  });
+  if (reflect.trigger) {
+    return { block: true, reason: reflect.reason };
   }
 
   return { block: false, reason: '' };
@@ -332,6 +388,7 @@ function parseClaudeTranscript(transcriptPath, primaryWorkspace) {
     lastSourceEditIdx: -1,
     lastUiEditIdx: -1,
     alreadyWarnedScopeDrift: false,
+    alreadyReflected: false,
     hasPlanApprovalContext: /(?:The user has approved this document|Comments on artifact URI)/i.test(lastUserPrompt),
     lastUserPrompt,
     postEditCommands: [],
@@ -347,6 +404,7 @@ function parseClaudeTranscript(transcriptPath, primaryWorkspace) {
     if (!entry) continue;
     const rawLineText = JSON.stringify(entry);
     if (rawLineText.includes('[ASC Scope Drift]')) state.alreadyWarnedScopeDrift = true;
+    if (rawLineText.includes('[ASC Reflect]')) state.alreadyReflected = true;
 
     const msg = entry.message || entry;
     const content = msg && msg.content;
@@ -444,6 +502,7 @@ function parseCodexTranscript(transcriptPath, primaryWorkspace) {
     lastSourceEditIdx: -1,
     lastUiEditIdx: -1,
     alreadyWarnedScopeDrift: false,
+    alreadyReflected: false,
     hasPlanApprovalContext: /(?:The user has approved this document|Comments on artifact URI)/i.test(lastUserPrompt),
     lastUserPrompt,
     postEditCommands: [],
@@ -457,7 +516,9 @@ function parseCodexTranscript(transcriptPath, primaryWorkspace) {
   for (let i = startIdx; i < entries.length; i++) {
     const entry = entries[i];
     if (!entry) continue;
-    if (JSON.stringify(entry).includes('[ASC Scope Drift]')) state.alreadyWarnedScopeDrift = true;
+    const rawCodexText = JSON.stringify(entry);
+    if (rawCodexText.includes('[ASC Scope Drift]')) state.alreadyWarnedScopeDrift = true;
+    if (rawCodexText.includes('[ASC Reflect]')) state.alreadyReflected = true;
 
     const payload = entry.payload || entry;
     if (payload.type === 'function_call_output' || payload.type === 'custom_tool_call_output') {
@@ -582,6 +643,7 @@ function runStandardStopHook(data, { host, parseTranscript }) {
       postEditCommands: parsed.postEditCommands,
       userPrompt: parsed.lastUserPrompt,
       alreadyWarnedScopeDrift: parsed.alreadyWarnedScopeDrift,
+      alreadyReflected: parsed.alreadyReflected,
       allowWideEdits: parsed.hasPlanApprovalContext,
     });
 
@@ -745,6 +807,7 @@ module.exports = {
   detectScopeDrift,
   isInspectionCommand,
   extractSkillNameFromPath,
+  evaluateStopReflection,
   evaluateTurnStop,
   parseClaudeTranscript,
   parseCodexTranscript,

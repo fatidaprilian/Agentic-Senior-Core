@@ -43,6 +43,10 @@ const MAX_ACTIVE_NUDGES = 2;
 const CANDIDATE_NUDGE_MIN_COUNT = 2;
 const SCOUT_MIN_DELTA_EVENTS = 10;
 const SCOUT_DIGEST_INTERVAL_MS = 7 * 24 * 60 * 60 * 1000;
+const PROVISIONAL_TTL_DAYS = 21;
+const AUTO_QUIET_IGNORE_THRESHOLD = 0.80;
+const AUTO_QUIET_MIN_SAMPLE = 10;
+const REFLECTION_SIGNAL_WINDOW_MS = 30 * 60 * 1000;
 
 const ALLOWED_EVENT_KINDS = new Set(['hook_hit', 'hook_outcome', 'git_revert', 'explicit_correction', 'verification_outcome', 'friction_signal', 'skill_invocation']);
 const ALLOWED_OUTCOMES = new Set(['confirmed_fix', 'explicit_override', 'unaddressed']);
@@ -100,12 +104,16 @@ function defaultLearningState() {
     version: '1.0.0',
     autoDemotedRules: [],
     candidateDisableRules: [],
+    autoShadowedRules: [],
     disabledRules: [],
     shadowRules: [],
     autoAllowlistedTargets: [],
+    undoneRulePatterns: [],
     recentHitsByFile: {},
     recentPreToolHits: [],
     lastDistilledAt: '',
+    lastReflectedAt: '',
+    lastReflectedEventTs: '',
     pendingNudge: '',
     pendingNudgeKey: '',
     pendingNudgeKeys: [],
@@ -742,12 +750,20 @@ function evaluateTrack1AutoTuning(workspaceRoot, { windowDays = DEFAULT_TUNING_W
   const metrics = computeRuleMetrics(events);
   const autoDemotedRules = [];
   const candidateDisableRules = [];
+  const autoShadowedRules = [];
 
   for (let i = 0; i < metrics.length; i++) {
-    if (metrics[i].status === 'AUTO-DEMOTED' && !isProtectedSecurityRule(metrics[i].rule)) {
-      autoDemotedRules.push(metrics[i].rule);
-    } else if (metrics[i].status === 'CANDIDATE DISABLE / TIGHTEN') {
-      candidateDisableRules.push(metrics[i].rule);
+    const m = metrics[i];
+    if (m.status === 'AUTO-DEMOTED' && !isProtectedSecurityRule(m.rule)) {
+      autoDemotedRules.push(m.rule);
+    } else if (m.status === 'CANDIDATE DISABLE / TIGHTEN') {
+      candidateDisableRules.push(m.rule);
+    } else if (m.status === 'NOISY / LOW-IMPACT'
+      && !isProtectedSecurityRule(m.rule)
+      && m.ignoreRate >= AUTO_QUIET_IGNORE_THRESHOLD
+      && m.unaddressed >= AUTO_QUIET_MIN_SAMPLE
+      && m.confirmedFix === 0) {
+      autoShadowedRules.push(m.rule);
     }
   }
 
@@ -785,6 +801,7 @@ function evaluateTrack1AutoTuning(workspaceRoot, { windowDays = DEFAULT_TUNING_W
     saveLearningState(workspaceRoot, {
       autoDemotedRules,
       candidateDisableRules,
+      autoShadowedRules,
       autoAllowlistedTargets,
       lastEvaluatedAt: new Date().toISOString(),
       pendingNudge: nudgeObj.text,
@@ -794,7 +811,7 @@ function evaluateTrack1AutoTuning(workspaceRoot, { windowDays = DEFAULT_TUNING_W
     });
   }
 
-  return { metrics, autoDemotedRules, candidateDisableRules, autoAllowlistedTargets, reverts, corrections, events };
+  return { metrics, autoDemotedRules, candidateDisableRules, autoShadowedRules, autoAllowlistedTargets, reverts, corrections, events };
 }
 
 function getEffectiveRuleMode(workspaceRoot, ruleId, defaultSeverity = 'advisory') {
@@ -805,6 +822,10 @@ function getEffectiveRuleMode(workspaceRoot, ruleId, defaultSeverity = 'advisory
   const shadowSet = new Set([...(state.shadowRules || []), ...cfgShadows]);
 
   if (shadowSet.has(id)) return 'shadow';
+  if (defaultSeverity !== 'block' && !isProtectedSecurityRule(id)
+    && Array.isArray(state.autoShadowedRules) && state.autoShadowedRules.includes(id)) {
+    return 'shadow';
+  }
   if (!isProtectedSecurityRule(id) && Array.isArray(state.disabledRules) && state.disabledRules.includes(id)) {
     return 'disabled';
   }
@@ -1542,26 +1563,35 @@ function rejectCandidateRule(workspaceRoot, idOrIndex) {
   return { candidate: target };
 }
 
+function isProvisionalRuleExpired(rule, nowMs = Date.now()) {
+  if (!rule || rule.provisional !== true || !rule.expiresAt) return false;
+  if (typeof rule.matchCount === 'number' && rule.matchCount > 0) return false;
+  const expMs = Date.parse(rule.expiresAt);
+  return !Number.isNaN(expMs) && expMs <= nowMs;
+}
+
 function getPreferenceProvenanceRank(source) {
   const s = String(source || '').toLowerCase();
   if (s === 'global-promotion' || s === 'learn' || s === 'scout') return 2;
+  if (s === 'host-llm') return 1.5;
   if (s === 'bootstrap') return 1;
   return 0;
 }
 
-function loadMergedActiveRules(workspaceRoot, detectedLanguages = []) {
+function loadMergedActiveRules(workspaceRoot, detectedLanguages = [], nowMs = Date.now()) {
   const langs = Array.isArray(detectedLanguages) ? detectedLanguages.map((l) => String(l).toLowerCase()) : [];
   const globalPrefs = readJsonSafe(path.join(getAscConfigRoot(), 'adaptive_preferences.json'), { rules: [] });
   const projectPrefs = readJsonSafe(path.join(getProjectConfigDir(workspaceRoot), 'adaptive_preferences.json'), { rules: [] });
 
   const globalRules = (Array.isArray(globalPrefs.rules) ? globalPrefs.rules : []).filter((r) => {
-    if (!r || r.contextFree === false) return false;
+    if (!r || r.contextFree === false || isProvisionalRuleExpired(r, nowMs)) return false;
     const ruleTags = normalizeStackTags(r.stackTags);
     if (ruleTags.length === 0 || langs.length === 0) return true;
     return ruleTags.some((t) => langs.includes(t));
   }).map((r) => Object.assign({}, r, { _scope: 'global' }));
 
   const projectRules = (Array.isArray(projectPrefs.rules) ? projectPrefs.rules : [])
+    .filter((r) => r && !isProvisionalRuleExpired(r, nowMs))
     .map((r) => Object.assign({}, r, { _scope: 'project' }));
 
   const merged = new Map();
@@ -1643,6 +1673,10 @@ function touchMatchedRules(workspaceRoot, matchedPatterns = [], nowMs = Date.now
     if (!targetSet.has(key)) continue;
     r.lastMatchedAt = nowIso;
     r.matchCount = (typeof r.matchCount === 'number' ? r.matchCount : 0) + 1;
+    if (r.provisional === true && r.matchCount >= 2) {
+      delete r.provisional;
+      delete r.expiresAt;
+    }
     touched++;
   }
   if (touched > 0) {
@@ -1729,7 +1763,7 @@ function retrieveScopedPreferences(workspaceRoot, options = {}) {
     recordMatches = false,
   } = options;
 
-  const { active } = loadMergedActiveRules(workspaceRoot, detectedLanguages);
+  const { active } = loadMergedActiveRules(workspaceRoot, detectedLanguages, nowMs);
   if (active.length === 0) {
     return { text: '', rules: [], matchedCount: 0, estimatedTokens: 0 };
   }
@@ -2234,6 +2268,80 @@ function buildScoutDeltaPayload(workspaceRoot, { markDistilled = false, maxEvent
   };
 }
 
+function recordUndoneRule(workspaceRoot, pattern) {
+  const norm = sanitizeText(pattern, 160).toLowerCase();
+  if (!norm || !workspaceRoot || !shouldPersistProjectStore(workspaceRoot)) return false;
+  saveLearningState(workspaceRoot, (prev) => {
+    const existing = Array.isArray(prev.undoneRulePatterns) ? prev.undoneRulePatterns : [];
+    const next = existing.filter((p) => p !== norm);
+    next.push(norm);
+    return Object.assign({}, prev, {
+      undoneRulePatterns: next.slice(-50),
+    });
+  });
+  try {
+    const store = loadPendingCandidates(workspaceRoot);
+    let changed = false;
+    for (let i = 0; i < store.candidates.length; i++) {
+      const c = store.candidates[i];
+      if (!c || c.status !== 'pending') continue;
+      if (String(c.pattern || '').trim().toLowerCase() === norm || String(c.summary || '').trim().toLowerCase() === norm) {
+        c.status = 'rejected';
+        c.resolvedAt = new Date().toISOString();
+        changed = true;
+      }
+    }
+    if (changed) savePendingCandidates(workspaceRoot, store);
+  } catch (err) {
+    debugLog('recordUndoneRule', err);
+  }
+  return true;
+}
+
+function hasRecentReflectionSignal(workspaceRoot, { windowMs = REFLECTION_SIGNAL_WINDOW_MS, nowMs = Date.now() } = {}) {
+  if (!workspaceRoot || !isLearningEnabled(workspaceRoot)) {
+    return { triggered: false, signals: [], latestEventTs: '' };
+  }
+  const state = loadLearningState(workspaceRoot);
+  const lastReflectedMs = state.lastReflectedEventTs ? (Date.parse(state.lastReflectedEventTs) || 0) : 0;
+  const cutoffMs = Math.max(nowMs - windowMs, lastReflectedMs);
+  const events = readEvidence(workspaceRoot, { windowDays: 1 });
+  const signalSet = new Set();
+  let latestMs = lastReflectedMs;
+  let latestEventTs = state.lastReflectedEventTs || '';
+
+  for (let i = 0; i < events.length; i++) {
+    const ev = events[i];
+    if (!ev || !ev.ts) continue;
+    if (ev.kind !== 'friction_signal' && ev.kind !== 'git_revert') continue;
+    const ms = Date.parse(ev.ts);
+    if (Number.isNaN(ms) || ms <= cutoffMs) continue;
+    signalSet.add(ev.subtype ? `${ev.kind}:${ev.subtype}` : ev.kind);
+    if (ms > latestMs) {
+      latestMs = ms;
+      latestEventTs = ev.ts;
+    }
+  }
+
+  return {
+    triggered: signalSet.size > 0,
+    signals: Array.from(signalSet),
+    latestEventTs,
+  };
+}
+
+function markReflectionCompleted(workspaceRoot, { eventTs = '', nowMs = Date.now() } = {}) {
+  if (!workspaceRoot || !isLearningEnabled(workspaceRoot) || getLearningMode(workspaceRoot) !== 'on' || !shouldPersistProjectStore(workspaceRoot)) {
+    return false;
+  }
+  saveLearningState(workspaceRoot, (prev) => ({
+    ...prev,
+    lastReflectedAt: new Date(nowMs).toISOString(),
+    lastReflectedEventTs: eventTs || prev.lastReflectedEventTs || new Date(nowMs).toISOString(),
+  }));
+  return true;
+}
+
 function buildProjectInsights(workspaceRoot, { windowDays = DEFAULT_TUNING_WINDOW_DAYS } = {}) {
   const identity = resolveRepoIdentity(workspaceRoot);
   const mode = getLearningMode(workspaceRoot);
@@ -2266,6 +2374,7 @@ function buildProjectInsights(workspaceRoot, { windowDays = DEFAULT_TUNING_WINDO
     corrections: evaluated.corrections,
     autoDemotedRules: evaluated.autoDemotedRules,
     candidateDisableRules: evaluated.candidateDisableRules,
+    autoShadowedRules: evaluated.autoShadowedRules,
     autoAllowlistedTargets: evaluated.autoAllowlistedTargets,
     pendingCandidates,
     pendingNudge: buildLearningNudge(workspaceRoot, { respectCooldown: false }),
@@ -2291,9 +2400,14 @@ module.exports = {
   AUTO_ALLOWLIST_THRESHOLD,
   NOISY_IGNORE_THRESHOLD,
   NOISY_MIN_SAMPLE,
+  PROVISIONAL_TTL_DAYS,
+  AUTO_QUIET_IGNORE_THRESHOLD,
+  AUTO_QUIET_MIN_SAMPLE,
+  REFLECTION_SIGNAL_WINDOW_MS,
   CANDIDATE_NUDGE_MIN_COUNT,
   PROTECTED_SECURITY_RULES,
   isProtectedSecurityRule,
+  isProvisionalRuleExpired,
   getGlobalLearningConfigPath,
   getLearningStatePath,
   getEvidenceRollupPath,
@@ -2337,6 +2451,9 @@ module.exports = {
   trackFileEditChurn,
   detectCorrectionIntent,
   captureChatCorrectionCandidate,
+  recordUndoneRule,
+  hasRecentReflectionSignal,
+  markReflectionCompleted,
   buildLearningNudge,
   dismissLearningNudge,
   buildAnonymizedInsights,
