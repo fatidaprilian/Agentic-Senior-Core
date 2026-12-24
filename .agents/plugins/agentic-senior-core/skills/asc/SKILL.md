@@ -10,7 +10,7 @@ Codebase convention fingerprinting, adaptive preferences, technical debt trackin
 
 ---
 
-## 1. The 7 Default Skills + 1 Opt-In Security Skill
+## 1. The 7 Default Skills + 2 Opt-In Skills
 
 Agentic Senior Core organizes operational guidance into focused, non-overlapping playbooks:
 
@@ -22,8 +22,9 @@ Agentic Senior Core organizes operational guidance into focused, non-overlapping
 6. **`/asc-deploy`**: Deployment and infrastructure standards for Docker, CI/CD, Kubernetes, Vercel/Edge, Coolify/VPS, and cPanel hosting.
 7. **`/asc-ui`**: Semantic frontend engineering, layout shell/action boundaries, token/primitive reuse, 4-state data contracts, mobile touch targets, and WCAG 2.2 accessibility.
 8. **`/asc-pentest` (Opt-In)**: Authorized dynamic security verification: scope gates, Pentest Task Trees, multi-principal BOLA/IDOR matrices, and OWASP API Top 10 stateful fuzzing.
+9. **`/asc-qa` (Opt-In)**: Exploratory QA, live browser/product validation (audit-only by default), Proof-of-Bug triage, ISO/IEC 25010 health scoring, and release Go/No-Go sign-off.
 
-**Multi-Skill Resolution Order:** When one request matches multiple skills, execute diagnostic or audit skills (`/asc-test`, `/asc-review`, `/asc-pentest`) before implementation skills (`/asc-develop`, `/asc-ui`, `/asc-backend`, `/asc-deploy`).
+**Multi-Skill Resolution Order:** When one request matches multiple skills, execute diagnostic or audit skills (`/asc-test`, `/asc-review`, `/asc-qa`, `/asc-pentest`) before implementation skills (`/asc-develop`, `/asc-ui`, `/asc-backend`, `/asc-deploy`).
 
 ---
 

@@ -6,7 +6,7 @@ Agentic Senior Core operates on a two-tier architecture:
 
 ### 1. Instructional Layer (Universal — Works Across 23+ AI Tools)
 - **Canonical Plugin Bundle**: Rules, skills, and hooks in `.agents/plugins/agentic-senior-core/` distribute across Google Antigravity, Claude Code, Cursor, Windsurf, Copilot, Codex, Kiro, Roo, OpenCode, Zed, Aider, and others.
-- **7 Default Meta-Skills + 1 Opt-In (< 150 lines per router)**:
+- **7 Default Meta-Skills + 2 Opt-In (< 150 lines per router)**:
   1. `/asc`: Architecture, codebase convention fingerprinting, debt tracking, skill authoring with subagent pressure-testing (`references/writing-skills.md`).
   2. `/asc-develop`: Engineering lifecycle, greenfield scaffolding, brownfield features, 1-hop execution plans (`references/execution-plans.md`), subagent orchestration (`references/subagent-orchestration.md`), and refactoring.
   3. `/asc-review`: Production PR reviews, deep vulnerability audits (OWASP / ASI), and token-level clone deduplication.
@@ -15,9 +15,10 @@ Agentic Senior Core operates on a two-tier architecture:
   6. `/asc-deploy`: Deployment and infrastructure standards for Docker, CI/CD, Kubernetes, Vercel/Edge, Coolify/VPS, and cPanel hosting.
   7. `/asc-ui`: Deterministic frontend engineering: pre-JSX language lock, Copy Deck & Data Assignment Table (`references/copy-deck.md`), anti-card-soup data-to-structure mapping (`references/data-to-structure.md`), 4-state contracts & WCAG 2.2 AA (`references/states-and-a11y.md`), token reuse (including `@theme`), `min-h-dvh` mobile containment, `INP <= 200ms`, and single-language microcopy.
   8. `/asc-pentest` (Opt-In): Authorized dynamic security verification: scope gates, Pentest Task Trees, multi-principal BOLA/IDOR matrices, OAuth 2.1/Passkeys, `CSWSH`, AI/Agentic probes (`references/ai-agentic-security.md`, `ASI01–ASI10`), and OWASP API Top 10 stateful fuzzing.
+  9. `/asc-qa` (Opt-In): Exploratory QA, live browser/product validation (audit-only by default), Proof-of-Bug triage, ISO/IEC 25010 health scoring, and Go/No-Go release readiness gates.
 - **Dual Triggering**:
   - **Natural Language Triggering**: Host checks YAML `description` keyword triggers across English and Indonesian symptom phrases.
-  - **Slash Command Triggering**: Explicit invocation via `/asc`, `/asc-develop`, `/asc-review`, `/asc-test`, `/asc-backend`, `/asc-deploy`, `/asc-ui`, or `/asc-pentest`.
+  - **Slash Command Triggering**: Explicit invocation via `/asc`, `/asc-develop`, `/asc-review`, `/asc-test`, `/asc-backend`, `/asc-deploy`, `/asc-ui`, `/asc-pentest`, or `/asc-qa`.
 
 ### 2. Active Enforcement Layer (Deterministic Hooks)
 Pure host-agnostic evaluation engines live under `hooks/core/` (`pre-tool-eval.cjs`, `post-edit-eval.cjs`, `dedup-eval.cjs`, `evidence-store.cjs`, `session-context.cjs`), wrapped by thin protocol adapters in `hooks/hosts/{antigravity,claude,codex,cursor}/`:

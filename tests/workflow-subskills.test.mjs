@@ -9,8 +9,8 @@ const repositoryRoot = path.resolve(path.dirname(currentFilePath), '..');
 const pluginRoot = path.join(repositoryRoot, '.agents', 'plugins', 'agentic-senior-core');
 const skillsDir = path.join(pluginRoot, 'skills');
 
-describe('8-Skill Invariant (7 Default + 1 Opt-In) & 1-Hop Workflow Subskills', () => {
-  it('maintains strictly the 8 canonical top-level skills with zero skill bloat', async () => {
+describe('9-Skill Invariant (7 Default + 2 Opt-In) & 1-Hop Workflow Subskills', () => {
+  it('maintains strictly the 9 canonical top-level skills with zero skill bloat', async () => {
     const entries = await fs.readdir(skillsDir);
     const expected = [
       'asc',
@@ -18,6 +18,7 @@ describe('8-Skill Invariant (7 Default + 1 Opt-In) & 1-Hop Workflow Subskills', 
       'asc-deploy',
       'asc-develop',
       'asc-pentest',
+      'asc-qa',
       'asc-review',
       'asc-test',
       'asc-ui',

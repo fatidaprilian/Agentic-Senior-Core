@@ -13,6 +13,7 @@ provides_commands:
   - asc-ui
   - asc-test
   - asc-pentest
+  - asc-qa
 provides_skills:
   - asc
   - asc-develop
@@ -22,3 +23,4 @@ provides_skills:
   - asc-ui
   - asc-test
   - asc-pentest
+  - asc-qa

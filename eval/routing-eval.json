@@ -249,6 +249,37 @@
     },
 
     {
+      "id": "qa-01",
+      "prompt": "Please QA this checkout branch before release and report any defects with evidence.",
+      "expected_skill": "asc-qa"
+    },
+    {
+      "id": "qa-02",
+      "prompt": "Run exploratory QA on the invoice dashboard using a Quick charter and mobile check.",
+      "expected_skill": "asc-qa"
+    },
+    {
+      "id": "qa-03",
+      "prompt": "Check release readiness and give a go/no-go verdict for staging deployment.",
+      "expected_skill": "asc-qa"
+    },
+    {
+      "id": "qa-04",
+      "prompt": "Organize a bug bash checklist for the onboarding flow and triage defects P0-P3.",
+      "expected_skill": "asc-qa"
+    },
+    {
+      "id": "qa-05",
+      "prompt": "Tolong lakukan audit QA dan cek kesiapan rilis pada aplikasi web lokal ini.",
+      "expected_skill": "asc-qa"
+    },
+    {
+      "id": "qa-06",
+      "prompt": "Jalankan uji eksplorasi pada fitur manajemen pengguna tanpa mengubah kode sumber.",
+      "expected_skill": "asc-qa"
+    },
+
+    {
       "id": "meta-01",
       "prompt": "What are the rules and coding guidelines of Agentic Senior Core?",
       "expected_skill": "asc"

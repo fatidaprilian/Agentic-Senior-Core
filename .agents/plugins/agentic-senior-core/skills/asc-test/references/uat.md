@@ -2,7 +2,7 @@
 
 User Acceptance Testing verifies that software fulfills real operational requirements from the perspective of the end user, rather than merely passing isolated unit tests.
 
-> **Automation Scope:** Use Playwright or BDD runners to automate repeatable UAT regression journeys; final UAT acceptance sign-off remains a human stakeholder/QA verification step in staging.
+> **Automation Scope:** Use Playwright or BDD runners to automate repeatable UAT regression journeys; for live exploratory QA, browser audits, and formal release Go/No-Go sign-off, use opt-in `/asc-qa`.
 
 ---
 

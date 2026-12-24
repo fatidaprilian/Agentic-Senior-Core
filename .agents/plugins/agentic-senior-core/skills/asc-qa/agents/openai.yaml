@@ -1,0 +1,5 @@
+interface:
+  display_name: "ASC QA"
+  short_description: "Opt-in exploratory QA, live product validation, and release Go/No-Go audits"
+policy:
+  allow_implicit_invocation: false

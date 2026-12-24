@@ -1,0 +1,2 @@
+description = "Opt-in exploratory QA, live product validation, Proof-of-Bug triage, and release readiness Go/No-Go gate"
+prompt = "Load and follow the asc-qa skill. Run charter-based exploratory QA in audit-only mode by default (no source edits), reuse an existing system browser via asc preview --audit --mobile --scroll or host browser tools before offering Playwright, triage defects with Severity vs Priority and concrete Proof-of-Bug evidence, and output an ISO/IEC 25010 Health Score with Go/No-Go verdict and Not checked footer."
