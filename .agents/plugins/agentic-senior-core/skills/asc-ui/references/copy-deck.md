@@ -4,12 +4,13 @@ Before writing JSX, TSX, HTML, Vue, Svelte, or Blade markup for any page or mult
 
 ---
 
-## 1. Lock One Page Language First
+## 1. Lock One Page Language & Terminology Glossary First
 
-Declare one explicit page language (`id` or `en`) before drafting strings:
+Declare one explicit page language (`id` or `en`) and one canonical term per business entity before drafting strings:
 
 ```
 Page Language: <id | en>
+Glossary: invoice -> "Faktur" (never "Tagihan" or "Invoice") | customer -> "Pelanggan" (never "Klien" or "Customer")
 ```
 
 Rules:
@@ -20,7 +21,19 @@ Rules:
 
 ---
 
-## 2. Author the Copy Deck Before Markup
+## 2. Author the Copy Deck & Slot Contracts Before Markup
+
+Apply word budgets and human-clarity patterns per UI slot:
+
+| UI Slot | Required Pattern & Budget | Avoid | Prefer |
+| :--- | :--- | :--- | :--- |
+| **Primary CTA** | `Verb + Specific Object` (<= 3 words) | `Submit`, `OK`, `Proses`, `Click Here` | `Simpan faktur`, `Revoke key` |
+| **Heading** | Task/entity title, front-loaded (<= 6 words) | Vague slogans or long sentences | `Daftar Inspeksi Unit` |
+| **Confirmation Dialog** | Name the object + consequence + explicit button pair | `"Apakah Anda yakin?"` (`Ya` / `Tidak`) | `"Hapus faktur #1042? Data tidak bisa dipulihkan."` (`Tetap simpan` / `Hapus faktur`) |
+| **Error Message (NN/g)** | What failed + why + next action (<= 18 words, blame-free) | `"Input tidak valid"`, `"Terjadi kesalahan"`, `"Something went wrong"` | `"Gagal menyimpan jadwal. Tanggal selesai harus sesudah tanggal mulai."` |
+| **Empty State** | 1 factual sentence + 1 action trigger (<= 18 words) | `"Tidak ada data ditemukan."` | `"Belum ada data inspeksi unit."` + `Tambah Inspeksi` |
+| **Loading State** | Name the active operation | `"Memuat..."` / `"Loading..."` | `"Menyimpan faktur..."`, `"Exporting CSV..."` |
+| **Form Helper** | State constraint *before* user makes an error | Silent field until error fires | `"Minimal 8 karakter dengan angka."` |
 
 Write a compact Copy Deck table listing every static UI string before writing component tags:
 
@@ -36,6 +49,12 @@ Write a compact Copy Deck table listing every static UI string before writing co
 Constraints:
 - Component code MUST only emit static strings declared in the Copy Deck.
 - Never duplicate multi-word labels or descriptions across headers, banners, and empty cards.
+
+### 1-Pass Self-Critique Gate (Before JSX/HTML)
+Check high-risk strings (Primary CTA, Dialog, Error, Empty State) against 4 dimensions (*Clarity*, *Actionability*, *Empathy & Consequence*, *Economy*) and two quick tests:
+1. **2-Second Scan Test:** Are the key words front-loaded at the start of the heading, button, or error?
+2. **Say-It-Out-Loud Test:** Does it sound like a calm human colleague rather than a robot, bureaucrat, or marketer?
+3. **Contextless User Test:** If a user sees this text with zero knowledge of internal code or prompts, do they know exactly what happens next?
 
 ---
 

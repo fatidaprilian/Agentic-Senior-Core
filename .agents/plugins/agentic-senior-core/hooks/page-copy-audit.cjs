@@ -642,6 +642,72 @@ function checkRedundancy(source, entries) {
   return violations;
 }
 
+const VAGUE_CTA_LABELS = /^(?:submit|click\s+here|ok|proses|klik\s+di\s+sini)$/i;
+const UNHELPFUL_ERROR_RE = /^(?:invalid\s+input|something\s+went\s+wrong|an?\s+error\s+occurred|error\s+occurred|input\s+tidak\s+valid|terjadi\s+kesalahan|data\s+tidak\s+valid)[.!]?$/i;
+const BLAMING_ERROR_RE = /\b(?:you\s+entered\s+the\s+wrong|anda\s+salah\s+memasukkan|kesalahan\s+anda)\b/i;
+const AMBIGUOUS_CONFIRM_RE = /^(?:are\s+you\s+sure|apakah\s+anda\s+yakin)\??$/i;
+const OPERATIONAL_ERROR_WORD_RE = /\b(?:error|failed|gagal|kesalahan|invalid|tidak\s+valid|expired|timeout)\b/i;
+
+function checkMicrocopyQuality(source, entries) {
+  const advisory = [];
+  const cleaned = stripCommentsAndImports(source);
+
+  // 1. Standalone vague CTA labels inside <button>/<Button> (skip icon-only or aria-label buttons)
+  const btnRe = /<(?:button|Button)\b([^>]*)>([\s\S]{0,120}?)<\/(?:button|Button)\s*>/gi;
+  let m;
+  while ((m = btnRe.exec(cleaned)) !== null) {
+    const attrs = m[1] || '';
+    if (/\baria-label\s*=|\baria-labelledby\s*=/i.test(attrs)) continue;
+    const inner = cleanCandidateText(m[2].replace(/<[^>]+>/g, ' ').replace(/\{[^}]*\}/g, ' '));
+    if (!inner) continue;
+    if (VAGUE_CTA_LABELS.test(inner)) {
+      advisory.push({
+        type: 'VAGUE_CTA_COPY',
+        severity: 'advisory',
+        line: getLineNumber(cleaned, m.index),
+        text: inner,
+        detail: 'Generic button label ("' + inner + '") obscures the action outcome. Use Verb + Specific Object.',
+      });
+    }
+  }
+
+  // 2. Unhelpful/blaming error copy, ambiguous confirmation, and exclamation fluff on extracted UI strings
+  const list = Array.isArray(entries) ? entries : [];
+  for (let i = 0; i < list.length; i++) {
+    const entry = list[i];
+    const text = cleanCandidateText(entry.text);
+    if (!text) continue;
+    if (UNHELPFUL_ERROR_RE.test(text) || BLAMING_ERROR_RE.test(text)) {
+      advisory.push({
+        type: 'UNHELPFUL_ERROR_COPY',
+        severity: 'advisory',
+        line: entry.line,
+        text,
+        detail: 'Error message ("' + text + '") lacks actionable recovery or blames the user. State what failed, why, and how to fix it.',
+      });
+    } else if (AMBIGUOUS_CONFIRM_RE.test(text)) {
+      advisory.push({
+        type: 'AMBIGUOUS_CONFIRMATION_COPY',
+        severity: 'advisory',
+        line: entry.line,
+        text,
+        detail: 'Confirmation prompt ("' + text + '") omits the affected object and consequence.',
+      });
+    }
+    if (/!!/.test(text) || (OPERATIONAL_ERROR_WORD_RE.test(text) && /!/.test(text))) {
+      advisory.push({
+        type: 'OPERATIONAL_EXCLAMATION_FLUFF',
+        severity: 'advisory',
+        line: entry.line,
+        text,
+        detail: 'Avoid exclamation marks on error or operational UI copy ("' + text + '").',
+      });
+    }
+  }
+
+  return advisory;
+}
+
 function auditPageSource(source, options) {
   const opts = options || {};
   const entries = extractVisibleStrings(source);
@@ -650,6 +716,7 @@ function auditPageSource(source, options) {
   const metaViolations = checkMetaCopy(entries);
   const leakViolations = checkInstructionLeakage(entries, opts.userPrompt || '');
   const redundancyViolations = checkRedundancy(source, entries);
+  const microcopyAdvisoryViolations = checkMicrocopyQuality(source, entries);
 
   const allViolations = []
     .concat(langResult.violations)
@@ -664,7 +731,9 @@ function auditPageSource(source, options) {
     metaCopyViolations: metaViolations,
     instructionLeakageViolations: leakViolations,
     redundancyViolations: redundancyViolations,
+    microcopyAdvisoryViolations,
     totalViolations: allViolations.length,
+    totalAdvisoryViolations: microcopyAdvisoryViolations.length,
     violations: allViolations,
   };
 }
@@ -687,6 +756,7 @@ module.exports = {
   checkMetaCopy,
   checkInstructionLeakage,
   checkRedundancy,
+  checkMicrocopyQuality,
   auditPageSource,
   auditUiFile,
 };

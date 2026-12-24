@@ -586,4 +586,46 @@ describe('UI Engineering Structure & Quality Floor', () => {
       await fs.rm(tmpCfg, { recursive: true, force: true });
     }
   });
+
+  it('enforces advisory microcopy quality checks without inflating blocking totalViolations', async () => {
+    const copyDeck = await fs.readFile(path.join(uiSkillDir, 'references', 'copy-deck.md'), 'utf8');
+    assert.ok(copyDeck.includes('Terminology Glossary'), 'copy-deck.md must define Terminology Glossary Lock');
+    assert.ok(copyDeck.includes('Slot Contracts'), 'copy-deck.md must define Slot Contracts');
+    assert.ok(copyDeck.includes('1-Pass Self-Critique Gate'), 'copy-deck.md must include 1-Pass Self-Critique Gate');
+
+    const { auditPageSource } = requireCJS(path.join(pluginDir, 'hooks', 'page-copy-audit.cjs'));
+    const badUi = [
+      'export function Form() {',
+      '  return (',
+      '    <section>',
+      '      <p>Apakah Anda yakin?</p>',
+      '      <p>Terjadi kesalahan!</p>',
+      '      <button type="submit">Submit</button>',
+      '      <button aria-label="Tutup">OK</button>',
+      '    </section>',
+      '  );',
+      '}',
+    ].join('\n');
+    const badAudit = auditPageSource(badUi);
+    const types = badAudit.microcopyAdvisoryViolations.map((v) => v.type);
+    assert.ok(types.includes('VAGUE_CTA_COPY'), 'Must flag generic Submit button');
+    assert.ok(types.includes('UNHELPFUL_ERROR_COPY'), 'Must flag unhelpful error copy');
+    assert.ok(types.includes('AMBIGUOUS_CONFIRMATION_COPY'), 'Must flag ambiguous confirmation');
+    assert.ok(types.includes('OPERATIONAL_EXCLAMATION_FLUFF'), 'Must flag exclamation on error copy');
+    assert.equal(badAudit.microcopyAdvisoryViolations.filter((v) => v.type === 'VAGUE_CTA_COPY').length, 1, 'Icon/aria-label button must be skipped');
+
+    const cleanUi = [
+      'export function InvoiceForm() {',
+      '  return (',
+      '    <section>',
+      '      <p>Hapus faktur #1042? Data tidak bisa dipulihkan.</p>',
+      '      <p>Gagal menyimpan jadwal. Tanggal selesai harus sesudah tanggal mulai.</p>',
+      '      <button type="submit">Simpan faktur</button>',
+      '    </section>',
+      '  );',
+      '}',
+    ].join('\n');
+    const cleanAudit = auditPageSource(cleanUi);
+    assert.equal(cleanAudit.totalAdvisoryViolations, 0, 'Specific human-readable copy must pass cleanly');
+  });
 });
