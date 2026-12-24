@@ -1,5 +1,20 @@
 # Changelog
 
+## 6.33.0
+
+### Added & Refined
+- **Opt-in Exploratory QA & Release Readiness skill (`skills/asc-qa/`, `commands/asc-qa.{md,toml}`, `skills/asc-test/references/uat.md`, `skills/asc/SKILL.md`, `plugin.yaml`, `scripts/sync-check.mjs`, `lib/cli/commands/uninstall.mjs`, `docs/{architecture,INSTALLATION}.md`, `CONTRIBUTING.md`, `eval/routing-eval.json`, `benchmarks/harness/eval-15-units.mjs`)**: Added 9th canonical skill `asc-qa` (7 default + 2 opt-in, `disable-model-invocation: true`, Codex `allow_implicit_invocation: false`) with default `audit-only` posture, Browser Discovery Ladder (reusing host browser tools or installed system browsers via `asc preview --audit --mobile --scroll` before offering `@playwright/cli` / Playwright), 3 execution tiers (`Quick` / `Standard` / `Exhaustive`), SBTM/SFDPOT/HICCUPPS exploratory charters, Proof-of-Bug triage (`P0`-`P3` Severity vs Priority), ISO/IEC 25010 health scoring, and Go/No-Go release readiness checklists. Updated routing dataset to 60 cases and cross-referenced `/asc-qa` from `asc-test/references/uat.md`.
+- **`asc-pentest` hardening (`skills/asc-pentest/SKILL.md`, `references/{pentest-task-tree,scanner-orchestration}.md`)**: Adopted Dual-View Session Ledger (`Asset Inventory` + `Exploration & Hypothesis Ledger` linked by Anchor IDs), White-Box Source-to-Sink mapping during `DISCOVER`, untrusted target output prompt-injection framing, strict redirect/host allowlist and probe-budget brakes (no blind `curl -L`, explicit Human Gate before `EXPLOIT`), and an Exploit-to-Regression Bridge to `/asc-test`.
+- **3-layer human-readable microcopy in `asc-ui` (`skills/asc-ui/{SKILL.md,references/copy-deck.md}`, `hooks/page-copy-audit.cjs`, `hooks/core/{post-edit-eval,stop-eval}.cjs`)**: Added Terminology Glossary Lock, Slot Contracts & word budgets, and 1-Pass Self-Critique Gate in `copy-deck.md`; added advisory `checkMicrocopyQuality` detectors (`VAGUE_CTA_COPY`, `UNHELPFUL_ERROR_COPY`, `AMBIGUOUS_CONFIRMATION_COPY`, `OPERATIONAL_EXCLAMATION_FLUFF`) emitted as `[ASC Microcopy Note]` without altering blocking `totalViolations`; and extended Stop-hook semantic UI review to check domain term consistency, dialog button pairs, and button-to-handler alignment.
+- **3-Tier Adaptive Autonomy, Idea Pre-Mortem & Cross-Session Audit Watermark (`rules/agentic-senior-core.md`, `skills/asc-develop/{SKILL.md,references/execution-plans.md}`, `skills/asc-review/{SKILL.md,references/review-protocol.md}`, `hooks/{constants.cjs,core/{evidence-store,post-edit-eval,session-context,stop-eval}.cjs,hosts/{antigravity,cursor}/stop-verify-gate.js}`, `lib/{opencode,kilo}-plugin/agentic-senior-core.js`)**: Extended `Claim Evaluation Protocol` with pre-mortem and Decision Ladder checks for open-ended ideas; replaced default continuous multi-slice runs with 3-Tier Adaptive Autonomy and Slice-Gated Execution (plus out-of-repo `[ASC Blast Radius]` advisory at `>= 5` production files or `>= 250` net LOC); and added out-of-repo `auditWatermark` persistence across Claude, Codex, Antigravity, Cursor, and OpenCode V2 so re-auditing the same commit enters Pass-2 Scope Freeze automatically.
+
+### Fixed
+- **`asc doctor` dry-run isolation (`lib/cli/commands/doctor.mjs`)**: Ran hook dry-runs with an isolated temporary `ASC_CONFIG_HOME` directory cleaned up in `finally` so user-local `autoShadowedRules` never trigger false doctor failures or pollute live evidence logs.
+- **Microcopy error regex (`hooks/page-copy-audit.cjs`)**: Allowed trailing `!` in `UNHELPFUL_ERROR_RE` so exclamation-terminated error copy (such as `"Terjadi kesalahan!"`) is flagged properly.
+
+### Tests
+- Added `tests/qa-structure.test.mjs` and `tests/autonomy-and-watermark.test.mjs` (covering Antigravity stop/session-start and OpenCode V2 context watermark parity); updated `tests/{workflow-subskills,routing-eval,opencode,roo-code,pentest-structure,ui-structure}.test.mjs` (`275` total tests).
+
 ## 6.32.0
 
 ### Added & Refined
