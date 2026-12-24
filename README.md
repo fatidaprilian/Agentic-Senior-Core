@@ -75,8 +75,8 @@ Prompt instructions fade across long coding sessions and never physically stop a
 | Stage | Trigger | Enforced Guardrails |
 |---|---|---|
 | **Pre-Tool (`PreToolUse`)** | Shell commands & file edits/writes | Hard-blocks pipe-to-shell (`curl \| bash`, `irm \| iex`), hardcoded secrets/private keys before disk writes, unverified `git clone` (HalluSquatting), AI commit/PR writing boilerplate/emojis/vague subjects, and redundant dependencies across `package.json`, `requirements.txt`, `pyproject.toml`, `go.mod`, `Cargo.toml`, and `Gemfile`. Requires explicit user confirmation (`force_ask` / `ask`) for `git commit`/`push`, destructive POSIX/PowerShell commands (`git reset --hard`, root/wildcard `rm -rf` or `Remove-Item`, `DROP`/`TRUNCATE`), and creating `.asc/`, `.agents/`, or `CONVENTIONS.md` files in `team-guest` repos. |
-| **Post-Edit (`PostInvocation` / `PostToolUse`)** | Diff-scoped `Edit` & full `Write` | Checks 46 AI slop, accessibility, and code-hygiene patterns (`catch {}` swallowing / CWE-390, TypeScript `as any` / `@ts-ignore`, `min-h-screen`, raw hex colors, mixed neutral Tailwind palettes, unwrapped `<table>` elements, missing `<img>` `alt`, clickable `<div>`), OWASP XSS/SQLi/command-injection/eval sinks, UI Card Soup (`>= 2` bordered card grids), layout shell collisions, test-integrity tampering, blind bug edits without reproduction, and `jscpd` clone detection. Forces continuation on critical security, test-integrity, and structural UI findings. |
-| **Turn Completion (`Stop`)** | Normal agent finish (`NO_TOOL_CALL` / `model_stop`) | Blocks turn completion if source code was modified without running a fresh passing verification command afterward, if the last test/build failed (`Self-Healing Gate`), or when unrequested sensitive files (`lockfile`, CI workflows, migrations, `.env`) or wide blast radius trigger the `Scope Drift` gate, guarded by `continuationActive` and retry caps. |
+| **Post-Edit (`PostInvocation` / `PostToolUse`)** | Diff-scoped `Edit` & full `Write` | Checks 46 AI slop, accessibility, and code-hygiene patterns (`catch {}` swallowing / CWE-390, TypeScript `as any` / `@ts-ignore`, `min-h-screen`, raw hex colors, mixed neutral Tailwind palettes, unwrapped `<table>` elements, missing `<img>` `alt`, clickable `<div>`), OWASP XSS/SQLi/command-injection/eval sinks, UI Card Soup (`>= 2` bordered card grids), layout shell collisions, page copy defects, advisory `[ASC Microcopy Note]` (vague CTAs, unhelpful errors, ambiguous confirmations), `[ASC Blast Radius]` checkpoints (`>= 5` production files or `>= 250` net LOC), test-integrity tampering, blind bug edits without reproduction, and `jscpd` clone detection. Forces continuation on critical security, test-integrity, and structural UI findings. |
+| **Turn Completion (`Stop`)** | Normal agent finish (`NO_TOOL_CALL` / `model_stop`) | Blocks turn completion if source code was modified without running a fresh passing verification command afterward, if the last test/build failed (`Self-Healing Gate`), or when unrequested sensitive files (`lockfile`, CI workflows, migrations, `.env`) or wide blast radius trigger the `Scope Drift` gate. Records out-of-repo `auditWatermark` when `asc-review` emits `VERDICT: CLEAN / APPROVE`, resets `turnBlastRadius`, and triggers event-gated `[ASC Reflect]` on correction/revert/friction signals, guarded by `continuationActive` and retry caps. |
 | **Git Pre-Commit (Opt-In)** | `asc global --with-git-hook` or `asc adapter` | Blocks staged secrets, `.env` files, merge conflict markers, oversized files (`> 500 KB`), untracked `ASC-STUB:`/`TODO` markers, and duplicated source blocks (`jscpd`). |
 
 ---
@@ -171,26 +171,27 @@ Repositories that explicitly adopt ASC can optionally commit `.asc/dedup-config.
 
 ## Commands & Skills
 
-ASC ships 8 orthogonal workflows (7 active by default + `/asc-pentest` opt-in with `disable-model-invocation: true`):
+ASC ships 9 orthogonal workflows (7 active by default + 2 opt-in: `/asc-pentest` and `/asc-qa`, both with `disable-model-invocation: true`):
 
 | Command | Domain Focus | Operational Mechanism |
 |---|---|---|
 | `/asc` | Architecture & Meta | Codebase fingerprinting, adaptive preferences, debt scanning, and skill pressure-testing. |
-| `/asc-develop` | Lifecycle & Planning | Greenfield scaffolding, brownfield features, 1-hop execution plans, subagent dispatch, and refactoring. |
-| `/asc-review` | Quality & Security | PR reviews, OWASP / ASI security audits, cross-caller safety, and clone deduplication. |
+| `/asc-develop` | Lifecycle & Planning | Greenfield scaffolding, brownfield features, 3-tier adaptive autonomy with slice-gated execution, subagent dispatch, and refactoring. |
+| `/asc-review` | Quality & Security | PR reviews, bounded convergence (`Pass-2 Scope Freeze` + cross-session `auditWatermark`), OWASP / ASI security audits, cross-caller safety, and clone deduplication. |
 | `/asc-test` | Testing & Debugging | 4-phase root-cause debugging, TDD, Playwright E2E, Testcontainers, AI evals (`pass^k`), and regression proofs. |
 | `/asc-backend` | System Design & Backend | 6-step lightweight ADR, modular monolith default, REST/GraphQL, RFC 9457, SQL indexing/Outbox/fencing, and resilience. |
 | `/asc-deploy` | Deployment & Infra | Multi-stage Docker, CI/CD pipelines, Kubernetes probes, Vercel/Edge, VPS, and cPanel hosting targets. |
-| `/asc-ui` | Frontend Engineering | Anti-card-soup mapping (`<ol>`, `<table>`, `divide-y`), token reuse, 4 data states, and WCAG 2.2 AA. |
-| `/asc-pentest` | Security Verification (Opt-In) | Explicit `/asc-pentest` invocation only: DAST, OAuth 2.1/Passkeys, CSWSH, AI/Agentic (`ASI01–ASI10`), BOLA/IDOR, and fuzzing. |
+| `/asc-ui` | Frontend Engineering | Anti-card-soup mapping (`<ol>`, `<table>`, `divide-y`), Terminology Glossary, Slot Contracts, advisory microcopy audit, token reuse, 4 data states, and WCAG 2.2 AA. |
+| `/asc-pentest` | Security Verification (Opt-In) | Explicit `/asc-pentest` invocation only: Dual-View ledger, prompt-injection framing, redirect/budget brakes, DAST, OAuth 2.1/Passkeys, CSWSH, AI/Agentic (`ASI01–ASI10`), BOLA/IDOR, fuzzing, and exploit-to-regression bridge. |
+| `/asc-qa` | Exploratory QA & Release (Opt-In) | Explicit `/asc-qa` invocation only: default `audit-only` exploratory charters (SBTM/SFDPOT/HICCUPPS), Browser Discovery Ladder (`asc preview` before Playwright), Proof-of-Bug triage, ISO/IEC 25010 health score, and Go/No-Go gates. |
 
 ### Lifecycle Hook Manifests by Host
 
 - **Google Antigravity (App, CLI, IDE)**: Root [hooks.json](.agents/plugins/agentic-senior-core/hooks.json) + `hooks/hosts/antigravity/` (`SessionStart`, `PreInvocation`, `PreToolUse`, `PostInvocation`, `Stop`).
-- **Claude Code**: `.claude-plugin/plugin.json` + [hooks/hooks.json](.agents/plugins/agentic-senior-core/hooks/hooks.json) + `hooks/hosts/claude/` (`SessionStart`, `SubagentStart`, `PreToolUse`, `PostToolUse`, `PreCompact`).
-- **OpenAI Codex CLI**: `.codex-plugin/plugin.json` + [hooks/codex-hooks.json](.agents/plugins/agentic-senior-core/hooks/codex-hooks.json) + `hooks/hosts/codex/` (with `commandWindows` support).
-- **Cursor**: `hooks/hosts/cursor/` (`sessionStart`, `beforeShellExecution`, `preToolUse`, `postToolUse`).
-- **OpenCode**: [lib/opencode-plugin/agentic-senior-core.js](lib/opencode-plugin/agentic-senior-core.js) (V2 `setup(ctx)` + legacy V1 `server` plugin lifecycle with standalone `host: 'opencode'` evidence tracking and auto-demotion parity).
+- **Claude Code**: `.claude-plugin/plugin.json` + [hooks/hooks.json](.agents/plugins/agentic-senior-core/hooks/hooks.json) + `hooks/hosts/claude/` (`SessionStart`, `SubagentStart`, `PreToolUse`, `PostToolUse`, `PreCompact`, `Stop`).
+- **OpenAI Codex CLI**: `.codex-plugin/plugin.json` + [hooks/codex-hooks.json](.agents/plugins/agentic-senior-core/hooks/codex-hooks.json) + `hooks/hosts/codex/` (`SessionStart`, `SubagentStart`, `PreToolUse`, `PostToolUse`, `Stop`, with `commandWindows` support).
+- **Cursor**: `hooks/hosts/cursor/` (`sessionStart`, `beforeShellExecution`, `preToolUse`, `postToolUse`, `stop`).
+- **OpenCode**: [lib/opencode-plugin/agentic-senior-core.js](lib/opencode-plugin/agentic-senior-core.js) (V2 `setup(ctx)` + legacy V1 `server` plugin lifecycle with standalone `host: 'opencode'` evidence tracking, auto-demotion parity, and `[ASC Audit Watermark]` injection on `session.context`).
 - **GitHub Copilot CLI**: `hooks/copilot-hooks.json`.
 
 ---

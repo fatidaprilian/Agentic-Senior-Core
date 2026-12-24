@@ -43,7 +43,7 @@ ASC classifies hosts into 4 explicit capability tiers so fallback limiting is cl
 | Tier | Hosts | Runtime Guardrails & Recommended Fallback |
 |------|-------|-------------------------------------------|
 | **Tier 1 (Full Hooks)** | Antigravity, Claude Code, Codex CLI, Cursor | `SessionStart`, `PreToolUse` / `beforeShellExecution`, `PostToolUse` / `PostInvocation`, and `Stop` (where supported) |
-| **Tier 2 (JS Plugin)** | OpenCode, Kilo Code | Context + compaction injection, `tool.execute.before` secret/dep/commit guard, `session.idle` |
+| **Tier 2 (JS Plugin)** | OpenCode, Kilo Code | Context + compaction injection, `auditWatermark` injection (OpenCode V2 `session.context`), `tool.execute.before` / `shell.create.before` / `permission.evaluate` secret/dep/commit guard, `session.idle` |
 | **Tier 3 (Skills Only)** | Gemini CLI, Roo Code, OpenClaw | Static rules + on-demand skills; pair with `asc install-git-hook` (`PreToolUse`/`Stop` unavailable) |
 | **Tier 4 (Instruction-Only)** | Windsurf, Cline, GitHub Copilot VS Code, Kiro, Continue, Zed, Aider, OpenHands | Static rules only; pair with `asc install-git-hook` and CI quality gates (`asc status` surfaces fallback hint) |
 
@@ -58,6 +58,8 @@ ASC classifies hosts into 4 explicit capability tiers so fallback limiting is cl
 | Pre invocation | N/A | N/A | N/A | `PreInvocation` (`injectSteps` / `terminate`) |
 | Post invocation | N/A | N/A | N/A | `PostInvocation` (`injectSteps` + `force_continue`) |
 | Stop | `Stop` (`decision: block`) | `Stop` (`decision: block`) | `stop` (`followup_message`) | `Stop` (`decision: continue/allow`) |
+
+**Cross-Session Audit Watermark parity:** Antigravity, Claude Code, Codex CLI, and Cursor record `auditWatermark` into out-of-repo `learning-state.json` when `asc-review` emits `VERDICT: CLEAN / APPROVE`; Antigravity, Claude Code, Codex CLI, Cursor (`sessionStart`), and OpenCode V2 (`session.context`) inject `[ASC Audit Watermark]` when the active `HEAD` matches the reviewed commit.
 
 ### Context protection & compaction support
 
