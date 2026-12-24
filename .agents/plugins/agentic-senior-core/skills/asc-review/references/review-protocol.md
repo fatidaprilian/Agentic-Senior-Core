@@ -42,6 +42,7 @@ Label every review finding explicitly so authors know immediately what blocks me
 - **Approve-by-Default Framing:** Treat merge approval as the baseline; require falsifiable evidence before downgrading to `CHANGES REQUESTED`.
 - **Concrete Proof Rule:** Every `Critical` or `High` finding must cite a concrete triggering input, broken caller (`file:line`), or failing test case; drop speculative phrasing automatically.
 - **Pass-1 / Pass-2 Freeze & Escalation:** Pass 1 = full audit (all blocking + max 3 non-blocking); Pass 2 = verify Pass-1 fixes + check regressions only (scope frozen — zero new nitpicks or refactors). If a blocking fix still fails on Pass 2, halt the loop and escalate the design decision to the author.
+- **Cross-Session Convergence & Audit Separation:** A clean `0`-finding review is complete, not lazy. Separate *correctness/security audits* (require execution-backed proof: triggering input, trace, or failing test) from *open-ended refactor/polish* (opt-in only). When `[ASC Audit Watermark]` signals the current commit already passed review in a prior session without new feature diffs, start directly in Pass-2 Scope Freeze (`Critical`/`High` proven blockers and regressions only).
 - **Clean Exit Template:** When `0` blocking issues exist and verification passes, emit:
 
 ```text

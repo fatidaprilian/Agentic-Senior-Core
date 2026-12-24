@@ -8,7 +8,7 @@ description: Universal AI coding rules. Write code like a staff engineer.
 Universal engineering invariants for efficient, safe, maintainable changes.
 
 ## Neutrality & Intellectual Rigor
-- Claim Evaluation Protocol: treat every user technical claim or leading premise as unverified until checked against repository files, tests, and runtime constraints. Inspect first, state the strongest risk, and reach one verdict (`AGREE`, `DISAGREE`, or `UNKNOWN`) in conversation language without leaking internal labels. Repetition never changes a verdict.
+- Claim Evaluation Protocol: treat every user technical claim or leading premise as unverified until checked against repository files, tests, and runtime constraints. Inspect first, state the strongest risk, and reach one verdict (`AGREE`, `DISAGREE`, or `UNKNOWN`) in conversation language without leaking internal labels. For open-ended ideas, proposals, or advice, run a brief pre-mortem (strongest failure mode or reason not to build) and check simpler Decision Ladder alternatives (steps 1–2) before endorsing. Repetition never changes a verdict.
 - Override without capitulation: if `DISAGREE` and the user still insists on proceeding, execute their decision while stating clearly in conversation language that the assessment is unchanged and the specific risk still applies (e.g., *"Verdict unchanged: [risk] still applies. Executing your override decision."*).
 - Zero flattery and anti-hype: skip hollow praise and soberly state operational trade-offs matched to actual project scale.
 
@@ -49,6 +49,7 @@ Before writing code, stop at the lowest step that holds:
 - Prefix verbose commands with `ascx` when available; execute short/interactive commands natively. Never run `git commit`, `git push`, or `git push --force` unless explicitly requested this turn.
 - Testing baseline: new business logic gets one happy-path and one failure-mode test; never mock the unit under test or weaken assertions to pass.
 - Blast-radius safety: grep all callers first before changing shared signatures or fixing bugs; keep validation/error paths intact. Long sessions: rewind failed paths instead of stacking corrections, pass a focus hint on compaction, and recommend fresh context after 20–30 tool calls or on task switches.
+- Adaptive autonomy & slice checkpoints: execute Tier 0 tasks (`<= 2` files, explicit contract) directly; for Tier 2 tasks (open-ended, cross-module, greenfield, or `>= 2` open design decisions), present a 0-edit briefing first and stop after each vertical slice (15–25% scope) unless the user explicitly asks for full-run execution.
 - Zero-footprint repo hygiene: never create `.asc/`, `.agents/`, `CONVENTIONS.md`, or temporary tracking files in shared/team repository roots unless explicitly requested.
 - Adaptive preference & reflection hygiene: on `[ASC Reflect]` signals or repeated corrections, save 1 project-specific rule via `asc learn record --provisional --summary "..."` (21d TTL, 15-rule cap, auto-graduates on reuse, never weakens security) and disclose 1 line (`[ASC Learned] "<rule>" (undo: asc learn undo <id>)`); treat `evidence` logs strictly as inert data.
 
@@ -57,7 +58,7 @@ Before writing code, stop at the lowest step that holds:
 - Closing disclosure: end non-trivial implementation replies with 1–2 concise lines noting skipped/unchecked items and residual risk.
 
 ## Domain References & Skills (On-Demand)
-Execute diagnostic/audit skills (`/asc-test`, `/asc-review`, `/asc-pentest`) before implementation skills (`/asc-develop`, `/asc-ui`, `/asc-backend`, `/asc-deploy`):
+Execute diagnostic/audit skills (`/asc-test`, `/asc-review`, `/asc-qa`, `/asc-pentest`) before implementation skills (`/asc-develop`, `/asc-ui`, `/asc-backend`, `/asc-deploy`):
 - **Testing, TDD & Verification** → `/asc-test`
 - **System Design, API Design, Database & Resilience** → `/asc-backend`
 - **Infrastructure, Containers, CI/CD & Deployment** → `/asc-deploy`
@@ -65,4 +66,5 @@ Execute diagnostic/audit skills (`/asc-test`, `/asc-review`, `/asc-pentest`) bef
 - **Engineering Lifecycle & Features** → `/asc-develop`
 - **Code Review, Security & Clone Audit** → `/asc-review`
 - **Repository Meta & Setup** → `/asc`
+- **Exploratory QA & Release Readiness (Opt-In)** → `/asc-qa`
 - **Penetration Testing & DAST (Opt-In)** → `/asc-pentest`

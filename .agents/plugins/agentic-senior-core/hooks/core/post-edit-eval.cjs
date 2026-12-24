@@ -9,6 +9,8 @@ const {
   NEW_FILE_LINE_THRESHOLD,
   SESSION_DRIFT_THRESHOLD,
   LADDER_PULSE_INTERVAL,
+  BLAST_RADIUS_FILE_THRESHOLD,
+  BLAST_RADIUS_LOC_THRESHOLD,
 } = require('../constants.cjs');
 const { resolveWorkspaceRoot, normalizeEditToolCall } = require('../path-util.cjs');
 const { findLayoutShells } = require('../component-registry.cjs');
@@ -21,6 +23,7 @@ const {
   getEffectiveRuleMode,
   trackRecentHit,
   trackFileEditChurn,
+  trackTurnBlastRadius,
   reconcileFileOutcomes,
 } = require('./evidence-store.cjs');
 
@@ -596,6 +599,10 @@ function checkUiSlopPatterns(toolName, toolInput, filePath, ext, findings, works
         const sample = copyAudit.violations.slice(0, 3).map(function (v) { return '[' + v.type + '] ' + v.detail; }).join(' ');
         pushTaggedFinding(findings, 'page-copy-audit', '[ASC Page Copy Audit] ' + sample);
       }
+      if (copyAudit && copyAudit.totalAdvisoryViolations > 0) {
+        const advSample = copyAudit.microcopyAdvisoryViolations.slice(0, 3).map(function (v) { return '[' + v.type + '] ' + v.detail; }).join(' ');
+        pushTaggedFinding(findings, 'page-copy-microcopy', '[ASC Microcopy Note] ' + advSample, 'advisory');
+      }
     } catch (_) {}
   }
 }
@@ -770,6 +777,7 @@ const DELTA_ONLY_RULES = new Set([
   'new-file-size',
   'session-drift',
   'ladder-pulse',
+  'blast-radius-checkpoint',
   'linter',
   'test-integrity',
   'dep-stdlib-dupe',
@@ -863,6 +871,23 @@ function evaluateSingleEdit(toolName, toolInput, workspaceRoot, options = {}) {
       }
     } else if (isWrite) {
       checkNewFileSize(toolInput, filePath, rawFindings);
+    }
+  }
+  if (!skipSessionCounter && !isTestOrCatalogFixture(filePath) && (SOURCE_EXTENSIONS.has(ext) || isUiMarkupFile(filePath, ext))) {
+    const addedLines = isEdit
+      ? Math.max(0, (toolInput.new_string || toolInput.ReplacementContent || '').split('\n').length - (toolInput.old_string || toolInput.TargetContent || '').split('\n').length)
+      : (isWrite ? (toolInput.content || toolInput.CodeContent || '').split('\n').length : 0);
+    const br = trackTurnBlastRadius(root, filePath, addedLines, {
+      fileThreshold: BLAST_RADIUS_FILE_THRESHOLD,
+      locThreshold: BLAST_RADIUS_LOC_THRESHOLD,
+    });
+    if (br.triggered) {
+      pushTaggedFinding(
+        rawFindings,
+        'blast-radius-checkpoint',
+        '[ASC Blast Radius] Turn edited ' + br.fileCount + ' production files (+' + br.netLoc + ' net LOC). Pause at the next natural slice boundary to summarize progress and confirm direction before expanding further (unless the user explicitly approved full-run execution).',
+        'advisory'
+      );
     }
   }
 
@@ -967,6 +992,8 @@ function evaluateAntigravityTranscriptEdits(data) {
   let sourceEditsSinceStart = 0;
   let prodEditsThisInv = 0;
   let reproOrTestThisInv = false;
+  const prodFilesThisInv = new Set();
+  let prodNetLocThisInv = 0;
 
   for (let i = 0; i < parsedSteps.length; i++) {
     const step = parsedSteps[i];
@@ -989,6 +1016,13 @@ function evaluateAntigravityTranscriptEdits(data) {
         sourceEditsSinceStart++;
         if (!testPathRe.test(norm.filePath)) prodEditsThisInv++;
       }
+      if (!isTestOrCatalogFixture(norm.filePath) && (SOURCE_EXTENSIONS.has(ext) || isUiMarkupFile(norm.filePath, ext))) {
+        prodFilesThisInv.add(norm.filePath);
+        const deltaLoc = norm.canonicalTool === 'Edit'
+          ? Math.max(0, String(norm.newContent || '').split('\n').length - String(norm.oldContent || '').split('\n').length)
+          : String(norm.newContent || '').split('\n').length;
+        prodNetLocThisInv += deltaLoc;
+      }
 
       const mappedInput = norm.canonicalTool === 'Edit'
         ? { file_path: norm.filePath, new_string: norm.newContent, old_string: norm.oldContent }
@@ -1005,6 +1039,9 @@ function evaluateAntigravityTranscriptEdits(data) {
     findings.push('[ASC Session Drift] ' + sourceEditsSinceStart + ' source file edits this invocation. '
       + 'Re-read the decision ladder before continuing: (1) Does this need to be built? '
       + '(2) Does the codebase already have this? (3) Stdlib/native? (4) Existing dependency?');
+  }
+  if (prodFilesThisInv.size >= BLAST_RADIUS_FILE_THRESHOLD || prodNetLocThisInv >= BLAST_RADIUS_LOC_THRESHOLD) {
+    findings.push('[ASC Blast Radius] Turn edited ' + prodFilesThisInv.size + ' production files (+' + prodNetLocThisInv + ' net LOC). Pause at the next natural slice boundary to summarize progress and confirm direction before expanding further (unless the user explicitly approved full-run execution).');
   }
 
   const criticalSecurityRe = /\[ASC Security\].*(?:SQL injection|command injection|XSS risk|arbitrary code execution|arbitrary code injection|Hardcoded AWS access key|Private key material)/i;

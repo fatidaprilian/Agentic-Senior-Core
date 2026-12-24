@@ -21,6 +21,8 @@ const {
   flushUnaddressedHits,
   clearEphemeralEvidence,
   getLearningMode,
+  resetTurnBlastRadius,
+  recordAuditWatermark,
 } = require('./evidence-store.cjs');
 const { inspectFileActiveRules } = require('./post-edit-eval.cjs');
 
@@ -162,7 +164,7 @@ function evaluateStopReflection({
   markReflectionCompleted(workspaceRoot, { eventTs: recent.latestEventTs || new Date().toISOString() });
 
   const uiSlopLine = editedUiFiles && editedUiFiles.size > 0
-    ? '\nAlso inspect edited UI/copy for semantic AI slop (generic layout, stiff copy, data echoing) before concluding.'
+    ? '\nAlso inspect edited UI/copy for semantic AI slop (generic layout, stiff copy, data echoing), domain term consistency across components, ambiguous dialog button pairs, and whether each button label matches its actual handler action before concluding.'
     : '';
   return {
     trigger: true,
@@ -393,6 +395,7 @@ function parseClaudeTranscript(transcriptPath, primaryWorkspace) {
     lastUserPrompt,
     postEditCommands: [],
     invokedSkills: new Set(),
+    reviewCleanApproved: false,
   };
 
   const toolResultsById = new Map();
@@ -408,6 +411,10 @@ function parseClaudeTranscript(transcriptPath, primaryWorkspace) {
 
     const msg = entry.message || entry;
     const content = msg && msg.content;
+    if (msg && msg.role === 'assistant') {
+      const assistantText = extractTextFromContent(content);
+      if (assistantText) state.reviewCleanApproved = /VERDICT:\s*CLEAN\s*\/\s*APPROVE/i.test(assistantText);
+    }
     if (!Array.isArray(content)) continue;
 
     for (let j = 0; j < content.length; j++) {
@@ -507,6 +514,7 @@ function parseCodexTranscript(transcriptPath, primaryWorkspace) {
     lastUserPrompt,
     postEditCommands: [],
     invokedSkills: new Set(),
+    reviewCleanApproved: false,
   };
 
   const outputsByCallId = new Map();
@@ -521,6 +529,10 @@ function parseCodexTranscript(transcriptPath, primaryWorkspace) {
     if (rawCodexText.includes('[ASC Reflect]')) state.alreadyReflected = true;
 
     const payload = entry.payload || entry;
+    if (payload.type === 'message' && payload.role === 'assistant') {
+      const assistantText = extractTextFromContent(payload.content);
+      if (assistantText) state.reviewCleanApproved = /VERDICT:\s*CLEAN\s*\/\s*APPROVE/i.test(assistantText);
+    }
     if (payload.type === 'function_call_output' || payload.type === 'custom_tool_call_output') {
       const callId = payload.call_id || payload.id || '';
       if (callId) {
@@ -599,6 +611,7 @@ function parseCodexTranscript(transcriptPath, primaryWorkspace) {
 function flushStopEvidence(workspaceRoot, host) {
   if (!workspaceRoot) return;
   try {
+    resetTurnBlastRadius(workspaceRoot);
     flushUnaddressedHits(workspaceRoot, {
       host,
       recheckFile: function (fp) {
@@ -632,6 +645,9 @@ function runStandardStopHook(data, { host, parseTranscript }) {
       parsed.invokedSkills.forEach(function (skill) {
         recordSkillInvocation(workspaceRoot, { skill, host, source: 'transcript' });
       });
+    }
+    if (workspaceRoot && parsed.invokedSkills && parsed.invokedSkills.has('asc-review') && parsed.reviewCleanApproved) {
+      recordAuditWatermark(workspaceRoot, { scope: 'diff', verdict: 'CLEAN / APPROVE', host, blockingCount: 0 });
     }
     const res = evaluateTurnStop({
       host,

@@ -30,14 +30,26 @@ Write plans for an engineer with zero prior context of the conversation:
 
 ---
 
-## 3. Continuous Execution: Rulings, Not Stalls
+## 3. Adaptive Autonomy Gate (3 Tiers)
 
-Once the user approves a plan (or requests direct execution), execute all tasks continuously without pausing between steps to ask *"Should I continue?"*.
+Match execution pace to blast radius and ambiguity before editing files:
 
-1. **Autonomous Rulings on Minor Ambiguities:** When encountering an implementation detail not explicitly covered by the spec (edge-case defaults, internal helper naming, local validation order), decide immediately using codebase conventions and record the decision inline:
+| Tier | Condition | Required Gate |
+| :--- | :--- | :--- |
+| **Tier 0 (Fast-Path)** | `<= 1-2` files, explicit contract | Execute directly with test verification (skip plan ceremony). |
+| **Tier 1 (Bounded)** | `2-4` files, clear repository pattern | Emit a brief 5-10 line plan + assumptions, implement 1 vertical slice, verify, and report. |
+| **Tier 2 (Open-Ended)** | `> 4` files, cross-module, greenfield, or `>= 2` open design decisions | **0-edit briefing first**: confirm spec and slice list (each 15-25% of scope), then execute **1 slice per checkpoint** unless the user explicitly asks for full-run execution. |
+
+---
+
+## 4. Slice-Gated Execution & Autonomous Rulings
+
+Operate autonomously with `Ruling:` notes **inside the currently approved vertical slice**. Between slices on Tier 2 work, pause to summarize progress and confirm direction — switch to continuous multi-slice execution only when the user explicitly approves full-run mode (for example *"execute all slices"*, *"autopilot"*, or *"langsung semua"*).
+
+1. **Autonomous Rulings on Minor Ambiguities:** When encountering an implementation detail not explicitly covered by the active slice spec (edge-case defaults, internal helper naming, local validation order), decide immediately using codebase conventions and record the decision inline:
    - `Ruling: <what was decided> — <technical rationale> — <remediation cost if wrong>`
    - If the ruling defers non-critical scope via a stub, tag it inline (`// ASC-STUB: [reason] [ASC-DEBT-xxx]`) without writing transient files to the project root.
-2. **The Four Hard Stop Conditions:** Halt execution and ask the user **only** when hitting:
+2. **The Four Hard Stop Conditions:** Halt execution immediately even inside an approved slice or full-run mode when hitting:
    - An irreversible or destructive data/file operation.
    - A security boundary, authentication, or authorization contract change not approved in the spec.
    - An external side effect outside the local workspace (`git push`, package publish, production API mutation).
@@ -45,7 +57,7 @@ Once the user approves a plan (or requests direct execution), execute all tasks 
 
 ---
 
-## 4. Long-Session Handoff (OS Temp Only)
+## 5. Long-Session Handoff (OS Temp Only)
 
 When a long session approaches compaction fatigue or crosses task phases cleanly, generate a handoff document in a fresh OS temp path (`%TEMP%` / `$TMPDIR`—never the repository root):
 1. **Timestamp & Staleness Warning:** Open with the current date/time and remind the next session that claims may have moved on, so it must re-verify git status and test outputs before acting.

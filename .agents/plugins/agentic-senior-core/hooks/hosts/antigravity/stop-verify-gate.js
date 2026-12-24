@@ -6,7 +6,7 @@ const path = require('path');
 const { readStdinJson } = require('../../core/io.cjs');
 const { SOURCE_EXTENSIONS } = require('../../constants.cjs');
 const { normalizeEditToolCall } = require('../../path-util.cjs');
-const { recordSkillInvocation } = require('../../core/evidence-store.cjs');
+const { recordSkillInvocation, recordAuditWatermark } = require('../../core/evidence-store.cjs');
 const {
   UI_EXTENSIONS,
   isCopyAuditBlocking,
@@ -66,6 +66,7 @@ function run(data) {
     let lastUiEditIdx = -1;
     let alreadyWarnedScopeDrift = false;
     let alreadyReflected = false;
+    let reviewCleanApproved = false;
     let hasPlanApprovalContext = /(?:The user has approved this document|Comments on artifact URI)/i.test(lastUserPrompt);
     const editedFiles = new Set();
     const editedUiFiles = new Set();
@@ -78,7 +79,10 @@ function run(data) {
         if (step.content.includes('[ASC Scope Drift]')) alreadyWarnedScopeDrift = true;
         if (step.content.includes('[ASC Reflect]')) alreadyReflected = true;
       }
-      if (step.type !== 'PLANNER_RESPONSE' || !Array.isArray(step.tool_calls)) continue;
+      if (step.type !== 'PLANNER_RESPONSE') continue;
+      const assistantText = [step.content, step.response, step.text].filter((v) => typeof v === 'string').join('\n');
+      if (assistantText) reviewCleanApproved = /VERDICT:\s*CLEAN\s*\/\s*APPROVE/i.test(assistantText);
+      if (!Array.isArray(step.tool_calls)) continue;
 
       for (let j = 0; j < step.tool_calls.length; j++) {
         const tc = step.tool_calls[j];
@@ -162,6 +166,10 @@ function run(data) {
           postEditCommands.push({ stepIdx: i, cmdLine, failed, output });
         }
       }
+    }
+
+    if (primaryWorkspace && invokedSkills.has('asc-review') && reviewCleanApproved) {
+      recordAuditWatermark(primaryWorkspace, { scope: 'diff', verdict: 'CLEAN / APPROVE', host: 'antigravity', blockingCount: 0 });
     }
 
     const res = evaluateTurnStop({

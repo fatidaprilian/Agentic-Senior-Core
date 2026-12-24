@@ -15,7 +15,7 @@ Workflow for greenfield scaffolding, feature planning, isolated subagent orchest
 Reference paths below are relative to this skill's directory (`.../skills/asc-develop/`); prepend its folder path when calling `read_file`.
 
 Before non-trivial planning, clarifying questions, or subagent dispatch (skip for trivial single-file edits whose contract is already explicit):
-1. **Multi-step feature, architecture plan, or continuous execution** -> read `references/execution-plans.md` first (*Look Before You Ask*, exact signatures, and *Rulings, Not Stalls*).
+1. **Multi-step feature, architecture plan, or slice-gated execution** -> read `references/execution-plans.md` first (*Look Before You Ask*, *3-Tier Adaptive Autonomy Gate*, exact signatures, and *Slice-Gated Execution*).
 2. **>= 2 independent module tasks or parallel branches** -> read `references/subagent-orchestration.md` first (fresh context isolation, 2-pass review gate).
 3. **Parallel subagent branches, major refactors, or risky migrations** -> read `references/git-worktrees.md` (Step 0 detection, isolated workspace, subproject guards; routine sequential edits by a single agent across a few files do not require a worktree).
 
@@ -50,7 +50,7 @@ Before non-trivial planning, clarifying questions, or subagent dispatch (skip fo
 
 ### Step 3: TDD Implementation & Autonomous Rulings
 1. Execute each task via `/asc-test` (failing reproduction test first for bugfixes; small test-verified `RED` -> `GREEN` -> `REFACTOR` increments for new features).
-2. Resolve minor spec ambiguities autonomously using inline `Ruling:` notes (`references/execution-plans.md`); stop only for destructive, security, or external side effects.
+2. Resolve minor spec ambiguities autonomously inside the active slice using inline `Ruling:` notes (`references/execution-plans.md`); pause between slices on Tier 2 work unless full-run is explicitly approved, and stop immediately for destructive, security, or external side effects.
 3. Run the test suite fresh (`ascx npm test`, `ascx pytest`, `ascx cargo test`) and confirm `exit 0`.
 
 ---

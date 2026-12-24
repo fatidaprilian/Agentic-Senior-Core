@@ -10,6 +10,8 @@ const {
   buildFrozenPreferencesBlock,
   buildLearningNudge,
   flushUnaddressedHits,
+  resetTurnBlastRadius,
+  getAuditWatermarkContext,
 } = require('./evidence-store.cjs');
 const { inspectFileActiveRules } = require('./post-edit-eval.cjs');
 
@@ -86,6 +88,7 @@ function buildSessionContext(workspaceRoot, pluginRoot, options = {}) {
   const registry = scanComponentRegistry(workspaceRoot);
 
   try {
+    resetTurnBlastRadius(workspaceRoot);
     flushUnaddressedHits(workspaceRoot, {
       onlyOlderThanMs: STALE_HIT_AGE_MS,
       recheckFile: function (fp) {
@@ -99,6 +102,10 @@ function buildSessionContext(workspaceRoot, pluginRoot, options = {}) {
     });
     if (frozenPrefs.text) {
       blocks.push(frozenPrefs.text);
+    }
+    const watermarkLine = getAuditWatermarkContext(workspaceRoot);
+    if (watermarkLine) {
+      blocks.push(watermarkLine);
     }
     const nudge = buildLearningNudge(workspaceRoot, { markShown: true });
     if (nudge) {

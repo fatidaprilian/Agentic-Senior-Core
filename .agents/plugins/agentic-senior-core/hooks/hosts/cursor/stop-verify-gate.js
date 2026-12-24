@@ -11,7 +11,7 @@ const {
   consumeTurnState,
   flushStopEvidence,
 } = require('../../core/stop-eval.cjs');
-const { recordSkillInvocation } = require('../../core/evidence-store.cjs');
+const { recordSkillInvocation, recordAuditWatermark } = require('../../core/evidence-store.cjs');
 const { resolveWorkspaceRoot } = require('../../path-util.cjs');
 
 function allowCursorStop(workspaceRoot) {
@@ -44,6 +44,9 @@ function run(data) {
         parsed.invokedSkills.forEach(function (skill) {
           recordSkillInvocation(workspaceRoot, { skill, host: 'cursor', source: 'transcript' });
         });
+      }
+      if (workspaceRoot && parsed.invokedSkills && parsed.invokedSkills.has('asc-review') && parsed.reviewCleanApproved) {
+        recordAuditWatermark(workspaceRoot, { scope: 'diff', verdict: 'CLEAN / APPROVE', host: 'cursor', blockingCount: 0 });
       }
     }
 

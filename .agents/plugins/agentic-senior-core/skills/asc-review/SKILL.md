@@ -16,7 +16,8 @@ Grounded in: Google Engineering Practices, SonarSource Cognitive Complexity & Cl
 
 - **Default Verdict = `APPROVE` (0 Findings):** Start from the assumption that the diff is mergeable. Report a finding only when backed by concrete failure evidence (failing input, race sequence, broken caller, or verified CWE). Drop speculative hedges (`"could be"`, `"consider if"`).
 - **Pass-1 Cap & Pass-2 Scope Freeze:** Pass 1 reports all proven `issue (blocking)` items plus at most 3 high-impact non-blocking items (`suggestion`/`nitpick`). Pass 2+ (*re-review*) freezes scope: verify only that Pass-1 blocking issues are resolved and introduced zero regressions; never open new style, naming, or refactor complaints.
-- **Hard Stop Condition:** When `0` blocking issues remain and fresh tests/linters exit `0`, close immediately with `VERDICT: CLEAN / APPROVE`.
+- **Hard Stop Condition:** When `0` blocking issues remain and fresh tests/linters exit `0`, close immediately with `VERDICT: CLEAN / APPROVE`. Zero findings is a valid, desirable outcome—never invent nitpicks to fill a review response.
+- **Cross-Session Audit Watermark:** When `[ASC Audit Watermark]` appears at session start (or `git log` shows only fix commits since the last clean review with no new features), enter **Pass-2 Scope Freeze** automatically: verify regressions and concrete `Critical`/`High` proof cases only, keeping correctness/bug checks separate from open-ended style/refactor requests.
 
 ---
 

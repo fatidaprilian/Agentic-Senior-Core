@@ -4,6 +4,7 @@
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
+const { execFileSync } = require('child_process');
 const {
   getAscConfigRoot,
   getProjectHash,
@@ -50,7 +51,7 @@ const REFLECTION_SIGNAL_WINDOW_MS = 30 * 60 * 1000;
 
 const ALLOWED_EVENT_KINDS = new Set(['hook_hit', 'hook_outcome', 'git_revert', 'explicit_correction', 'verification_outcome', 'friction_signal', 'skill_invocation']);
 const ALLOWED_OUTCOMES = new Set(['confirmed_fix', 'explicit_override', 'unaddressed']);
-const BUILTIN_RULE_ID_RE = /^(?:pre-write-|shell-|git-|sec-|dep-|writing-gate-|team-guest-|loc-delta|new-file-size|session-drift|ladder-pulse|ui-|page-copy-|code-|copy-|stub-|backend-|linter|test-integrity|dedup-clone|post-edit)/i;
+const BUILTIN_RULE_ID_RE = /^(?:pre-write-|shell-|git-|sec-|dep-|writing-gate-|team-guest-|blast-radius-|loc-delta|new-file-size|session-drift|ladder-pulse|ui-|page-copy-|code-|copy-|stub-|backend-|linter|test-integrity|dedup-clone|post-edit)/i;
 const PROTECTED_SECURITY_RULES = new Set([
   'pre-write-secret',
   'shell-pipe-to-shell',
@@ -124,6 +125,8 @@ function defaultLearningState() {
     revertsDismissedCount: 0,
     lastVerification: null,
     sessionEditChurn: {},
+    turnBlastRadius: { files: [], netLoc: 0, nudged: false, updatedAt: '' },
+    auditWatermark: null,
   };
 }
 
@@ -2382,6 +2385,98 @@ function buildProjectInsights(workspaceRoot, { windowDays = DEFAULT_TUNING_WINDO
   };
 }
 
+const TURN_BLAST_RADIUS_TTL_MS = 20 * 60 * 1000;
+const AUDIT_WATERMARK_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+function resolveGitHeadShortSha(workspaceRoot) {
+  if (!workspaceRoot || !fs.existsSync(workspaceRoot)) return '';
+  try {
+    return execFileSync('git', ['rev-parse', '--short', 'HEAD'], {
+      cwd: workspaceRoot,
+      stdio: ['ignore', 'pipe', 'ignore'],
+      timeout: 1500,
+    }).toString('utf8').trim();
+  } catch (err) {
+    debugLog('resolveGitHeadShortSha', err);
+    return '';
+  }
+}
+
+function trackTurnBlastRadius(workspaceRoot, filePath, netAddedLoc, options = {}) {
+  const fileThreshold = typeof options.fileThreshold === 'number' ? options.fileThreshold : 5;
+  const locThreshold = typeof options.locThreshold === 'number' ? options.locThreshold : 250;
+  if (!workspaceRoot || !shouldPersistProjectStore(workspaceRoot)) {
+    return { triggered: false, fileCount: 0, netLoc: 0 };
+  }
+  const nowMs = Date.now();
+  const rel = path.relative(path.resolve(workspaceRoot), path.resolve(filePath || '')).replace(/\\/g, '/');
+  let result = { triggered: false, fileCount: 0, netLoc: 0 };
+  saveLearningState(workspaceRoot, function (state) {
+    const prev = state.turnBlastRadius && typeof state.turnBlastRadius === 'object'
+      ? state.turnBlastRadius
+      : { files: [], netLoc: 0, nudged: false, updatedAt: '' };
+    const prevMs = Date.parse(prev.updatedAt || '');
+    const stale = !prevMs || Number.isNaN(prevMs) || (nowMs - prevMs > TURN_BLAST_RADIUS_TTL_MS);
+    const files = stale ? [] : (Array.isArray(prev.files) ? prev.files.slice() : []);
+    let netLoc = stale ? 0 : (Number.isFinite(prev.netLoc) ? prev.netLoc : 0);
+    let nudged = stale ? false : Boolean(prev.nudged);
+    if (rel && !files.includes(rel)) files.push(rel);
+    if (Number.isFinite(netAddedLoc) && netAddedLoc > 0) netLoc += netAddedLoc;
+    const shouldTrigger = !nudged && (files.length >= fileThreshold || netLoc >= locThreshold);
+    if (shouldTrigger) nudged = true;
+    result = { triggered: shouldTrigger, fileCount: files.length, netLoc };
+    return Object.assign({}, state, {
+      turnBlastRadius: { files, netLoc, nudged, updatedAt: new Date(nowMs).toISOString() },
+    });
+  });
+  return result;
+}
+
+function resetTurnBlastRadius(workspaceRoot) {
+  if (!workspaceRoot || !shouldPersistProjectStore(workspaceRoot)) return;
+  saveLearningState(workspaceRoot, function (state) {
+    const prev = state.turnBlastRadius;
+    if (!prev || (!prev.nudged && (!Array.isArray(prev.files) || prev.files.length === 0) && !prev.netLoc)) {
+      return state;
+    }
+    return Object.assign({}, state, {
+      turnBlastRadius: { files: [], netLoc: 0, nudged: false, updatedAt: '' },
+    });
+  });
+}
+
+function recordAuditWatermark(workspaceRoot, { commitSha = '', scope = 'diff', verdict = 'CLEAN / APPROVE', host = '', blockingCount = 0 } = {}) {
+  if (!workspaceRoot || !shouldPersistProjectStore(workspaceRoot)) return null;
+  const resolvedSha = sanitizeText(commitSha || resolveGitHeadShortSha(workspaceRoot), 40);
+  if (!resolvedSha) return null;
+  const watermark = {
+    commitSha: resolvedSha,
+    scope: sanitizeText(scope, 40) || 'diff',
+    verdict: sanitizeText(verdict, 40) || 'CLEAN / APPROVE',
+    host: sanitizeText(host, 24).toLowerCase(),
+    blockingCount: Number.isFinite(blockingCount) ? blockingCount : 0,
+    ts: new Date().toISOString(),
+  };
+  saveLearningState(workspaceRoot, { auditWatermark: watermark });
+  return watermark;
+}
+
+function getAuditWatermarkContext(workspaceRoot) {
+  if (!workspaceRoot || !shouldPersistProjectStore(workspaceRoot)) return '';
+  const state = loadLearningState(workspaceRoot);
+  const wm = state.auditWatermark;
+  if (!wm || !wm.commitSha) return '';
+  const wmMs = Date.parse(wm.ts || '');
+  if (!wmMs || Number.isNaN(wmMs) || (Date.now() - wmMs > AUDIT_WATERMARK_TTL_MS)) return '';
+  if (wm.blockingCount > 0 && wm.verdict !== 'CLEAN / APPROVE') return '';
+  const headSha = resolveGitHeadShortSha(workspaceRoot);
+  if (!headSha || headSha !== wm.commitSha) return '';
+  const dateStr = wm.ts.slice(0, 10);
+  return '[ASC Audit Watermark] Commit ' + wm.commitSha + ' already passed review ('
+    + wm.verdict + ' on ' + dateStr + '). If re-auditing the same scope without new features, '
+    + 'enter Pass-2 Scope Freeze (verify regressions and concrete Critical/High proofs only; emit VERDICT: CLEAN / APPROVE when 0 blockers remain).';
+}
+
 module.exports = {
   MAX_EVIDENCE_LINES,
   MAX_EVIDENCE_BYTES,
@@ -2459,4 +2554,8 @@ module.exports = {
   buildAnonymizedInsights,
   buildScoutDeltaPayload,
   buildProjectInsights,
+  trackTurnBlastRadius,
+  resetTurnBlastRadius,
+  recordAuditWatermark,
+  getAuditWatermarkContext,
 };

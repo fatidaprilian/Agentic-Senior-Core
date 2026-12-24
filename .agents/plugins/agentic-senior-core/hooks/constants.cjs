@@ -63,6 +63,8 @@ const LOC_DELTA_THRESHOLD = 30;
 const NEW_FILE_LINE_THRESHOLD = 50;
 const SESSION_DRIFT_THRESHOLD = 4;
 const LADDER_PULSE_INTERVAL = 3;
+const BLAST_RADIUS_FILE_THRESHOLD = 5;
+const BLAST_RADIUS_LOC_THRESHOLD = 250;
 
 function loadDedupConfig(cwd = process.cwd()) {
   const candidates = [
@@ -99,6 +101,8 @@ module.exports = {
   NEW_FILE_LINE_THRESHOLD,
   SESSION_DRIFT_THRESHOLD,
   LADDER_PULSE_INTERVAL,
+  BLAST_RADIUS_FILE_THRESHOLD,
+  BLAST_RADIUS_LOC_THRESHOLD,
   getThresholds,
   loadDedupConfig,
 };
