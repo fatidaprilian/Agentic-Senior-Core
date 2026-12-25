@@ -31,6 +31,7 @@ describe('Adaptive Autonomy Gate, Idea Pre-Mortem & Cross-Session Audit Watermar
     assert.ok(rules.includes('pre-mortem'), 'rules must enforce Idea Pre-Mortem for open-ended proposals');
     assert.ok(rules.includes('Adaptive autonomy & slice checkpoints'), 'rules must enforce slice checkpoints');
     assert.ok(rules.includes('/asc-qa'), 'rules must list opt-in /asc-qa');
+    assert.ok(rules.includes('/asc-seo'), 'rules must list opt-in /asc-seo');
 
     assert.ok(plans.includes('Adaptive Autonomy Gate (3 Tiers)'), 'execution-plans.md must define 3-Tier Autonomy Gate');
     assert.ok(plans.includes('Slice-Gated Execution'), 'execution-plans.md must use Slice-Gated Execution');

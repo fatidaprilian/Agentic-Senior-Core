@@ -21,6 +21,7 @@ const EXPECTED_SKILLS = [
   'asc-test',
   'asc-pentest',
   'asc-qa',
+  'asc-seo',
 ];
 
 describe('Roo Code Rules and Skills Integration', () => {

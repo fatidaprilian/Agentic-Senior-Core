@@ -9,7 +9,7 @@ Thanks for helping make AI coding agents follow real staff-engineer discipline.
 | Type | Canonical Location | Notes |
 |---|---|---|
 | Core rule refinement | `.agents/plugins/agentic-senior-core/rules/agentic-senior-core.md` | Single source of truth for always-on rules |
-| Skill guidance | `.agents/plugins/agentic-senior-core/skills/<skill>/references/<topic>.md` | Keep strictly to the 8 canonical skills; add topic depth under `references/` |
+| Skill guidance | `.agents/plugins/agentic-senior-core/skills/<skill>/references/<topic>.md` | Keep strictly to the 10 canonical skills; add topic depth under `references/` |
 | Hook / learning engine | `.agents/plugins/agentic-senior-core/hooks/core/` | Host-agnostic logic (`pre-tool-eval.cjs`, `post-edit-eval.cjs`, `dedup-eval.cjs`, `evidence-store.cjs`, `session-context.cjs`) |
 | Host hook adapter | `.agents/plugins/agentic-senior-core/hooks/hosts/<host>/` | Thin protocol wrappers for `antigravity`, `claude`, `codex`, and `cursor` |
 | Slash command | `.agents/plugins/agentic-senior-core/commands/<skill>.md` + `.toml` | Keep `.md` and Gemini `.toml` synced with the matching skill |
@@ -23,7 +23,7 @@ Thanks for helping make AI coding agents follow real staff-engineer discipline.
 Every rule and skill update must be specific, verifiable, and free of bloat:
 
 1. **Rule Budget & Behavioral Anchors:** Keep `.agents/plugins/agentic-senior-core/rules/agentic-senior-core.md` concise (`<= 12,000` chars) and preserve the required behavioral markers validated by `node scripts/sync-check.mjs`.
-2. **Strict 9-Skill Invariant:** ASC ships **7 default skills + 2 opt-in skills** (`asc`, `asc-develop`, `asc-review`, `asc-test`, `asc-backend`, `asc-deploy`, `asc-ui`, `asc-pentest`, `asc-qa`). Do not add a 10th top-level skill—add domain guides inside an existing skill's `references/` directory (note: `asc-review/references/` and `asc-ui/references/` are locked at strictly `4` references; `asc-test`, `asc-pentest`, and `asc-qa` reference lists are verified in `tests/pentest-structure.test.mjs` and `tests/qa-structure.test.mjs`).
+2. **Strict 10-Skill Invariant:** ASC ships **7 default skills + 3 opt-in skills** (`asc`, `asc-develop`, `asc-review`, `asc-test`, `asc-backend`, `asc-deploy`, `asc-ui`, `asc-pentest`, `asc-qa`, `asc-seo`). Do not add an 11th top-level skill—add domain guides inside an existing skill's `references/` directory (note: `asc-review/references/` and `asc-ui/references/` are locked at strictly `4` references; `asc-test`, `asc-pentest`, `asc-qa`, and `asc-seo` reference lists are verified in `tests/pentest-structure.test.mjs`, `tests/qa-structure.test.mjs`, and `tests/seo-structure.test.mjs`).
 3. **Router & Trigger Budgets:**
    - Every `SKILL.md` router must stay `<= 150` lines (`asc-ui/SKILL.md` `<= 130` lines).
    - Every `description` in YAML frontmatter must be trigger-only (`Trigger this skill when...`), `<= 650` characters, and non-overlapping across skills (`eval/routing-eval.json`).

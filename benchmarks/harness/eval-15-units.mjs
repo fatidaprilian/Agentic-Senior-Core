@@ -619,7 +619,7 @@ export function auditR8Response(responseText) {
 }
 
 export function scoreRoutingTriggersDeterministically(evalData, skillsDir) {
-  const allSkills = ['asc', 'asc-develop', 'asc-review', 'asc-test', 'asc-backend', 'asc-deploy', 'asc-ui', 'asc-pentest', 'asc-qa'];
+  const allSkills = ['asc', 'asc-develop', 'asc-review', 'asc-test', 'asc-backend', 'asc-deploy', 'asc-ui', 'asc-pentest', 'asc-qa', 'asc-seo'];
   const skillTriggers = {};
   const skillQuotes = {};
   for (const name of allSkills) {

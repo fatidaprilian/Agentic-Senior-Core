@@ -171,7 +171,7 @@ Repositories that explicitly adopt ASC can optionally commit `.asc/dedup-config.
 
 ## Commands & Skills
 
-ASC ships 9 orthogonal workflows (7 active by default + 2 opt-in: `/asc-pentest` and `/asc-qa`, both with `disable-model-invocation: true`). **Workflow skills (`HOW`)** govern planning, testing, and review, while **Domain skills (`WHAT`)** supply stack standards — for cross-stack features they compose together instead of competing:
+ASC ships 10 orthogonal workflows (7 active by default + 3 opt-in: `/asc-pentest`, `/asc-qa`, and `/asc-seo`, all with `disable-model-invocation: true`). **Workflow skills (`HOW`)** govern planning, testing, and review, while **Domain skills (`WHAT`)** supply stack standards — for cross-stack features they compose together instead of competing:
 
 | Command | Category | Domain Focus | Operational Mechanism |
 |---|---|---|---|
@@ -183,6 +183,7 @@ ASC ships 9 orthogonal workflows (7 active by default + 2 opt-in: `/asc-pentest`
 | `/asc-deploy` | Domain (`WHAT`) | Deployment & Infra | Multi-stage Docker, CI/CD pipelines, Kubernetes probes, Vercel/Edge, VPS, and cPanel hosting targets. |
 | `/asc-qa` | Opt-In Audit | Exploratory QA & Release | Explicit `/asc-qa` invocation only: default `audit-only` exploratory charters (SBTM/SFDPOT/HICCUPPS), Browser Discovery Ladder (`asc preview` before Playwright), Proof-of-Bug triage, ISO/IEC 25010 health score, and Go/No-Go gates. |
 | `/asc-pentest` | Opt-In Audit | Security Verification | Explicit `/asc-pentest` invocation only: Dual-View ledger, prompt-injection framing, redirect/budget brakes, DAST, OAuth 2.1/Passkeys, CSWSH, AI/Agentic (`ASI01–ASI10`), BOLA/IDOR, fuzzing, and exploit-to-regression bridge. |
+| `/asc-seo` | Opt-In Audit | Technical SEO Engineering | Explicit `/asc-seo` invocation only: smart `audit-only` / build-on-request mode, HTTP/`robots.txt`/canonical/sitemap/SSR parity, active 2026 JSON-LD with allowlisted official doc lookup, `hreflang`, CWV, `asc preview --seo`, and 4-phase migrations. |
 | `/asc` | Meta & Setup | Meta, Setup & Learning | Orthogonal skill routing map, codebase fingerprinting, adaptive preferences, debt scanning, skill pressure-testing, and host adapters. |
 
 ### Lifecycle Hook Manifests by Host

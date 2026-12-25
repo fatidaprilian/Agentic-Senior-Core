@@ -1,0 +1,5 @@
+interface:
+  display_name: "ASC SEO"
+  short_description: "Opt-in technical SEO engineering, crawl/index audits, active schema, CWV, and migrations"
+policy:
+  allow_implicit_invocation: false

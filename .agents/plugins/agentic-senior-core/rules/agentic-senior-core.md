@@ -58,7 +58,7 @@ Before writing code, stop at the lowest step that holds:
 - Closing disclosure: end non-trivial implementation replies with 1–2 concise lines noting skipped/unchecked items and residual risk.
 
 ## Domain References & Skills (On-Demand)
-Execute diagnostic/audit skills (`/asc-test`, `/asc-review`, `/asc-qa`, `/asc-pentest`) before implementation skills (`/asc-develop`, `/asc-ui`, `/asc-backend`, `/asc-deploy`):
+Execute diagnostic/audit skills (`/asc-test`, `/asc-review`, `/asc-qa`, `/asc-pentest`, `/asc-seo`) before implementation skills (`/asc-develop`, `/asc-ui`, `/asc-backend`, `/asc-deploy`):
 - **Testing, TDD & Verification** → `/asc-test`
 - **System Design, API Design, Database & Resilience** → `/asc-backend`
 - **Infrastructure, Containers, CI/CD & Deployment** → `/asc-deploy`
@@ -68,3 +68,4 @@ Execute diagnostic/audit skills (`/asc-test`, `/asc-review`, `/asc-qa`, `/asc-pe
 - **Repository Meta & Setup** → `/asc`
 - **Exploratory QA & Release Readiness (Opt-In)** → `/asc-qa`
 - **Penetration Testing & DAST (Opt-In)** → `/asc-pentest`
+- **Technical SEO & Search Engineering (Opt-In)** → `/asc-seo`

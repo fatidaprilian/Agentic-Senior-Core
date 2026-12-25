@@ -14,6 +14,7 @@ provides_commands:
   - asc-test
   - asc-pentest
   - asc-qa
+  - asc-seo
 provides_skills:
   - asc
   - asc-develop
@@ -24,3 +25,4 @@ provides_skills:
   - asc-test
   - asc-pentest
   - asc-qa
+  - asc-seo

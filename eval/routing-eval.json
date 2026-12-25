@@ -1,5 +1,5 @@
 {
-  "description": "Routing evaluation dataset: 60 diverse prompts (English + Indonesian) mapped to all 9 skills",
+  "description": "Routing evaluation dataset: 66 diverse prompts (English + Indonesian) mapped to all 10 skills",
   "cases": [
     {
       "id": "ui-01",
@@ -277,6 +277,37 @@
       "id": "qa-06",
       "prompt": "Jalankan uji eksplorasi pada fitur manajemen pengguna tanpa mengubah kode sumber.",
       "expected_skill": "asc-qa"
+    },
+
+    {
+      "id": "seo-01",
+      "prompt": "Run an SEO audit on our public marketing site and report any indexing blockers.",
+      "expected_skill": "asc-seo"
+    },
+    {
+      "id": "seo-02",
+      "prompt": "Review our technical SEO setup including robots.txt, XML sitemap, and SSR metadata.",
+      "expected_skill": "asc-seo"
+    },
+    {
+      "id": "seo-03",
+      "prompt": "Please check canonical tags and hreflang reciprocity across our localized product routes.",
+      "expected_skill": "asc-seo"
+    },
+    {
+      "id": "seo-04",
+      "prompt": "Plan single-hop site migration redirects for our domain move from legacy URLs.",
+      "expected_skill": "asc-seo"
+    },
+    {
+      "id": "seo-05",
+      "prompt": "Halaman katalog baru kami kenapa tidak terindeks padahal sudah masuk sitemap?",
+      "expected_skill": "asc-seo"
+    },
+    {
+      "id": "seo-06",
+      "prompt": "Tolong cek SEO teknis dan JSON-LD aktif pada halaman produk ini.",
+      "expected_skill": "asc-seo"
     },
 
     {

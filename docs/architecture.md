@@ -6,7 +6,7 @@ Agentic Senior Core operates on a two-tier architecture:
 
 ### 1. Instructional Layer (Universal — Works Across 23+ AI Tools)
 - **Canonical Plugin Bundle**: Rules, skills, and hooks in `.agents/plugins/agentic-senior-core/` distribute across Google Antigravity, Claude Code, Cursor, Windsurf, Copilot, Codex, Kiro, Roo, OpenCode, Zed, Aider, and others.
-- **7 Default Meta-Skills + 2 Opt-In (< 150 lines per router, orthogonal `Workflow HOW` × `Domain WHAT` composition)**:
+- **7 Default Meta-Skills + 3 Opt-In (< 150 lines per router, orthogonal `Workflow HOW` × `Domain WHAT` composition)**:
   - *Workflow (`HOW`)*:
     1. `/asc-develop` *(Feature Planning & Delivery)*: Greenfield scaffolding, brownfield features, 3-tier adaptive autonomy with slice-gated execution (`references/execution-plans.md`), subagent orchestration (`references/subagent-orchestration.md`), and refactoring; composes with domain skills for stack invariants.
     2. `/asc-test` *(Testing & Debugging)*: 4-phase systematic root-cause debugging (`references/systematic-debugging.md`), Iron Law of TDD, verification gates, regression proofs, Playwright E2E (`storageState`, `page.clock`), `Testcontainers`, and AI evals (`references/ai-evals.md`).
@@ -18,11 +18,12 @@ Agentic Senior Core operates on a two-tier architecture:
   - *Opt-In Audits*:
     7. `/asc-qa` (Opt-In): Exploratory QA, live browser/product validation (audit-only by default), Proof-of-Bug triage, ISO/IEC 25010 health scoring, and Go/No-Go release readiness gates.
     8. `/asc-pentest` (Opt-In): Authorized dynamic security verification: Dual-View ledger, scope/redirect/budget brakes, prompt-injection framing, BOLA/IDOR matrices, OAuth 2.1/Passkeys, `CSWSH`, AI/Agentic probes (`references/ai-agentic-security.md`, `ASI01–ASI10`), and OWASP API Top 10 stateful fuzzing.
+    9. `/asc-seo` (Opt-In): Technical SEO & Search Engineering: smart `audit-only` / build-on-request mode, HTTP/`robots.txt`/canonical/sitemap/SSR parity, active 2026 JSON-LD with allowlisted official doc lookup, `hreflang` reciprocity, CWV engineering, `asc preview --seo`, and 4-phase migrations.
   - *Meta & Setup*:
-    9. `/asc` *(Meta, Setup & Learning)*: Orthogonal skill routing map, codebase convention fingerprinting, adaptive preferences, debt tracking, host adapters, and skill authoring with subagent pressure-testing (`references/writing-skills.md`).
+    10. `/asc` *(Meta, Setup & Learning)*: Orthogonal skill routing map, codebase convention fingerprinting, adaptive preferences, debt tracking, host adapters, and skill authoring with subagent pressure-testing (`references/writing-skills.md`).
 - **Dual Triggering**:
   - **Natural Language Triggering**: Host checks YAML `description` keyword triggers across English and Indonesian symptom phrases.
-  - **Slash Command Triggering**: Explicit invocation via `/asc`, `/asc-develop`, `/asc-review`, `/asc-test`, `/asc-backend`, `/asc-deploy`, `/asc-ui`, `/asc-pentest`, or `/asc-qa`.
+  - **Slash Command Triggering**: Explicit invocation via `/asc`, `/asc-develop`, `/asc-review`, `/asc-test`, `/asc-backend`, `/asc-deploy`, `/asc-ui`, `/asc-pentest`, `/asc-qa`, or `/asc-seo`.
 
 ### 2. Active Enforcement Layer (Deterministic Hooks)
 Pure host-agnostic evaluation engines live under `hooks/core/` (`pre-tool-eval.cjs`, `post-edit-eval.cjs`, `dedup-eval.cjs`, `evidence-store.cjs`, `session-context.cjs`), wrapped by thin protocol adapters in `hooks/hosts/{antigravity,claude,codex,cursor}/`:
@@ -56,6 +57,7 @@ Every rule and skill workflow derives from established engineering literature:
 | Accessibility & UI States | WCAG 2.2 AA, W3C WAI-ARIA 1.2 / APG, Nielsen Norman Group UX Heuristics (#1 Visibility, #9 Error Recovery) |
 | UI/UX Engineering & Anti-Slop | Nielsen Norman Group (Microcopy & Scannability), Refactoring UI (Hierarchy & Spacing), Apple HIG & Google Material 3 (Action Semantics), W3C I18n / Localization Best Practices |
 | Exploratory QA & Microcopy | Rapid Software Testing (HTSM, SBTM, SFDPOT, HICCUPPS), ISO/IEC 25010, GOV.UK Content Style Guide, Shopify Polaris Content Guidelines |
+| Technical SEO & Search Engineering | Google Search Central docs & Search Gallery, RFC 9309 (`robots.txt`), Sitemaps Protocol, BCP 47 (`hreflang`), Schema.org, web.dev Core Web Vitals, `addyosmani/web-quality-skills` |
 | Resilience & Fallbacks | AWS Well-Architected Reliability Pillar (REL05-BP01), Nygard's Release It!, Fowler's Circuit Breaker |
 | Technical Debt | Cunningham's Debt Metaphor (1992), Fowler's Technical Debt Taxonomy |
 | Clone & Dedup | GitClear Analysis (211M LOC), token-level clone detection via `jscpd` |

@@ -23,6 +23,7 @@ const EXPECTED_SKILLS = [
   'asc-test',
   'asc-pentest',
   'asc-qa',
+  'asc-seo',
 ];
 
 describe('OpenCode Native Plugin, Rules & Skills Integration', () => {

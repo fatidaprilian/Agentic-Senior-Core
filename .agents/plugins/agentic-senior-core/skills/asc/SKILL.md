@@ -10,7 +10,7 @@ Codebase convention fingerprinting, adaptive preferences, technical debt trackin
 
 ---
 
-## 1. Skill Map (7 Default + 2 Opt-In)
+## 1. Skill Map (7 Default + 3 Opt-In)
 
 Agentic Senior Core splits skills across two orthogonal axes so workflow process and stack standards compose cleanly instead of duplicating each other:
 
@@ -27,13 +27,14 @@ Agentic Senior Core splits skills across two orthogonal axes so workflow process
 ### Opt-In Audits (Explicit Invocation Only)
 - **`/asc-qa`** *(Exploratory QA & Release Readiness)*: Default `audit-only` exploratory charters (SBTM/SFDPOT/HICCUPPS), Browser Discovery Ladder (`asc preview` before Playwright), Proof-of-Bug triage, ISO/IEC 25010 health score, and Go/No-Go gates.
 - **`/asc-pentest`** *(Dynamic Security & DAST)*: Dual-View session ledger, prompt-injection framing, redirect/budget brakes, BOLA/IDOR matrices, OWASP API Top 10 fuzzing, and exploit-to-regression bridge.
+- **`/asc-seo`** *(Technical SEO & Search Engineering)*: Smart `audit-only` / build-on-request mode, HTTP/robots/canonical/sitemap/SSR parity, active 2026 JSON-LD with allowlisted official doc lookup, `hreflang`, CWV, `asc preview --seo`, and 4-phase migrations.
 
 ### Meta & Setup (This Skill)
 - **`/asc`** *(Meta, Setup & Learning)*: Core rules, skill routing map, repository convention fingerprinting, adaptive preferences, technical debt ledger, skill pressure testing, and host adapter setup.
 
 **Orthogonal Composition Rule:** For cross-stack features, `/asc-develop` governs briefing, vertical slices, and subagents while composing with `/asc-backend` (API/DB/system design), `/asc-ui` (frontend/microcopy), or `/asc-deploy` (infra) for stack invariants.
 
-**Multi-Skill Resolution Order:** When one request matches multiple skills, execute diagnostic or audit skills (`/asc-test`, `/asc-review`, `/asc-qa`, `/asc-pentest`) before implementation skills (`/asc-develop`, `/asc-ui`, `/asc-backend`, `/asc-deploy`).
+**Multi-Skill Resolution Order:** When one request matches multiple skills, execute diagnostic or audit skills (`/asc-test`, `/asc-review`, `/asc-qa`, `/asc-pentest`, `/asc-seo`) before implementation skills (`/asc-develop`, `/asc-ui`, `/asc-backend`, `/asc-deploy`).
 
 ---
 
@@ -94,7 +95,7 @@ asc profile         # Inspect or configure zero-footprint out-of-repo project pr
 asc bootstrap       # Configure out-of-repo project UI/architecture baseline bans (use --local for in-repo .agents/)
 asc insights        # Inspect 3-outcome gate precision, git reverts, and learning status
 asc learn           # Manage evidence learning (off/on/clear/record/undo/shadow/promote/dismiss)
-asc preview <html/> # Open static HTML mockup or capture headless browser screenshot
+asc preview <html/> # Open static HTML mockup, capture screenshot, --audit DOM, or --seo signals
 asc uninstall       # Clean up adapter files and hooks
 ```
 

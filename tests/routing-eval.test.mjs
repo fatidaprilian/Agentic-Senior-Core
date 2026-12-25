@@ -10,7 +10,7 @@ const repositoryRoot = path.resolve(path.dirname(currentFilePath), '..');
 describe('Routing Evaluation & Skill Trigger Disambiguation', () => {
   const pluginDir = path.join(repositoryRoot, '.agents', 'plugins', 'agentic-senior-core');
   const skillsDir = path.join(pluginDir, 'skills');
-  const allSkills = ['asc', 'asc-develop', 'asc-review', 'asc-test', 'asc-backend', 'asc-deploy', 'asc-ui', 'asc-pentest', 'asc-qa'];
+  const allSkills = ['asc', 'asc-develop', 'asc-review', 'asc-test', 'asc-backend', 'asc-deploy', 'asc-ui', 'asc-pentest', 'asc-qa', 'asc-seo'];
 
   it('validates eval/routing-eval.json dataset integrity', async () => {
     const evalPath = path.join(repositoryRoot, 'eval', 'routing-eval.json');
@@ -18,7 +18,7 @@ describe('Routing Evaluation & Skill Trigger Disambiguation', () => {
     const data = JSON.parse(raw);
 
     assert.ok(Array.isArray(data.cases), 'eval dataset must contain cases array');
-    assert.strictEqual(data.cases.length, 60, 'must contain exactly 60 evaluation cases');
+    assert.strictEqual(data.cases.length, 66, 'must contain exactly 66 evaluation cases');
 
     const counts = {};
     for (const c of data.cases) {
@@ -28,7 +28,7 @@ describe('Routing Evaluation & Skill Trigger Disambiguation', () => {
       counts[c.expected_skill] = (counts[c.expected_skill] || 0) + 1;
     }
 
-    // Verify all 9 skills are adequately represented
+    // Verify all 10 skills are adequately represented
     for (const skill of allSkills) {
       assert.ok(
         (counts[skill] || 0) >= 6,
@@ -132,6 +132,15 @@ describe('Routing Evaluation & Skill Trigger Disambiguation', () => {
     assert.strictEqual(qaDesc.includes('review this code'), false, 'asc-qa must not own static code review trigger');
     assert.strictEqual(qaDesc.includes('pentest this'), false, 'asc-qa must not own dynamic pentest trigger');
     assert.ok(qaDesc.includes('exploratory qa') && qaDesc.includes('release readiness'), 'asc-qa owns exploratory QA and release readiness triggers');
+
+    // asc-seo separation from test, review, pentest, qa, and ui
+    const seoDesc = await readSkillDesc('asc-seo');
+    assert.strictEqual(seoDesc.includes('write a test'), false, 'asc-seo must not own unit/spec authoring trigger');
+    assert.strictEqual(seoDesc.includes('review this code'), false, 'asc-seo must not own static code review trigger');
+    assert.strictEqual(seoDesc.includes('pentest this'), false, 'asc-seo must not own dynamic pentest trigger');
+    assert.strictEqual(seoDesc.includes('exploratory qa'), false, 'asc-seo must not own exploratory QA trigger');
+    assert.strictEqual(seoDesc.includes('broken on mobile'), false, 'asc-seo must not own mobile layout trigger');
+    assert.ok(seoDesc.includes('audit seo') && seoDesc.includes('technical seo'), 'asc-seo owns technical SEO audit triggers');
 
     // asc-develop vs asc-backend endpoint trigger separation and asc meta routing triggers
     const devDesc = await readSkillDesc('asc-develop');
