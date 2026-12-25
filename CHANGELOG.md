@@ -1,5 +1,14 @@
 # Changelog
 
+## 6.34.1
+
+### Changed & Fixed
+- **Automatic learning loop hardening & zero-install fallback (`hooks/learn-cli.cjs`, `hooks/core/{evidence-store,stop-eval}.cjs`, `hooks/hosts/cursor/stop-verify-gate.js`, `lib/opencode-plugin/agentic-senior-core.js`)**: Fixed `detectCorrectionIntent` so dotted identifiers/paths (`console.log`, `req.body`, `src/greet.js`) are not truncated and casual EN/ID corrections (`salah`, `di project ini`, `pake`, `ga boleh`, `no`, `don't`) are captured; bundled self-contained `hooks/learn-cli.cjs` as an automatic `[ASC Reflect]` fallback when `asc` is absent from `PATH`; enabled `[ASC Reflect]` on pure correction turns even with zero file edits; added cross-host chat correction staging across Claude Code, Codex CLI, Cursor, and OpenCode; and switched OpenCode `session.context` to reload `adaptive_preferences.json` dynamically per turn.
+- **Claude Code official hook schema alignment (`hooks/hooks.json`, `hooks/hosts/claude/{pre-tool,user-prompt-submit}.js`, `hooks/core/stop-eval.cjs`)**: Removed `permissionDecision: 'allow'` from Claude `PreToolUse` `updatedInput` rewrites so `ascx` wrapping no longer auto-approves commands; registered exec-form `UserPromptSubmit` (`user-prompt-submit.js`) stripping `<pasted_content>` blocks, staging `chat-claude` corrections, and injecting deduplicated BM25 `[ASC Scoped Preferences]` with `matchCount` tracking; and updated `runStandardStopHook` to honor `background_tasks` and read `VERDICT: CLEAN / APPROVE` from `last_assistant_message` in addition to `transcript_path`.
+
+### Tests
+- Isolated `ASC_CONFIG_HOME` in subprocess hook tests (`tests/{cursor-hooks,host-parity,review-structure}.test.mjs`) so live user `autoShadowedRules` never cause false test failures, updated `tests/context-budget-rewrite.test.mjs`, and added regression coverage in `tests/{evidence-learning,opencode,claude-plugin}.test.mjs` (`287/287` passing).
+
 ## 6.34.0
 
 ### Added
