@@ -44,7 +44,7 @@ function printUsage() {
   console.log('  install-git-hook  Install Git pre-commit hook for duplicate code enforcement');
   console.log('  uninstall         Remove ASC workspace adapters, global installs (--global/--all), or state (--purge-data)');
   console.log('  clean             Remove v4 per-project artifacts');
-  console.log('  preview           Render zero-dependency multi-browser snapshot or preview');
+  console.log('  preview           Render zero-dependency multi-browser snapshot, DOM --audit, or technical --seo check');
   console.log('  --version         Show version');
   console.log('  --help            Show this help');
 }
