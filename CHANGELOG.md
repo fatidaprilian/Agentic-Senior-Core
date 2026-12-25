@@ -1,5 +1,14 @@
 # Changelog
 
+## 6.33.1
+
+### Changed & Fixed
+- **Orthogonal skill map & endpoint trigger separation (`skills/{asc,asc-develop,asc-backend}/SKILL.md`, `commands/asc.{md,toml}`, `README.md`, `docs/architecture.md`, `eval/routing-eval.json`)**: Grouped the 9 canonical skills into 4 explicit categories (`Workflow (HOW)`, `Domain (WHAT)`, `Opt-In Audits`, `Meta & Setup`), added routing triggers (`"which skill should I use"`, `"list ASC skills"`, `"daftar skill"`, `"skill apa yang dipakai"`) and an orthogonal composition rule to `/asc` (relabelled from `Architecture & Meta` to `Meta, Setup & Learning`), relabelled `/asc-develop` to `Feature Planning & Delivery` and removed endpoint triggers (`"creating an endpoint"`, `"build this endpoint"`, `"bikin endpoint"`) so endpoint creation routes solely to `/asc-backend`, and updated `eval/routing-eval.json` metadata (`60` cases, `9` skills) plus `dev-03`/`dev-06`.
+- **Auto-prune stale `asc-*` skill folders (`lib/cli/commands/{global,adapter}.mjs`)**: Updated `copyOwnedSubdirs` to remove obsolete `asc` / `asc-*` subdirectories during `asc global`, `asc update`, and `asc adapter` syncs while keeping user-authored custom skills intact.
+
+### Tests
+- Added endpoint trigger separation and `/asc` routing checks in `tests/routing-eval.test.mjs`, and stale `asc-legacy-stale` pruning coverage (workspace + global) in `tests/opencode.test.mjs`.
+
 ## 6.33.0
 
 ### Added & Refined
