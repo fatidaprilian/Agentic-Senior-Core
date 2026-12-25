@@ -1,5 +1,14 @@
 # Changelog
 
+## 6.34.0
+
+### Added
+- **Opt-in Technical SEO & Search Engineering skill (`skills/asc-seo/`, `commands/asc-seo.{md,toml}`, `skills/asc/SKILL.md`, `rules/agentic-senior-core.md`, `plugin.yaml`, `scripts/sync-check.mjs`, `lib/cli/commands/uninstall.mjs`, `eval/routing-eval.json`, `benchmarks/harness/eval-15-units.mjs`, `README.md`, `CONTRIBUTING.md`, `docs/{architecture,INSTALLATION,GROUNDING}.md`)**: Added 10th canonical skill `asc-seo` (7 default + 3 opt-in, `disable-model-invocation: true`, Codex `allow_implicit_invocation: false`) with Smart Mode (`audit-only` by default with 1-line fix offer; explicit Build/Migration mode), 3 scale-proportional tiers, allowlisted primary-domain live verification (`developers.google.com/search/docs`, `web.dev`, `schema.org`, `rfc-editor.org`) with dated `2026-12` offline fallback, anti-slop bans (`<meta name="keywords">`, sitemap `<priority>`/`<changefreq>`, retired rich results including May 2026 `FAQPage`, non-ranking `llms.txt`, `robots.txt` vs `noindex` conflicts, bulk `301 -> /` Soft 404s), and 3 on-demand 1-hop references (`crawl-index-architecture.md`, `metadata-schema-i18n.md`, `cwv-verification-migrations.md`). Updated routing dataset to `66` cases across `10` skills.
+- **Zero-dependency `asc preview --seo` inspection (`lib/cli/commands/preview.mjs`, `bin/agentic-senior-core.js`)**: Added composable `--seo` flag capturing raw HTTP/HTML signals (`redirect: 'manual'`, status code, `Location`, `X-Robots-Tag`, raw body text) alongside single-session Chromium CDP DOM checks (canonicals, duplicate canonical detection, `metaRobots`, `htmlLang`, `viewport`, Open Graph, `hreflang`, JSON-LD parse & `@type`/`@graph`, missing image `alt` excluding decorative `alt=""`, non-crawlable anchors, and `suspectedCsrOnly` delta skipped on `3xx` redirects) with raw-only fallback when Chromium CDP is unavailable.
+
+### Tests
+- Added `tests/seo-structure.test.mjs`, expanded `tests/preview.test.mjs` with unit, Chromium CDP, and local ephemeral HTTP `200`/`301` coverage, and updated `tests/{routing-eval,workflow-subskills,opencode,roo-code,autonomy-and-watermark}.test.mjs`.
+
 ## 6.33.1
 
 ### Changed & Fixed
