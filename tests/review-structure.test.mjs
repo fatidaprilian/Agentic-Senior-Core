@@ -1,6 +1,8 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
+import fsSync from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -10,11 +12,17 @@ const repositoryRoot = path.resolve(path.dirname(currentFilePath), '..');
 
 function runPostEditHook(payload) {
   const hookPath = path.join(repositoryRoot, '.agents', 'plugins', 'agentic-senior-core', 'hooks', 'post-edit-enforce.js');
-  return spawnSync(process.execPath, [hookPath], {
-    input: JSON.stringify(payload),
-    encoding: 'utf8',
-    timeout: 8000,
-  });
+  const tmpCfg = fsSync.mkdtempSync(path.join(os.tmpdir(), 'asc-rev-cfg-'));
+  try {
+    return spawnSync(process.execPath, [hookPath], {
+      input: JSON.stringify(payload),
+      env: { ...process.env, ASC_CONFIG_HOME: tmpCfg },
+      encoding: 'utf8',
+      timeout: 8000,
+    });
+  } finally {
+    fsSync.rmSync(tmpCfg, { recursive: true, force: true });
+  }
 }
 
 describe('Clean Code, Review Standards & Cross-Stack Language Hygiene', () => {

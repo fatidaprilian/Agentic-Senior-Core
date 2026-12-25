@@ -8,7 +8,11 @@ import { runAdapterCommand } from '../lib/cli/commands/adapter.mjs';
 import { runGlobalCommand } from '../lib/cli/commands/global.mjs';
 import { runUninstallCommand } from '../lib/cli/commands/uninstall.mjs';
 import { getProjectHash } from '../lib/core/adaptive-preferences.mjs';
-import opencodePlugin, { inspectBeforeToolExecute } from '../lib/opencode-plugin/agentic-senior-core.js';
+import opencodePlugin, {
+  inspectBeforeToolExecute,
+  detectOpenCodeCorrectionIntent,
+  stageOpenCodeCorrectionCandidate,
+} from '../lib/opencode-plugin/agentic-senior-core.js';
 
 const currentFilePath = fileURLToPath(import.meta.url);
 const repositoryRoot = path.resolve(path.dirname(currentFilePath), '..');
@@ -504,6 +508,59 @@ describe('OpenCode Native Plugin, Rules & Skills Integration', () => {
       else process.env.USERPROFILE = originalUserProfile;
       await fs.rm(tmpWs, { recursive: true, force: true });
       await fs.rm(tmpHome, { recursive: true, force: true });
+    }
+  });
+
+  it('detects casual EN/ID corrections, stages OpenCode candidates, and reloads newly learned rules dynamically', async () => {
+    const tmpWs = await fs.mkdtemp(path.join(os.tmpdir(), 'asc-oc-learn-ws-'));
+    const tmpCfg = await fs.mkdtemp(path.join(os.tmpdir(), 'asc-oc-learn-cfg-'));
+    const prevCfg = process.env.ASC_CONFIG_HOME;
+    process.env.ASC_CONFIG_HOME = tmpCfg;
+
+    try {
+      assert.equal(
+        detectOpenCodeCorrectionIntent('Salah, di project ini jangan pake console.log di src/greet.js.'),
+        'jangan pake console.log di src/greet.js',
+      );
+      assert.equal(detectOpenCodeCorrectionIntent('Kenapa pakai console.log?'), null);
+
+      const staged = stageOpenCodeCorrectionCandidate(tmpWs, 'jangan pake console.log di src/greet.js');
+      assert.equal(staged.staged, true);
+      const projDir = path.join(tmpCfg, 'projects', getProjectHash(tmpWs));
+      const candStore = JSON.parse(await fs.readFile(path.join(projDir, 'pending-candidates.json'), 'utf8'));
+      assert.equal(candStore.candidates[0].source, 'chat-opencode');
+
+      let contextHook = null;
+      await opencodePlugin.setup({
+        location: { directory: tmpWs },
+        session: { hook: async (name, fn) => { if (name === 'context') contextHook = fn; } },
+      });
+      assert.ok(contextHook, 'V2 context hook must register');
+
+      const ev1 = {
+        system: [],
+        messages: [{ role: 'user', content: 'Jangan pakai console.log di src/app.js.' }],
+      };
+      contextHook(ev1);
+      assert.ok(ev1.system.some((p) => p.text && p.text.includes('[ASC Reflect]')));
+
+      // Add a rule mid-session and confirm next context call reloads it dynamically
+      await fs.writeFile(
+        path.join(projDir, 'adaptive_preferences.json'),
+        JSON.stringify({
+          version: '1.0.0',
+          rules: [{ id: 'r1', pattern: 'no-console-log', reason: 'Never use console.log in src/', provisional: true, expiresAt: new Date(Date.now() + 86400000).toISOString(), matchCount: 0 }],
+        }),
+        'utf8',
+      );
+      const ev2 = { system: [], messages: [{ role: 'user', content: 'Add farewell helper' }] };
+      contextHook(ev2);
+      assert.ok(ev2.system.some((p) => p.text && p.text.includes('Never use console.log in src/')));
+    } finally {
+      if (prevCfg === undefined) delete process.env.ASC_CONFIG_HOME;
+      else process.env.ASC_CONFIG_HOME = prevCfg;
+      await fs.rm(tmpWs, { recursive: true, force: true });
+      await fs.rm(tmpCfg, { recursive: true, force: true });
     }
   });
 });

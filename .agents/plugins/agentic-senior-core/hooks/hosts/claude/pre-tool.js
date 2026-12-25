@@ -55,7 +55,6 @@ function run(data) {
     process.stdout.write(JSON.stringify({
       hookSpecificOutput: {
         hookEventName: 'PreToolUse',
-        permissionDecision: 'allow',
         updatedInput: Object.assign({}, toolInput, { command: res.rewrittenCommand }),
       },
     }) + '\n');

@@ -16,6 +16,7 @@ const {
   recordVerificationOutcome,
   recordSkillInvocation,
   detectCorrectionIntent,
+  captureChatCorrectionCandidate,
   hasRecentReflectionSignal,
   markReflectionCompleted,
   flushUnaddressedHits,
@@ -135,24 +136,49 @@ function collectSkillFromToolCall(name, args, invokedSkills) {
   }
 }
 
+function isAscCliAvailableInPath(env = process.env) {
+  const rawPath = env && (env.PATH || env.Path || '');
+  if (!rawPath || typeof rawPath !== 'string') return false;
+  const dirs = rawPath.split(path.delimiter).filter(Boolean);
+  const candidates = process.platform === 'win32'
+    ? ['asc.cmd', 'asc.exe', 'asc.ps1', 'asc']
+    : ['asc'];
+  for (let i = 0; i < dirs.length; i++) {
+    for (let j = 0; j < candidates.length; j++) {
+      try {
+        if (fs.existsSync(path.join(dirs[i], candidates[j]))) return true;
+      } catch (_) {}
+    }
+  }
+  return false;
+}
+
+function resolveLearnCliPrefix(env = process.env) {
+  if (isAscCliAvailableInPath(env)) return 'asc learn';
+  const fallbackScript = path.resolve(__dirname, '..', 'learn-cli.cjs').replace(/\\/g, '/');
+  return 'node "' + fallbackScript + '"';
+}
+
 function evaluateStopReflection({
   workspaceRoot = '',
   editedFiles = new Set(),
   editedUiFiles = new Set(),
   userPrompt = '',
   alreadyReflected = false,
+  env = process.env,
 } = {}) {
-  if (String(process.env.ASC_REFLECT_MODE || '').trim().toLowerCase() === 'off') {
+  if (String(env.ASC_REFLECT_MODE || '').trim().toLowerCase() === 'off') {
     return { trigger: false, reason: '' };
   }
   if (alreadyReflected || !workspaceRoot || getLearningMode(workspaceRoot) === 'off') {
     return { trigger: false, reason: '' };
   }
-  if (!editedFiles || editedFiles.size === 0) {
+
+  const correction = detectCorrectionIntent(userPrompt);
+  if (!correction && (!editedFiles || editedFiles.size === 0)) {
     return { trigger: false, reason: '' };
   }
 
-  const correction = detectCorrectionIntent(userPrompt);
   const recent = hasRecentReflectionSignal(workspaceRoot);
   if (!correction && !recent.triggered) {
     return { trigger: false, reason: '' };
@@ -163,15 +189,21 @@ function evaluateStopReflection({
   if (recent.signals.length > 0) signalParts.push(...recent.signals);
   markReflectionCompleted(workspaceRoot, { eventTs: recent.latestEventTs || new Date().toISOString() });
 
+  const learnCmd = resolveLearnCliPrefix(env);
   const uiSlopLine = editedUiFiles && editedUiFiles.size > 0
     ? '\nAlso inspect edited UI/copy for semantic AI slop (generic layout, stiff copy, data echoing), domain term consistency across components, ambiguous dialog button pairs, and whether each button label matches its actual handler action before concluding.'
     : '';
+  const body = correction
+    ? '1. User correction detected: "' + correction.slice(0, 120) + '". Save 1 generalized, project-specific provisional rule (unless strictly a one-time task detail, already in core ASC rules, or weakening security) via: ' + learnCmd + ' record --provisional --summary "<rule <= 120 chars>"\n'
+      + '2. Disclose the saved rule in 1 line: [ASC Learned] "<rule>" (undo: ' + learnCmd + ' undo <id>)\n'
+      + '3. Skip saving only if it is strictly a one-off change or weakens security.'
+    : '1. If this turn surfaced 1 concrete, project-specific, non-obvious rule (not already in core ASC rules, never weakening security), run: ' + learnCmd + ' record --provisional --summary "<rule <= 120 chars>"\n'
+      + '2. Disclose any saved rule in 1 line: [ASC Learned] "<rule>" (undo: ' + learnCmd + ' undo <id>)\n'
+      + '3. If nothing is worth codifying (or it was a one-off), skip saving and conclude normally.';
   return {
     trigger: true,
     reason: '[ASC Reflect] Learning signal detected (' + signalParts.join(', ') + '). Before finishing:\n'
-      + '1. If this turn surfaced 1 concrete, project-specific, non-obvious rule (not already in core ASC rules, never weakening security), run: asc learn record --provisional --summary "<rule <= 120 chars>"\n'
-      + '2. Disclose any saved rule in 1 line: [ASC Learned] "<rule>" (undo: asc learn undo <id>)\n'
-      + '3. If nothing is worth codifying (or it was a one-off), skip saving and conclude normally.'
+      + body
       + uiSlopLine,
   };
 }
@@ -635,6 +667,9 @@ function runStandardStopHook(data, { host, parseTranscript }) {
       flushStopEvidence(workspaceRoot, host);
       return null;
     }
+    if (Array.isArray(data.background_tasks) && data.background_tasks.length > 0) {
+      return null;
+    }
     if (!data.transcript_path || !fs.existsSync(data.transcript_path)) {
       flushStopEvidence(workspaceRoot, host);
       return null;
@@ -646,8 +681,13 @@ function runStandardStopHook(data, { host, parseTranscript }) {
         recordSkillInvocation(workspaceRoot, { skill, host, source: 'transcript' });
       });
     }
-    if (workspaceRoot && parsed.invokedSkills && parsed.invokedSkills.has('asc-review') && parsed.reviewCleanApproved) {
+    const lastMsgApproved = typeof data.last_assistant_message === 'string'
+      && /VERDICT:\s*CLEAN\s*\/\s*APPROVE/i.test(data.last_assistant_message);
+    if (workspaceRoot && parsed.invokedSkills && parsed.invokedSkills.has('asc-review') && (parsed.reviewCleanApproved || lastMsgApproved)) {
       recordAuditWatermark(workspaceRoot, { scope: 'diff', verdict: 'CLEAN / APPROVE', host, blockingCount: 0 });
+    }
+    if (workspaceRoot && parsed.lastUserPrompt) {
+      captureChatCorrectionCandidate(workspaceRoot, parsed.lastUserPrompt, { host });
     }
     const res = evaluateTurnStop({
       host,
@@ -823,6 +863,8 @@ module.exports = {
   detectScopeDrift,
   isInspectionCommand,
   extractSkillNameFromPath,
+  isAscCliAvailableInPath,
+  resolveLearnCliPrefix,
   evaluateStopReflection,
   evaluateTurnStop,
   parseClaudeTranscript,

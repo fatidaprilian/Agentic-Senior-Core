@@ -11,7 +11,12 @@ const {
   consumeTurnState,
   flushStopEvidence,
 } = require('../../core/stop-eval.cjs');
-const { recordSkillInvocation, recordAuditWatermark } = require('../../core/evidence-store.cjs');
+const {
+  recordSkillInvocation,
+  recordAuditWatermark,
+  captureChatCorrectionCandidate,
+  detectCorrectionIntent,
+} = require('../../core/evidence-store.cjs');
 const { resolveWorkspaceRoot } = require('../../path-util.cjs');
 
 function allowCursorStop(workspaceRoot) {
@@ -50,9 +55,13 @@ function run(data) {
       }
     }
 
+    if (workspaceRoot && parsed && parsed.lastUserPrompt) {
+      captureChatCorrectionCandidate(workspaceRoot, parsed.lastUserPrompt, { host: 'cursor' });
+    }
+    const hasCorrection = Boolean(parsed && parsed.lastUserPrompt && detectCorrectionIntent(parsed.lastUserPrompt));
     const useTranscript = Boolean(parsed && parsed.lastSourceEditIdx !== -1);
     const active = useTranscript ? parsed : turnState;
-    if (!active || active.lastSourceEditIdx === -1) {
+    if ((!active || active.lastSourceEditIdx === -1) && !hasCorrection) {
       allowCursorStop(workspaceRoot);
       return;
     }
@@ -60,11 +69,11 @@ function run(data) {
     const res = evaluateTurnStop({
       host: 'cursor',
       workspaceRoot,
-      editedFiles: active.editedFiles,
-      editedUiFiles: active.editedUiFiles,
-      lastSourceEditIdx: active.lastSourceEditIdx,
-      lastUiEditIdx: active.lastUiEditIdx,
-      postEditCommands: active.postEditCommands,
+      editedFiles: active ? active.editedFiles : new Set(),
+      editedUiFiles: active ? active.editedUiFiles : new Set(),
+      lastSourceEditIdx: active ? active.lastSourceEditIdx : -1,
+      lastUiEditIdx: active ? active.lastUiEditIdx : -1,
+      postEditCommands: active ? active.postEditCommands : [],
       userPrompt: parsed ? parsed.lastUserPrompt : '',
       alreadyWarnedScopeDrift: parsed ? parsed.alreadyWarnedScopeDrift : false,
       alreadyReflected: parsed ? parsed.alreadyReflected : false,

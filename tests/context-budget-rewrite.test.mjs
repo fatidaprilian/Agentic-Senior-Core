@@ -179,7 +179,7 @@ describe('WP-3: Session Context Budget & Security-First PreToolUse Auto-Wrap', (
         transcript_path: bigTranscript,
       });
       const claudeJson = JSON.parse(claudeOut.trim());
-      assert.equal(claudeJson.hookSpecificOutput.permissionDecision, 'allow');
+      assert.equal(claudeJson.hookSpecificOutput.permissionDecision, undefined, 'Rewritten command must not auto-approve permissionDecision');
       assert.equal(claudeJson.hookSpecificOutput.updatedInput.command, 'ascx npm test');
       assert.equal(claudeJson.hookSpecificOutput.updatedInput.timeout, 5000);
 

@@ -1922,17 +1922,40 @@ function detectCorrectionIntent(promptText) {
   if (!raw || raw.endsWith('?')) return null;
 
   const head = raw.slice(0, 400);
-  const clauses = head.split(/[\r\n.!]+/);
-  const enRe = /^(?:please\s+)?((?:never|always|do not|don't|stop)\s+(?:use|add|create|write|put|generate|hardcode|return|leave|modify)\s+[^?\r\n]{6,140})$/i;
-  const idRe = /^(?:tolong\s+)?((?:jangan(?:\s+pernah)?|selalu|harusnya|seharusnya|stop)\s+(?:pakai|gunakan|buat|bikin|tulis|tambah|hardcode|taruh|ubah)\s+[^?\r\n]{6,140})$/i;
+  // Split only on newlines, !, or sentence-ending dots (followed by whitespace or end)
+  // so dotted identifiers like console.log, req.body, or src/greet.js stay intact.
+  const sentences = head.split(/(?:[\r\n!]+|\.(?=\s|$))/);
+  const prefixRe = /^(?:(?:no|nope|wrong|wait|actually|hey|remember|note|please|from\s+now\s+on|going\s+forward|in\s+this\s+(?:repo|project|codebase)|for\s+this\s+(?:repo|project|codebase)|salah|bukan(?:\s+(?:gitu|begitu))?|eh|hei|tunggu|ingat|catatan|tolong|mulai\s+sekarang|ke\s+depannya|(?:di|untuk)\s+(?:project|proyek|repo|codebase)\s+ini)(?:\s+(?:to|that|yang|ini))?[\s,:\-]+)/i;
+  const enRe = /^((?:never|always|do not|don't|stop|avoid)\s+(?:use|using|add|adding|create|creating|write|writing|put|generate|hardcode|return|leave|modify|call|import|export|format|log|run|commit|prefer)\s+[^?\r\n]{4,140})$/i;
+  const idRe = /^((?:jangan(?:\s+pernah)?|selalu|harusnya|seharusnya|wajib|stop|(?:ga|gak|ngga|nggak)\s+(?:boleh|usah))\s+(?:pakai|pake|gunakan|buat|bikin|tulis|tambah|hardcode|taruh|ubah|panggil|simpan|jalankan|cetak|return|import|export|log)\s+[^?\r\n]{4,140})$/i;
 
-  for (let i = 0; i < clauses.length; i++) {
-    const clause = clauses[i].trim();
-    if (!clause || clause.includes('?')) continue;
-    const match = clause.match(enRe) || clause.match(idRe);
-    if (match && match[1]) {
-      const cleaned = sanitizeText(match[1], 160);
-      if (cleaned.length >= 12) return cleaned;
+  function testCandidate(text) {
+    let cur = String(text || '').trim().replace(/[,.\s]+$/, '');
+    if (!cur || cur.includes('?')) return null;
+    for (let strip = 0; strip < 3; strip++) {
+      const m = cur.match(enRe) || cur.match(idRe);
+      if (m && m[1]) {
+        const cleaned = sanitizeText(m[1].replace(/[,.\s]+$/, ''), 160);
+        if (cleaned.length >= 12) return cleaned;
+      }
+      const next = cur.replace(prefixRe, '').trim();
+      if (next === cur) break;
+      cur = next;
+    }
+    return null;
+  }
+
+  for (let i = 0; i < sentences.length; i++) {
+    const sentence = sentences[i].trim();
+    if (!sentence || sentence.includes('?')) continue;
+    const direct = testCandidate(sentence);
+    if (direct) return direct;
+    const parts = sentence.split(/,\s+/);
+    if (parts.length > 1) {
+      for (let j = 0; j < parts.length; j++) {
+        const sub = testCandidate(parts[j]);
+        if (sub) return sub;
+      }
     }
   }
   return null;

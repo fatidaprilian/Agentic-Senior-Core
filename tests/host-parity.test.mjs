@@ -382,17 +382,24 @@ describe('Host Parity Matrix, Component Registry & UI Benchmark Evaluation', () 
       assert.doesNotMatch(navRes.stdout, /Shell Collision Alert/, 'Breadcrumb and pagination <nav> must not trigger Shell Collision Alert');
 
       // Verify non-Antigravity PostToolUse runs Page Copy Audit on UI markup
-      const sloppyRes = spawnSync(process.execPath, [enforceScript], {
-        cwd: PLUGIN_ROOT,
-        input: JSON.stringify({
-          tool_name: 'Write',
-          tool_input: {
-            file_path: path.join(tmpDir, 'src', 'pages', 'Sloppy.tsx'),
-            content: 'export function Sloppy() { return <section><h1>Daftar</h1><p>Halaman ini menampilkan data.</p></section>; }',
-          },
-        }),
-        encoding: 'utf8',
-      });
+      const tmpCfg = await fs.mkdtemp(path.join(os.tmpdir(), 'asc-hp-cfg-'));
+      let sloppyRes;
+      try {
+        sloppyRes = spawnSync(process.execPath, [enforceScript], {
+          cwd: PLUGIN_ROOT,
+          env: { ...process.env, ASC_CONFIG_HOME: tmpCfg },
+          input: JSON.stringify({
+            tool_name: 'Write',
+            tool_input: {
+              file_path: path.join(tmpDir, 'src', 'pages', 'Sloppy.tsx'),
+              content: 'export function Sloppy() { return <section><h1>Daftar</h1><p>Halaman ini menampilkan data.</p></section>; }',
+            },
+          }),
+          encoding: 'utf8',
+        });
+      } finally {
+        await fs.rm(tmpCfg, { recursive: true, force: true });
+      }
       assert.equal(sloppyRes.status, 0);
       assert.match(sloppyRes.stdout, /\[ASC Page Copy Audit\]/, 'Cross-host PostToolUse must emit Page Copy Audit advisory');
     } finally {

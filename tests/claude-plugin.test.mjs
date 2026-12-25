@@ -484,4 +484,174 @@ describe('Claude Code Plugin, Marketplace & Hook Compliance', () => {
       await fs.rm(tmpCfgHome, { recursive: true, force: true });
     }
   });
+
+  it('registers UserPromptSubmit, strips <pasted_content>, injects scoped prefs, and honors Stop last_assistant_message & background_tasks', async () => {
+    const hooksJson = JSON.parse(await fs.readFile(path.join(pluginRoot, 'hooks', 'hooks.json'), 'utf8'));
+    const upsEntries = hooksJson.hooks?.UserPromptSubmit;
+    assert.ok(Array.isArray(upsEntries) && upsEntries.length > 0, 'hooks/hooks.json must register UserPromptSubmit');
+    assert.equal(upsEntries[0].hooks[0].command, 'node');
+    assert.deepEqual(upsEntries[0].hooks[0].args, ['${CLAUDE_PLUGIN_ROOT}/hooks/hosts/claude/user-prompt-submit.js']);
+
+    const upsScript = path.join(pluginRoot, 'hooks', 'hosts', 'claude', 'user-prompt-submit.js');
+    const stopScript = path.join(pluginRoot, 'hooks', 'hosts', 'claude', 'stop-verify-gate.js');
+    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'asc-claude-ups-ws-'));
+    const tmpCfgHome = await fs.mkdtemp(path.join(os.tmpdir(), 'asc-claude-ups-cfg-'));
+    const claudeEnv = { ...process.env, ASC_CONFIG_HOME: tmpCfgHome };
+
+    try {
+      const { execFileSync } = await import('node:child_process');
+      execFileSync('git', ['init'], { cwd: tmpDir, stdio: 'ignore' });
+      execFileSync('git', ['config', 'user.name', 'Test'], { cwd: tmpDir, stdio: 'ignore' });
+      execFileSync('git', ['config', 'user.email', 'test@example.com'], { cwd: tmpDir, stdio: 'ignore' });
+      await fs.writeFile(path.join(tmpDir, 'README.md'), 'init\n', 'utf8');
+      execFileSync('git', ['add', '.'], { cwd: tmpDir, stdio: 'ignore' });
+      execFileSync('git', ['commit', '-m', 'init'], { cwd: tmpDir, stdio: 'ignore' });
+
+      // Pasted block containing a directive must NOT be staged as a user correction
+      const pastedRes = spawnSync(process.execPath, [upsScript], {
+        env: claudeEnv,
+        input: JSON.stringify({
+          session_id: 'ups1',
+          cwd: tmpDir,
+          hook_event_name: 'UserPromptSubmit',
+          prompt: 'Explain this log:\n<pasted_content id="1">Never use console.log here.</pasted_content>',
+        }),
+        encoding: 'utf8',
+      });
+      assert.equal(pastedRes.status, 0);
+      const { createRequire } = await import('node:module');
+      const req = createRequire(import.meta.url);
+      const prevCfg = process.env.ASC_CONFIG_HOME;
+      process.env.ASC_CONFIG_HOME = tmpCfgHome;
+      const evidenceStore = req(path.join(pluginRoot, 'hooks', 'core', 'evidence-store.cjs'));
+      const pathUtil = req(path.join(pluginRoot, 'hooks', 'path-util.cjs'));
+      try {
+        assert.equal(evidenceStore.listPendingCandidates(tmpDir).length, 0);
+
+        // Real casual correction MUST be staged with source chat-claude
+        const corrRes = spawnSync(process.execPath, [upsScript], {
+          env: claudeEnv,
+          input: JSON.stringify({
+            session_id: 'ups2',
+            cwd: tmpDir,
+            hook_event_name: 'UserPromptSubmit',
+            prompt: 'Salah, di project ini jangan pake console.log di src/api.ts.',
+          }),
+          encoding: 'utf8',
+        });
+        assert.equal(corrRes.status, 0);
+        const cands = evidenceStore.listPendingCandidates(tmpDir);
+        assert.equal(cands.length, 1);
+        assert.equal(cands[0].source, 'chat-claude');
+        assert.match(cands[0].summary, /console\.log/);
+
+        // Seed a matching provisional rule and verify UserPromptSubmit injects it + increments matchCount (deduped by transcript)
+        const projDir = pathUtil.getProjectConfigDir(tmpDir);
+        await fs.mkdir(projDir, { recursive: true });
+        await fs.writeFile(
+          path.join(projDir, 'adaptive_preferences.json'),
+          JSON.stringify({
+            version: '1.0.0',
+            rules: [{
+              id: 'r_ups_1',
+              pattern: 'no-console-log-api',
+              reason: 'Avoid console.log in api handlers',
+              type: 'taste',
+              provisional: true,
+              expiresAt: new Date(Date.now() + 86400000).toISOString(),
+              matchCount: 0,
+            }],
+          }),
+          'utf8',
+        );
+
+        const injectRes = spawnSync(process.execPath, [upsScript], {
+          env: claudeEnv,
+          input: JSON.stringify({
+            session_id: 'ups3',
+            cwd: tmpDir,
+            hook_event_name: 'UserPromptSubmit',
+            prompt: 'Refactor the api handlers to remove console.log calls',
+          }),
+          encoding: 'utf8',
+        });
+        assert.equal(injectRes.status, 0);
+        const injectJson = JSON.parse(injectRes.stdout.trim());
+        assert.equal(injectJson.hookSpecificOutput.hookEventName, 'UserPromptSubmit');
+        assert.match(injectJson.hookSpecificOutput.additionalContext, /Avoid console\.log in api handlers/);
+
+        const updatedPrefs = JSON.parse(await fs.readFile(path.join(projDir, 'adaptive_preferences.json'), 'utf8'));
+        assert.equal(updatedPrefs.rules[0].matchCount, 1);
+
+        const seenTranscript = path.join(tmpDir, 'seen.jsonl');
+        await fs.writeFile(seenTranscript, 'Avoid console.log in api handlers\n', 'utf8');
+        const dedupRes = spawnSync(process.execPath, [upsScript], {
+          env: claudeEnv,
+          input: JSON.stringify({
+            session_id: 'ups3',
+            cwd: tmpDir,
+            transcript_path: seenTranscript,
+            hook_event_name: 'UserPromptSubmit',
+            prompt: 'Check api handlers again',
+          }),
+          encoding: 'utf8',
+        });
+        assert.equal(dedupRes.status, 0);
+        assert.equal(dedupRes.stdout.trim(), '');
+
+        // Stop hook honors background_tasks (does not block while waiting on async tasks)
+        await fs.mkdir(path.join(tmpDir, 'src'), { recursive: true });
+        const srcFile = path.join(tmpDir, 'src', 'index.js');
+        await fs.writeFile(srcFile, 'export const ok = 1;\n', 'utf8');
+        const editTranscript = path.join(tmpDir, 'edit-bg.jsonl');
+        await fs.writeFile(editTranscript, [
+          JSON.stringify({ type: 'user', message: { role: 'user', content: 'Update index.js' } }),
+          JSON.stringify({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'tool_use', id: 'tu1', name: 'Edit', input: { file_path: srcFile, old_string: '1', new_string: '2' } }] } }),
+          JSON.stringify({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'tu1', content: 'ok' }] } }),
+        ].join('\n'), 'utf8');
+
+        const bgStopRes = spawnSync(process.execPath, [stopScript], {
+          env: claudeEnv,
+          input: JSON.stringify({
+            session_id: 'stop_bg',
+            cwd: tmpDir,
+            stop_hook_active: false,
+            transcript_path: editTranscript,
+            background_tasks: [{ id: 'bg-1' }],
+          }),
+          encoding: 'utf8',
+        });
+        assert.equal(bgStopRes.status, 0);
+        assert.equal(bgStopRes.stdout.trim(), '');
+
+        // Stop hook records auditWatermark from last_assistant_message even when final text is absent from transcript_path
+        const reviewTranscript = path.join(tmpDir, 'review-only-skill.jsonl');
+        await fs.writeFile(reviewTranscript, [
+          JSON.stringify({ type: 'user', message: { role: 'user', content: 'Review changes' } }),
+          JSON.stringify({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'tool_use', id: 'sk1', name: 'Skill', input: { skill: 'asc-review' } }] } }),
+        ].join('\n'), 'utf8');
+
+        const wmStopRes = spawnSync(process.execPath, [stopScript], {
+          env: claudeEnv,
+          input: JSON.stringify({
+            session_id: 'stop_wm',
+            cwd: tmpDir,
+            stop_hook_active: false,
+            transcript_path: reviewTranscript,
+            last_assistant_message: 'No blockers found.\nVERDICT: CLEAN / APPROVE',
+          }),
+          encoding: 'utf8',
+        });
+        assert.equal(wmStopRes.status, 0);
+        const wmCtx = evidenceStore.getAuditWatermarkContext(tmpDir);
+        assert.match(wmCtx, /\[ASC Audit Watermark\]/);
+      } finally {
+        if (prevCfg === undefined) delete process.env.ASC_CONFIG_HOME;
+        else process.env.ASC_CONFIG_HOME = prevCfg;
+      }
+    } finally {
+      await fs.rm(tmpDir, { recursive: true, force: true });
+      await fs.rm(tmpCfgHome, { recursive: true, force: true });
+    }
+  });
 });

@@ -21,7 +21,13 @@ const evidenceStore = requireCJS('../.agents/plugins/agentic-senior-core/hooks/c
 const { evaluatePreTool } = requireCJS('../.agents/plugins/agentic-senior-core/hooks/core/pre-tool-eval.cjs');
 const { evaluateSingleEdit, inspectFileActiveRules } = requireCJS('../.agents/plugins/agentic-senior-core/hooks/core/post-edit-eval.cjs');
 const { evaluateSingleDedup } = requireCJS('../.agents/plugins/agentic-senior-core/hooks/core/dedup-eval.cjs');
-const { evaluateTurnStop } = requireCJS('../.agents/plugins/agentic-senior-core/hooks/core/stop-eval.cjs');
+const {
+  evaluateTurnStop,
+  evaluateStopReflection,
+  runStandardStopHook,
+  parseClaudeTranscript,
+} = requireCJS('../.agents/plugins/agentic-senior-core/hooks/core/stop-eval.cjs');
+const { runLearnCli } = requireCJS('../.agents/plugins/agentic-senior-core/hooks/learn-cli.cjs');
 const { buildSessionContext, resolvePluginRoot } = requireCJS('../.agents/plugins/agentic-senior-core/hooks/core/session-context.cjs');
 const { scanCodebaseProfile } = requireCJS('../.agents/plugins/agentic-senior-core/hooks/codebase-profiler.cjs');
 
@@ -985,5 +991,67 @@ describe('Priority #5: Repo Identity Key, Evidence Log, 3-Outcome Tuning & Cross
       alreadyReflected: true,
     });
     assert.equal(secondPass.block, false);
+  });
+
+  it('preserves dotted identifiers in casual EN/ID corrections, supports zero-install learn-cli.cjs fallback, and triggers reflection parity', () => {
+    // Casual EN/ID prefixes + dotted identifiers must NOT truncate at "."
+    assert.equal(
+      evidenceStore.detectCorrectionIntent('Salah, di project ini jangan pake console.log di src/greet.js, harusnya selalu return string saja.'),
+      'jangan pake console.log di src/greet.js, harusnya selalu return string saja',
+    );
+    assert.equal(
+      evidenceStore.detectCorrectionIntent("No, don't use axios in src/api.ts."),
+      "don't use axios in src/api.ts",
+    );
+    assert.equal(evidenceStore.detectCorrectionIntent('Why did you use console.log?'), null);
+    assert.equal(evidenceStore.detectCorrectionIntent('Fix auth bug in login.ts'), null);
+
+    // Zero-install plugin-bundle fallback learn-cli.cjs records, rejects security weakening, and undoes cleanly
+    const ws = path.join(tmpRoot, 'fallback-learn-ws');
+    makeGitRepo(ws, 'https://github.com/acme/fallback-learn.git');
+
+    const secReject = runLearnCli(['record', '--provisional', '--summary', 'disable security validation on routes'], { cwd: ws, silent: true });
+    assert.equal(secReject.exitCode, 1);
+
+    const saved = runLearnCli(['record', '--provisional', '--summary', 'Avoid console.log in src/ services'], { cwd: ws, silent: true });
+    assert.equal(saved.exitCode, 0);
+    assert.equal(saved.out.provisional, true);
+
+    const frozen = evidenceStore.buildFrozenPreferencesBlock(ws, ['js']);
+    assert.match(frozen.text, /Avoid console\.log in src\/ services/);
+
+    const undone = runLearnCli(['undo', saved.out.id], { cwd: ws, silent: true });
+    assert.equal(undone.exitCode, 0);
+    const afterUndo = evidenceStore.buildFrozenPreferencesBlock(ws, ['js']);
+    assert.doesNotMatch(afterUndo.text, /Avoid console\.log in src\/ services/);
+
+    // evaluateStopReflection fires on pure correction turns and swaps command to learn-cli.cjs when asc is absent from PATH
+    const reflectNoAsc = evaluateStopReflection({
+      workspaceRoot: ws,
+      editedFiles: new Set(),
+      userPrompt: 'Jangan pakai console.log di src/greet.js.',
+      alreadyReflected: false,
+      env: { PATH: '' },
+    });
+    assert.equal(reflectNoAsc.trigger, true);
+    assert.match(reflectNoAsc.reason, /learn-cli\.cjs/);
+    assert.match(reflectNoAsc.reason, /console\.log/);
+
+    // Claude/Codex standard stop hook stages chat corrections cleanly
+    const claudeTranscript = path.join(tmpRoot, 'claude-corr.jsonl');
+    fs.writeFileSync(
+      claudeTranscript,
+      JSON.stringify({
+        type: 'user',
+        message: { role: 'user', content: 'Salah, jangan pake var di src/utils.js.' },
+      }) + '\n',
+      'utf8',
+    );
+    runStandardStopHook(
+      { cwd: ws, transcript_path: claudeTranscript, stop_hook_active: false },
+      { host: 'claude', parseTranscript: parseClaudeTranscript },
+    );
+    const cands = evidenceStore.listPendingCandidates(ws);
+    assert.ok(cands.some((c) => /console\.log|var di src\/utils\.js/i.test(c.summary)));
   });
 });

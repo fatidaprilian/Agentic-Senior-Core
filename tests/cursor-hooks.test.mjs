@@ -140,16 +140,23 @@ describe('Cursor Hooks Adapter & Runtime Contract', () => {
     assert.equal(JSON.parse(strReplaceDeny.stdout.trim()).permission, 'deny');
 
     // postToolUse must emit top-level snake_case { additional_context }
-    const postRes = spawnSync(process.execPath, [postEditScript], {
-      cwd: pluginRoot,
-      input: JSON.stringify({
-        hook_event_name: 'postToolUse',
-        tool_name: 'Write',
-        tool_input: { file_path: path.join(repositoryRoot, 'src', 'bad.ts'), content: '// ==================\n' },
-        workspace_roots: [repositoryRoot],
-      }),
-      encoding: 'utf8',
-    });
+    const tmpCfg = await fs.mkdtemp(path.join(os.tmpdir(), 'asc-cursor-cfg-'));
+    let postRes;
+    try {
+      postRes = spawnSync(process.execPath, [postEditScript], {
+        cwd: pluginRoot,
+        env: { ...process.env, ASC_CONFIG_HOME: tmpCfg },
+        input: JSON.stringify({
+          hook_event_name: 'postToolUse',
+          tool_name: 'Write',
+          tool_input: { file_path: path.join(repositoryRoot, 'src', 'bad.ts'), content: '// ==================\n' },
+          workspace_roots: [repositoryRoot],
+        }),
+        encoding: 'utf8',
+      });
+    } finally {
+      await fs.rm(tmpCfg, { recursive: true, force: true });
+    }
     assert.equal(postRes.status, 0);
     const postOut = JSON.parse(postRes.stdout.trim());
     assert.match(postOut.additional_context, /\[ASC enforcement\]/);
