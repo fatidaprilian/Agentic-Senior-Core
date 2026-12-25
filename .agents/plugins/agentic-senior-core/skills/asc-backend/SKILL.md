@@ -1,7 +1,7 @@
 ---
 name: asc-backend
 description: >
-  Trigger this skill when working on: system design, REST/GraphQL APIs, SQL, caching, queues, multi-tenancy, indexing, transactions, migrations, service resilience, or schema/enum contracts. Also trigger when user says: "system design", "architecture", "design this API", "optimize query", "database transaction", "add retry logic", "add pagination", "rate limit", "outbox", "scaling", "handle errors", "schema drift", "desain sistem", "arsitektur", "bikin API", "desain database", "query lambat", "migrasi db", "kok lambat banget". Also trigger on files: `*.sql`, `*.prisma`, `openapi.*`, or migration files.
+  Trigger this skill when working on: system design, REST/GraphQL APIs, SQL, caching, queues, multi-tenancy, indexing, transactions, migrations, service resilience, or schema/enum contracts. Also trigger when user says: "system design", "architecture", "design this API", "build this endpoint", "optimize query", "database transaction", "add retry logic", "add pagination", "rate limit", "outbox", "scaling", "handle errors", "schema drift", "desain sistem", "arsitektur", "bikin API", "bikin endpoint", "desain database", "query lambat", "migrasi db", "kok lambat banget". Also trigger on files: `*.sql`, `*.prisma`, `openapi.*`, or migration files.
 ---
 
 # Backend API, Database & Resilience (`asc-backend`)

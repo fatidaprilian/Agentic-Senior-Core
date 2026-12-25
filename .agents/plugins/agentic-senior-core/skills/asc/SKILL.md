@@ -1,7 +1,7 @@
 ---
 name: asc
 description: >
-  Trigger this skill when the user asks: "what are the rules", "coding guidelines", "best practices", "how should I write this", "staff engineer approach", "map this codebase", "document our patterns", "fingerprint this repository", "learn my preferences", "bootstrap preferences", "log this debt", "add to debt ledger", "install ASC", "configure for Cursor", "set up adapter", "apa aturannya", "panduan koding", "petakan codebase", "pasang asc".
+  Trigger this skill when the user asks: "what are the rules", "coding guidelines", "best practices", "which skill should I use", "list ASC skills", "map this codebase", "fingerprint this repository", "learn my preferences", "bootstrap preferences", "log this debt", "install ASC", "configure for Cursor", "set up adapter", "apa aturannya", "daftar skill", "skill apa yang dipakai", "petakan codebase", "pasang asc".
 ---
 
 # Agentic Senior Core: Repository Meta-Tools (`asc`)
@@ -10,19 +10,28 @@ Codebase convention fingerprinting, adaptive preferences, technical debt trackin
 
 ---
 
-## 1. The 7 Default Skills + 2 Opt-In Skills
+## 1. Skill Map (7 Default + 2 Opt-In)
 
-Agentic Senior Core organizes operational guidance into focused, non-overlapping playbooks:
+Agentic Senior Core splits skills across two orthogonal axes so workflow process and stack standards compose cleanly instead of duplicating each other:
 
-1. **`/asc` (This Skill)**: Core rules, repository convention fingerprinting, adaptive preferences, debt ledger, skill pressure testing, and host adapter setup.
-2. **`/asc-develop`**: Greenfield scaffolding, brownfield feature execution (`Ruling:` protocol), subagent orchestration, and structured refactoring.
-3. **`/asc-review`**: Clean code review, complexity/resource/DTO enforcement, Conventional Comments PR evaluation, OWASP audits, and clone checks.
-4. **`/asc-test`**: Systematic root-cause debugging, TDD, verification gates, Playwright E2E, UAT checklists, regression proofs, and flaky test remediation.
-5. **`/asc-backend`**: System design (6-step ADR, modular monolith default, Outbox/fencing) and backend engineering for REST/GraphQL APIs, SQL indexing/transactions/migrations, and network resilience.
-6. **`/asc-deploy`**: Deployment and infrastructure standards for Docker, CI/CD, Kubernetes, Vercel/Edge, Coolify/VPS, and cPanel hosting.
-7. **`/asc-ui`**: Semantic frontend engineering, layout shell/action boundaries, token/primitive reuse, 4-state data contracts, mobile touch targets, and WCAG 2.2 accessibility.
-8. **`/asc-pentest` (Opt-In)**: Authorized dynamic security verification: scope gates, Pentest Task Trees, multi-principal BOLA/IDOR matrices, and OWASP API Top 10 stateful fuzzing.
-9. **`/asc-qa` (Opt-In)**: Exploratory QA, live browser/product validation (audit-only by default), Proof-of-Bug triage, ISO/IEC 25010 health scoring, and release Go/No-Go sign-off.
+### Workflow Skills (`HOW` — Process & Quality Gates)
+- **`/asc-develop`** *(Feature Planning & Delivery)*: Greenfield scaffolding, brownfield feature planning, 3-tier adaptive autonomy (0-edit briefings & vertical slices), subagent/worktree orchestration, and refactoring.
+- **`/asc-test`** *(Testing & Debugging)*: Systematic root-cause debugging, TDD, verification gates, Playwright E2E, UAT acceptance specs, regression proofs, and flaky test fixes.
+- **`/asc-review`** *(Code Review & Static Security)*: PR reviews, bounded convergence (`Pass-2 Scope Freeze` + `auditWatermark`), complexity/resource/DTO enforcement, OWASP audits, and clone checks.
+
+### Domain Stack Skills (`WHAT` — Technical Standards)
+- **`/asc-backend`** *(System Design, API & Database)*: 6-step ADR, modular monolith default, REST/GraphQL endpoints, RFC 9457, SQL indexing/transactions/migrations/Outbox, and network resilience.
+- **`/asc-ui`** *(Frontend UI/UX & Microcopy)*: Semantic layouts, token/primitive reuse, Terminology Glossary, Slot Contracts, advisory microcopy audit, 4-state contracts, mobile containment, and WCAG 2.2 AA.
+- **`/asc-deploy`** *(Deployment, Containers & CI/CD)*: Multi-stage Docker, CI/CD pipelines, Kubernetes probes, Vercel/Edge, Coolify/VPS, and cPanel hosting.
+
+### Opt-In Audits (Explicit Invocation Only)
+- **`/asc-qa`** *(Exploratory QA & Release Readiness)*: Default `audit-only` exploratory charters (SBTM/SFDPOT/HICCUPPS), Browser Discovery Ladder (`asc preview` before Playwright), Proof-of-Bug triage, ISO/IEC 25010 health score, and Go/No-Go gates.
+- **`/asc-pentest`** *(Dynamic Security & DAST)*: Dual-View session ledger, prompt-injection framing, redirect/budget brakes, BOLA/IDOR matrices, OWASP API Top 10 fuzzing, and exploit-to-regression bridge.
+
+### Meta & Setup (This Skill)
+- **`/asc`** *(Meta, Setup & Learning)*: Core rules, skill routing map, repository convention fingerprinting, adaptive preferences, technical debt ledger, skill pressure testing, and host adapter setup.
+
+**Orthogonal Composition Rule:** For cross-stack features, `/asc-develop` governs briefing, vertical slices, and subagents while composing with `/asc-backend` (API/DB/system design), `/asc-ui` (frontend/microcopy), or `/asc-deploy` (infra) for stack invariants.
 
 **Multi-Skill Resolution Order:** When one request matches multiple skills, execute diagnostic or audit skills (`/asc-test`, `/asc-review`, `/asc-qa`, `/asc-pentest`) before implementation skills (`/asc-develop`, `/asc-ui`, `/asc-backend`, `/asc-deploy`).
 

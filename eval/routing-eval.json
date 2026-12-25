@@ -1,5 +1,5 @@
 {
-  "description": "Routing evaluation dataset: 54 diverse prompts (English + Indonesian) mapped to all 8 Meta-Skills",
+  "description": "Routing evaluation dataset: 60 diverse prompts (English + Indonesian) mapped to all 9 skills",
   "cases": [
     {
       "id": "ui-01",
@@ -162,7 +162,7 @@
     },
     {
       "id": "dev-03",
-      "prompt": "Build a new billing webhook endpoint and wire it up to our existing event bus.",
+      "prompt": "Make a plan to break down the billing export feature into vertical slices and wire it up to our event bus.",
       "expected_skill": "asc-develop"
     },
     {
@@ -177,7 +177,7 @@
     },
     {
       "id": "dev-06",
-      "prompt": "Bikin endpoint baru untuk ekspor laporan keuangan tahunan.",
+      "prompt": "Bikin plan dan pecah task fitur ekspor laporan keuangan tahunan jadi beberapa slice kecil.",
       "expected_skill": "asc-develop"
     },
     {

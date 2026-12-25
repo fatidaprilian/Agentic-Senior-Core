@@ -458,4 +458,51 @@ describe('OpenCode Native Plugin, Rules & Skills Integration', () => {
       await fs.rm(tmpCfg, { recursive: true, force: true });
     }
   });
+
+  it('prunes stale asc-* skill folders during adapter and global sync while preserving custom skills', async () => {
+    const tmpWs = await fs.mkdtemp(path.join(os.tmpdir(), 'asc-oc-prune-ws-'));
+    const tmpHome = await fs.mkdtemp(path.join(os.tmpdir(), 'asc-oc-prune-home-'));
+    const originalCwd = process.cwd();
+    const originalHome = process.env.HOME;
+    const originalUserProfile = process.env.USERPROFILE;
+
+    try {
+      const wsSkills = path.join(tmpWs, '.opencode', 'skills');
+      await fs.mkdir(path.join(wsSkills, 'asc-legacy-stale'), { recursive: true });
+      await fs.mkdir(path.join(wsSkills, 'custom-team-skill'), { recursive: true });
+      await fs.writeFile(path.join(wsSkills, 'asc-legacy-stale', 'SKILL.md'), 'old', 'utf8');
+      await fs.writeFile(path.join(wsSkills, 'custom-team-skill', 'SKILL.md'), 'custom', 'utf8');
+
+      process.chdir(tmpWs);
+      await runAdapterCommand(['--opencode']);
+
+      const wsStale = await fs.access(path.join(wsSkills, 'asc-legacy-stale')).then(() => true).catch(() => false);
+      const wsCustom = await fs.access(path.join(wsSkills, 'custom-team-skill', 'SKILL.md')).then(() => true).catch(() => false);
+      assert.equal(wsStale, false, 'adapter --opencode must prune stale asc-* skill folders');
+      assert.equal(wsCustom, true, 'adapter --opencode must preserve user custom skills');
+
+      const homeSkills = path.join(tmpHome, '.config', 'opencode', 'skills');
+      await fs.mkdir(path.join(homeSkills, 'asc-legacy-stale'), { recursive: true });
+      await fs.mkdir(path.join(homeSkills, 'custom-team-skill'), { recursive: true });
+      await fs.writeFile(path.join(homeSkills, 'asc-legacy-stale', 'SKILL.md'), 'old', 'utf8');
+      await fs.writeFile(path.join(homeSkills, 'custom-team-skill', 'SKILL.md'), 'custom', 'utf8');
+
+      process.env.HOME = tmpHome;
+      process.env.USERPROFILE = tmpHome;
+      await runGlobalCommand(['--opencode'], { homeDir: tmpHome });
+
+      const homeStale = await fs.access(path.join(homeSkills, 'asc-legacy-stale')).then(() => true).catch(() => false);
+      const homeCustom = await fs.access(path.join(homeSkills, 'custom-team-skill', 'SKILL.md')).then(() => true).catch(() => false);
+      assert.equal(homeStale, false, 'global --opencode must prune stale asc-* skill folders');
+      assert.equal(homeCustom, true, 'global --opencode must preserve user custom skills');
+    } finally {
+      process.chdir(originalCwd);
+      if (originalHome === undefined) delete process.env.HOME;
+      else process.env.HOME = originalHome;
+      if (originalUserProfile === undefined) delete process.env.USERPROFILE;
+      else process.env.USERPROFILE = originalUserProfile;
+      await fs.rm(tmpWs, { recursive: true, force: true });
+      await fs.rm(tmpHome, { recursive: true, force: true });
+    }
+  });
 });

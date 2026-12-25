@@ -1,3 +1,3 @@
-description = "Agentic Senior Core overview, codebase fingerprinting, and meta-tools"
-prompt = "Load and follow the asc skill. View guidelines, fingerprint codebase conventions, manage preferences, and configure tool adapters."
+description = "Meta, setup, skill routing map, repo fingerprinting, learning preferences, and debt ledger"
+prompt = "Load and follow the asc skill. Present the orthogonal Skill Map (Workflow HOW, Domain WHAT, Opt-In Audits, Meta & Setup), fingerprint codebase conventions, manage adaptive preferences or debt markers, and configure tool adapters. Route system/API architecture requests to asc-backend."
 

@@ -1,1 +1,1 @@
-Show Agentic Senior Core guidelines, fingerprint codebase conventions, manage preferences, and configure tool adapters from skills/asc/SKILL.md.
+Show the Agentic Senior Core Meta, Setup & Skill Routing Map (`Workflow HOW` vs `Domain WHAT` vs `Opt-In Audits`), fingerprint codebase conventions, manage adaptive preferences, harvest technical debt markers, and configure tool adapters from skills/asc/SKILL.md (for system/API architecture, route to `/asc-backend`).

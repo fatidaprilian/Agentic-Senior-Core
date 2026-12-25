@@ -1,12 +1,14 @@
 ---
 name: asc-develop
 description: >
-  Trigger this skill when the user is: building a new feature, creating an endpoint, planning multi-step tasks, dispatching subagents, scaffolding a new project, or refactoring existing code. Trigger when the user says: "add a feature", "build this endpoint", "make a plan", "break down tasks", "implement this", "wire up", "new project", "scaffold this", "refactor this", "clean up this code", "tambah fitur", "bikin endpoint", "bikin plan", "pecah task", "bikin project baru", "rapikan kode ini", "refactor ini".
+  Trigger this skill when the user is: building a new feature, planning multi-step tasks, dispatching subagents, scaffolding a new project, or refactoring existing code. Trigger when the user says: "add a feature", "make a plan", "break down tasks", "implement this", "wire up", "new project", "scaffold this", "refactor this", "clean up this code", "tambah fitur", "bikin plan", "pecah task", "bikin project baru", "rapikan kode ini", "refactor ini".
 ---
 
 # Engineering Lifecycle & Execution (`asc-develop`)
 
 Workflow for greenfield scaffolding, feature planning, isolated subagent orchestration, and targeted refactoring without workspace clutter.
+
+**Composition Rule:** `/asc-develop` owns workflow orchestration (briefing, vertical slices, subagents, worktrees, refactoring) and composes with `/asc-backend` for API/DB contracts or `/asc-ui` for frontend work.
 
 ---
 

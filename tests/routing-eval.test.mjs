@@ -132,6 +132,15 @@ describe('Routing Evaluation & Skill Trigger Disambiguation', () => {
     assert.strictEqual(qaDesc.includes('review this code'), false, 'asc-qa must not own static code review trigger');
     assert.strictEqual(qaDesc.includes('pentest this'), false, 'asc-qa must not own dynamic pentest trigger');
     assert.ok(qaDesc.includes('exploratory qa') && qaDesc.includes('release readiness'), 'asc-qa owns exploratory QA and release readiness triggers');
+
+    // asc-develop vs asc-backend endpoint trigger separation and asc meta routing triggers
+    const devDesc = await readSkillDesc('asc-develop');
+    const ascDesc = await readSkillDesc('asc');
+    assert.strictEqual(devDesc.includes('build this endpoint'), false, 'asc-develop must not own "build this endpoint"');
+    assert.strictEqual(devDesc.includes('bikin endpoint'), false, 'asc-develop must not own "bikin endpoint"');
+    assert.strictEqual(devDesc.includes('creating an endpoint'), false, 'asc-develop must not own "creating an endpoint"');
+    assert.ok(backendDesc.includes('build this endpoint') && backendDesc.includes('bikin endpoint'), 'asc-backend owns endpoint creation triggers');
+    assert.ok(ascDesc.includes('which skill should i use') && ascDesc.includes('daftar skill'), 'asc owns skill routing map triggers');
   });
 });
 

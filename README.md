@@ -171,19 +171,19 @@ Repositories that explicitly adopt ASC can optionally commit `.asc/dedup-config.
 
 ## Commands & Skills
 
-ASC ships 9 orthogonal workflows (7 active by default + 2 opt-in: `/asc-pentest` and `/asc-qa`, both with `disable-model-invocation: true`):
+ASC ships 9 orthogonal workflows (7 active by default + 2 opt-in: `/asc-pentest` and `/asc-qa`, both with `disable-model-invocation: true`). **Workflow skills (`HOW`)** govern planning, testing, and review, while **Domain skills (`WHAT`)** supply stack standards — for cross-stack features they compose together instead of competing:
 
-| Command | Domain Focus | Operational Mechanism |
-|---|---|---|
-| `/asc` | Architecture & Meta | Codebase fingerprinting, adaptive preferences, debt scanning, and skill pressure-testing. |
-| `/asc-develop` | Lifecycle & Planning | Greenfield scaffolding, brownfield features, 3-tier adaptive autonomy with slice-gated execution, subagent dispatch, and refactoring. |
-| `/asc-review` | Quality & Security | PR reviews, bounded convergence (`Pass-2 Scope Freeze` + cross-session `auditWatermark`), OWASP / ASI security audits, cross-caller safety, and clone deduplication. |
-| `/asc-test` | Testing & Debugging | 4-phase root-cause debugging, TDD, Playwright E2E, Testcontainers, AI evals (`pass^k`), and regression proofs. |
-| `/asc-backend` | System Design & Backend | 6-step lightweight ADR, modular monolith default, REST/GraphQL, RFC 9457, SQL indexing/Outbox/fencing, and resilience. |
-| `/asc-deploy` | Deployment & Infra | Multi-stage Docker, CI/CD pipelines, Kubernetes probes, Vercel/Edge, VPS, and cPanel hosting targets. |
-| `/asc-ui` | Frontend Engineering | Anti-card-soup mapping (`<ol>`, `<table>`, `divide-y`), Terminology Glossary, Slot Contracts, advisory microcopy audit, token reuse, 4 data states, and WCAG 2.2 AA. |
-| `/asc-pentest` | Security Verification (Opt-In) | Explicit `/asc-pentest` invocation only: Dual-View ledger, prompt-injection framing, redirect/budget brakes, DAST, OAuth 2.1/Passkeys, CSWSH, AI/Agentic (`ASI01–ASI10`), BOLA/IDOR, fuzzing, and exploit-to-regression bridge. |
-| `/asc-qa` | Exploratory QA & Release (Opt-In) | Explicit `/asc-qa` invocation only: default `audit-only` exploratory charters (SBTM/SFDPOT/HICCUPPS), Browser Discovery Ladder (`asc preview` before Playwright), Proof-of-Bug triage, ISO/IEC 25010 health score, and Go/No-Go gates. |
+| Command | Category | Domain Focus | Operational Mechanism |
+|---|---|---|---|
+| `/asc-develop` | Workflow (`HOW`) | Feature Planning & Delivery | Greenfield scaffolding, brownfield features, 3-tier adaptive autonomy with slice-gated execution, subagent dispatch, and refactoring. |
+| `/asc-test` | Workflow (`HOW`) | Testing & Debugging | 4-phase root-cause debugging, TDD, Playwright E2E, Testcontainers, AI evals (`pass^k`), and regression proofs. |
+| `/asc-review` | Workflow (`HOW`) | Quality & Static Security | PR reviews, bounded convergence (`Pass-2 Scope Freeze` + cross-session `auditWatermark`), OWASP / ASI security audits, cross-caller safety, and clone deduplication. |
+| `/asc-backend` | Domain (`WHAT`) | System Design & Backend | 6-step lightweight ADR, modular monolith default, REST/GraphQL endpoints, RFC 9457, SQL indexing/Outbox/fencing, and resilience. |
+| `/asc-ui` | Domain (`WHAT`) | Frontend Engineering | Anti-card-soup mapping (`<ol>`, `<table>`, `divide-y`), Terminology Glossary, Slot Contracts, advisory microcopy audit, token reuse, 4 data states, and WCAG 2.2 AA. |
+| `/asc-deploy` | Domain (`WHAT`) | Deployment & Infra | Multi-stage Docker, CI/CD pipelines, Kubernetes probes, Vercel/Edge, VPS, and cPanel hosting targets. |
+| `/asc-qa` | Opt-In Audit | Exploratory QA & Release | Explicit `/asc-qa` invocation only: default `audit-only` exploratory charters (SBTM/SFDPOT/HICCUPPS), Browser Discovery Ladder (`asc preview` before Playwright), Proof-of-Bug triage, ISO/IEC 25010 health score, and Go/No-Go gates. |
+| `/asc-pentest` | Opt-In Audit | Security Verification | Explicit `/asc-pentest` invocation only: Dual-View ledger, prompt-injection framing, redirect/budget brakes, DAST, OAuth 2.1/Passkeys, CSWSH, AI/Agentic (`ASI01–ASI10`), BOLA/IDOR, fuzzing, and exploit-to-regression bridge. |
+| `/asc` | Meta & Setup | Meta, Setup & Learning | Orthogonal skill routing map, codebase fingerprinting, adaptive preferences, debt scanning, skill pressure-testing, and host adapters. |
 
 ### Lifecycle Hook Manifests by Host
 
